@@ -112,6 +112,12 @@ resource "kubernetes_deployment" "docservice" {
   spec {
     replicas = 1
 
+    # Editing sessions live in the process's memory, so an old and a new pod
+    # must never both hold one.
+    strategy {
+      type = "Recreate"
+    }
+
     selector {
       match_labels = { app = "office-docservice" }
     }

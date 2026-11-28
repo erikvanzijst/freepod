@@ -1,6 +1,7 @@
-# Postgres, Redis and RabbitMQ, each the Document Server's alone. Only Postgres
-# keeps anything worth a volume: Redis and RabbitMQ hold in-flight editing and
-# conversion state, which a restart loses the way a Document Server restart does.
+# Postgres, Redis and RabbitMQ, each the Document Server's alone, each on a
+# volume. Redis holds who is editing what and the timers that save documents
+# their editors left; RabbitMQ holds the tasks that build and save them. Losing
+# either loses unsaved edits.
 
 resource "kubernetes_stateful_set" "postgres" {
   metadata {
@@ -140,14 +141,15 @@ resource "kubernetes_service" "postgres" {
   }
 }
 
-resource "kubernetes_deployment" "redis" {
+resource "kubernetes_stateful_set" "redis" {
   metadata {
     name      = "office-redis"
     namespace = var.namespace
   }
 
   spec {
-    replicas = 1
+    service_name = "office-redis"
+    replicas     = 1
 
     selector {
       match_labels = { app = "office-redis" }
@@ -159,6 +161,12 @@ resource "kubernetes_deployment" "redis" {
       }
 
       spec {
+        # A new volume holds lost+found, so the image leaves its ownership alone.
+        security_context {
+          fs_group               = 1000
+          fs_group_change_policy = "OnRootMismatch"
+        }
+
         dynamic "toleration" {
           for_each = var.node_pool != "" ? [var.node_pool] : []
           content {
@@ -188,9 +196,12 @@ resource "kubernetes_deployment" "redis" {
         }
 
         container {
-          name    = "redis"
-          image   = var.redis_image
-          command = ["redis-server", "--requirepass", "$(REDIS_PASSWORD)", "--save", "", "--appendonly", "no"]
+          name  = "redis"
+          image = var.redis_image
+          args = [
+            "redis-server", "--requirepass", "$(REDIS_PASSWORD)",
+            "--save", "", "--appendonly", "yes", "--appendfsync", "everysec",
+          ]
 
           env {
             name = "REDIS_PASSWORD"
@@ -223,6 +234,27 @@ resource "kubernetes_deployment" "redis" {
             }
             period_seconds = 10
           }
+
+          volume_mount {
+            name       = "data"
+            mount_path = "/data"
+          }
+        }
+      }
+    }
+
+    volume_claim_template {
+      metadata {
+        name = "data"
+      }
+
+      spec {
+        access_modes       = ["ReadWriteOncePod"]
+        storage_class_name = var.storage_class
+        resources {
+          requests = {
+            storage = "1Gi"
+          }
         }
       }
     }
@@ -245,18 +277,15 @@ resource "kubernetes_service" "redis" {
   }
 }
 
-resource "kubernetes_deployment" "rabbitmq" {
+resource "kubernetes_stateful_set" "rabbitmq" {
   metadata {
     name      = "office-rabbitmq"
     namespace = var.namespace
   }
 
   spec {
-    replicas = 1
-
-    strategy {
-      type = "Recreate"
-    }
+    service_name = "office-rabbitmq"
+    replicas     = 1
 
     selector {
       match_labels = { app = "office-rabbitmq" }
@@ -268,8 +297,6 @@ resource "kubernetes_deployment" "rabbitmq" {
       }
 
       spec {
-        hostname = "office-rabbitmq"
-
         dynamic "toleration" {
           for_each = var.node_pool != "" ? [var.node_pool] : []
           content {
@@ -344,10 +371,21 @@ resource "kubernetes_deployment" "rabbitmq" {
             mount_path = "/var/lib/rabbitmq"
           }
         }
+      }
+    }
 
-        volume {
-          name = "data"
-          empty_dir {}
+    volume_claim_template {
+      metadata {
+        name = "data"
+      }
+
+      spec {
+        access_modes       = ["ReadWriteOncePod"]
+        storage_class_name = var.storage_class
+        resources {
+          requests = {
+            storage = "1Gi"
+          }
         }
       }
     }
