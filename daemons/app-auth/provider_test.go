@@ -429,6 +429,34 @@ func TestAuthorizationCodeFlow(t *testing.T) {
 		}
 	})
 
+	t.Run("the owner is not asked", func(t *testing.T) {
+		g := newProviderRig(t)
+		g.st.ownerSubjects[depWiki] = "3f2a"
+		g.codeFrom(g.returnFromIdP(g.authorize(authorizeQuery(depWiki, wikiCallback))), wikiCallback)
+		g.codeFrom(g.returnFromIdP(g.authorize(authorizeQuery(depWiki, wikiCallback, "prompt", "none"))), wikiCallback)
+		if len(g.st.consents) != 0 {
+			t.Fatal("the owner's sign-in recorded consent")
+		}
+	})
+
+	t.Run("prompt=consent asks the owner too", func(t *testing.T) {
+		g := newProviderRig(t)
+		g.st.ownerSubjects[depWiki] = "3f2a"
+		w := g.returnFromIdP(g.authorize(authorizeQuery(depWiki, wikiCallback, "prompt", "consent")))
+		if w.Code != 200 || !strings.Contains(w.Body.String(), "Continue to") {
+			t.Fatalf("%d", w.Code)
+		}
+	})
+
+	t.Run("another user than the owner is asked", func(t *testing.T) {
+		g := newProviderRig(t)
+		g.st.ownerSubjects[depWiki] = "s-owner"
+		w := g.returnFromIdP(g.authorize(authorizeQuery(depWiki, wikiCallback)))
+		if w.Code != 200 || !strings.Contains(w.Body.String(), "Continue to") || len(g.st.oidcCodes) != 0 {
+			t.Fatalf("%d", w.Code)
+		}
+	})
+
 	t.Run("silent sign-in without consent", func(t *testing.T) {
 		g := newProviderRig(t)
 		w := g.returnFromIdP(g.authorize(authorizeQuery(depWiki, wikiCallback, "prompt", "none")))

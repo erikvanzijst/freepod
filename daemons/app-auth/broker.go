@@ -221,7 +221,7 @@ func (b *broker) callback(w http.ResponseWriter, r *http.Request) {
 	if !ok || !b.admits(ctx, w, app, f.Host, id) {
 		return
 	}
-	consented, err := b.store.hasConsent(ctx, id.Sub, app.ID, disclosedClaims)
+	consented, err := b.consented(ctx, app.ID, id.Sub)
 	if err != nil {
 		b.internal(w, "reading consent", err)
 		return

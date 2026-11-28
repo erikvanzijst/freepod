@@ -116,6 +116,8 @@ The first time a user signs in to a given deployment, the broker SHALL show a co
 
 Agreement SHALL be recorded per user and deployment, together with the claims disclosed. It SHALL NOT be asked for again on that deployment unless the broker would disclose a claim the recorded consent does not cover. A deployment deleted and recreated under the same hostname is a different deployment, so consent is asked for again. Declining SHALL issue no code and SHALL NOT be recorded. The consent submission SHALL be protected against cross-site request forgery.
 
+The deployment's owner SHALL NOT be asked for consent on their own deployment, and nothing SHALL be recorded for them. The owner is recognized here only by the identity-provider subject their platform account is bound to; an owner whose account is bound to no subject yet is asked like anyone else.
+
 #### Scenario: First visit
 
 - **WHEN** Alice signs in to `milk.erik.freepod.eu` for the first time
@@ -125,6 +127,11 @@ Agreement SHALL be recorded per user and deployment, together with the claims di
 
 - **WHEN** Alice signs in to `milk.erik.freepod.eu` again a week later
 - **THEN** she is not asked for consent
+
+#### Scenario: Owner's first visit
+
+- **WHEN** Erik, whose account is bound to his identity-provider subject, signs in to his own `milk.erik.freepod.eu` for the first time
+- **THEN** he is not asked for consent, and no consent is recorded
 
 #### Scenario: Declined
 

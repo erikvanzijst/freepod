@@ -35,6 +35,19 @@ func (l accessList) admit(sub, email string) (ok bool, bindID string) {
 	return false, ""
 }
 
+// consented reports whether sub signs in to deploymentID without the consent
+// page: it agreed before, or the owner's record is bound to it.
+func (b *broker) consented(ctx context.Context, deploymentID, sub string) (bool, error) {
+	if ok, err := b.store.hasConsent(ctx, sub, deploymentID, disclosedClaims); err != nil || ok {
+		return ok, err
+	}
+	l, err := b.store.accessList(ctx, deploymentID)
+	if err != nil {
+		return false, err
+	}
+	return l.OwnerSubject != "" && sub == l.OwnerSubject, nil
+}
+
 // admitted applies a listed deployment's access list to id. With bind, it ties
 // the unbound entry id matched to id's subject, as only issuing a code may.
 func admitted(ctx context.Context, st store, deploymentID string, id identity, bind bool) (bool, error) {
