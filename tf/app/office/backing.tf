@@ -1,7 +1,8 @@
-# Postgres, Redis and RabbitMQ, each the Document Server's alone, each on a
-# volume. Redis holds who is editing what and the timers that save documents
-# their editors left; RabbitMQ holds the tasks that build and save them. Losing
-# either loses unsaved edits.
+# Postgres and RabbitMQ, each the Document Server's alone, each on a volume.
+# RabbitMQ holds the tasks that build and save documents, among others.
+#
+# No Redis: this version keeps editing sessions in docservice's memory and
+# never connects to one.
 
 resource "kubernetes_stateful_set" "postgres" {
   metadata {
@@ -137,142 +138,6 @@ resource "kubernetes_service" "postgres" {
     port {
       port        = 5432
       target_port = "postgres"
-    }
-  }
-}
-
-resource "kubernetes_stateful_set" "redis" {
-  metadata {
-    name      = "office-redis"
-    namespace = var.namespace
-  }
-
-  spec {
-    service_name = "office-redis"
-    replicas     = 1
-
-    selector {
-      match_labels = { app = "office-redis" }
-    }
-
-    template {
-      metadata {
-        labels = { app = "office-redis" }
-      }
-
-      spec {
-        # A new volume holds lost+found, so the image leaves its ownership alone.
-        security_context {
-          fs_group               = 1000
-          fs_group_change_policy = "OnRootMismatch"
-        }
-
-        dynamic "toleration" {
-          for_each = var.node_pool != "" ? [var.node_pool] : []
-          content {
-            key      = "caelus.dev/node-pool"
-            operator = "Equal"
-            value    = toleration.value
-            effect   = "NoSchedule"
-          }
-        }
-
-        dynamic "affinity" {
-          for_each = var.node_pool != "" ? [var.node_pool] : []
-          content {
-            node_affinity {
-              preferred_during_scheduling_ignored_during_execution {
-                weight = 100
-                preference {
-                  match_expressions {
-                    key      = "caelus.dev/node-pool"
-                    operator = "In"
-                    values   = [affinity.value]
-                  }
-                }
-              }
-            }
-          }
-        }
-
-        container {
-          name  = "redis"
-          image = var.redis_image
-          args = [
-            "redis-server", "--requirepass", "$(REDIS_PASSWORD)",
-            "--save", "", "--appendonly", "yes", "--appendfsync", "everysec",
-          ]
-
-          env {
-            name = "REDIS_PASSWORD"
-            value_from {
-              secret_key_ref {
-                name = kubernetes_secret.office.metadata[0].name
-                key  = "REDIS_SERVER_PWD"
-              }
-            }
-          }
-
-          port {
-            name           = "redis"
-            container_port = 6379
-          }
-
-          resources {
-            requests = {
-              cpu    = "10m"
-              memory = "16Mi"
-            }
-            limits = {
-              memory = "256Mi"
-            }
-          }
-
-          readiness_probe {
-            tcp_socket {
-              port = "redis"
-            }
-            period_seconds = 10
-          }
-
-          volume_mount {
-            name       = "data"
-            mount_path = "/data"
-          }
-        }
-      }
-    }
-
-    volume_claim_template {
-      metadata {
-        name = "data"
-      }
-
-      spec {
-        access_modes       = ["ReadWriteOncePod"]
-        storage_class_name = var.storage_class
-        resources {
-          requests = {
-            storage = "1Gi"
-          }
-        }
-      }
-    }
-  }
-}
-
-resource "kubernetes_service" "redis" {
-  metadata {
-    name      = "office-redis"
-    namespace = var.namespace
-  }
-
-  spec {
-    selector = { app = "office-redis" }
-
-    port {
-      port        = 6379
-      target_port = "redis"
     }
   }
 }

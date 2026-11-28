@@ -36,11 +36,6 @@ variable "postgres_image" {
   default = "postgres:17.6-alpine@sha256:ef257d85f76e48da1c64832459b59fcaba1a4dac97bf5d7450c77753542eee94"
 }
 
-variable "redis_image" {
-  type    = string
-  default = "redis:8.2.3-alpine@sha256:08ad0b1d280850169a790dba1393ff7a90aef951fc19632cf4d3ce4f78e679ba"
-}
-
 variable "rabbitmq_image" {
   type    = string
   default = "rabbitmq:4.1.4-alpine@sha256:b736d649308e1b3e1a116c3f36986b605ee3d03e88f10166be2900083d2e63f2"

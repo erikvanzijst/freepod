@@ -1,6 +1,6 @@
 # The environment's shared Euro-Office Document Server, split the way
 # Euro-Office's own Kubernetes chart splits it: a docservice pod (nginx proxy and
-# docservice), a converter pod, and Postgres, Redis and RabbitMQ of their own.
+# docservice), a converter pod, and Postgres and RabbitMQ of their own.
 # Docservice and converter exchange files through a Garage bucket.
 #
 # Each opted-in deployment is one tenant: its editor host is
@@ -56,8 +56,6 @@ locals {
     DB_PORT                   = "5432"
     DB_NAME                   = local.db_name
     DB_USER                   = local.db_user
-    REDIS_SERVER_HOST         = "office-redis"
-    REDIS_SERVER_PORT         = "6379"
     AMQP_TYPE                 = "rabbitmq"
     AMQP_HOST                 = "office-rabbitmq"
     AMQP_PORT                 = "5672"
@@ -71,11 +69,6 @@ locals {
 }
 
 resource "random_password" "db" {
-  length  = 32
-  special = false
-}
-
-resource "random_password" "redis" {
   length  = 32
   special = false
 }
@@ -113,7 +106,6 @@ resource "kubernetes_secret" "office" {
     JWT_SECRET         = random_password.default_secret.result
     SECURE_LINK_SECRET = random_password.secure_link.result
     DB_PWD             = random_password.db.result
-    REDIS_SERVER_PWD   = random_password.redis.result
     AMQP_PWD           = random_password.amqp.result
   }
 }
