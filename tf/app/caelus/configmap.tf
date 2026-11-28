@@ -30,6 +30,9 @@ resource "kubernetes_config_map" "api" {
     CAELUS_SSH_EDGE_HOST_PUBLIC_KEY = var.ssh_edge_host_public_key
     CAELUS_SFTP_HOST                = var.sftp_host
     CAELUS_SFTP_PORT                = tostring(var.sftp_port)
+    CAELUS_OFFICE_NAMESPACE         = var.office_namespace
+    CAELUS_OFFICE_BASE_DOMAIN       = var.office_base_domain
+    CAELUS_OFFICE_TENANT_LABEL      = var.office_tenant_label
 
     # The tenant database pooler. Addresses, not credentials -- the admin
     # credential rides in the caelus-tenant-db Secret, on the worker only.

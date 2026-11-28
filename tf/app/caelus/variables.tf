@@ -232,6 +232,27 @@ variable "garage_namespace" {
   type        = string
 }
 
+variable "office_namespace" {
+  description = "This environment's shared Document Server namespace, where the reconciler publishes each tenant's secret."
+  type        = string
+}
+
+variable "office_base_domain" {
+  description = "Parent of every office tenant's editor host."
+  type        = string
+}
+
+variable "office_tenant_label" {
+  description = "Label the Document Server's sidecar selects tenant Secrets by."
+  type        = string
+}
+
+variable "office_tenant_key" {
+  description = "Key the reconciler derives each office tenant's secret from."
+  type        = string
+  sensitive   = true
+}
+
 variable "loki_base_url" {
   description = "In-cluster Loki query API URL. Never routed by an Ingress: Loki runs auth_enabled=false over a single tenancy holding every tenant's logs and the platform's own, so only the API may reach it."
   type        = string

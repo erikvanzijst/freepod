@@ -28,6 +28,9 @@ data:
   FREEPOD_OWNER_SUBJECT: {{ .Values.caelus.owner.subject | quote }}
   FREEPOD_OWNER_EMAIL: {{ .Values.caelus.owner.email | quote }}
   {{- end }}
+  {{- if include "nextcloud.office" . }}
+  FREEPOD_OFFICE_URL: {{ .Values.caelus.office.url | quote }}
+  {{- end }}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -98,6 +101,39 @@ data:
         php /var/www/html/occ config:system:set trusted_domains "$idx" --value="$domain"
         idx=$((idx + 1))
     done
+  {{- if include "nextcloud.office" . }}
+  office.sh: |
+    #!/bin/sh
+    # Editing in Euro-Office. The Document Server's address and this tenant's
+    # secret come from office.config.php, and the connector prefers its own
+    # settings to those, so every start clears any an admin saved. Never fails
+    # the start: Nextcloud works without an editor.
+    occ="php /var/www/html/occ"
+    # Copied rather than mounted: a file in config/ before the first install
+    # makes the image skip its own default config files.
+    cp /docker-entrypoint-hooks.d/before-starting/office.config.php /var/www/html/config/office.config.php
+    if [ ! -d /var/www/html/custom_apps/eurooffice ]; then
+        timeout 120 $occ app:install --keep-disabled eurooffice \
+            || { echo "office.sh: could not install eurooffice; retrying on next start"; exit 0; }
+    fi
+    $occ app:enable eurooffice
+    for key in DocumentServerUrl DocumentServerInternalUrl StorageUrl jwt_secret jwt_header demo settings_error; do
+        $occ config:app:delete eurooffice "$key" >/dev/null
+    done
+    exit 0
+  # The connector's system settings, read from the environment on every
+  # request. editors_check_interval 0: its availability check would turn the
+  # editor off for everyone after one failed round-trip.
+  office.config.php: |
+    <?php
+    $CONFIG = [
+      'eurooffice' => [
+        'DocumentServerUrl' => getenv('FREEPOD_OFFICE_URL'),
+        'jwt_secret' => getenv('OFFICE_JWT_SECRET'),
+        'editors_check_interval' => 0,
+      ],
+    ];
+  {{- end }}
   {{- if include "nextcloud.sso" . }}
   # Named to run before the other hooks, which need any pending upgrade done.
   00-sso.sh: |

@@ -89,3 +89,13 @@ variable "loki_base_url" {
   description = "In-cluster Loki query API URL, for Garage's request log."
   type        = string
 }
+
+variable "service_buckets" {
+  description = "Buckets for platform services, each with its own access key: name => key name, object expiry in days, and an optional size quota in bytes"
+  type = map(object({
+    key            = string
+    expiry_days    = number
+    max_size_bytes = optional(number)
+  }))
+  default = {}
+}

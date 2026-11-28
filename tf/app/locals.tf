@@ -32,6 +32,10 @@ locals {
   ns_garage   = local.is_prod_workspace ? "caelus-garage" : "caelus-garage-dev"
   garage_host = "blob.${local.domain}"
 
+  ns_office           = local.is_prod_workspace ? "caelus-office" : "caelus-office-dev"
+  office_base_domain  = "office.${local.tenant_domain}"
+  office_cache_bucket = "office-cache"
+
   ns_builds = local.is_prod_workspace ? "caelus-builds" : "caelus-builds-dev"
 
   # Builds run in the gVisor sandbox (tf/deps/sandbox). The builds namespace's

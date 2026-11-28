@@ -103,6 +103,27 @@ module "garage" {
   bucket_exporter_image = var.bucket_exporter_image
   prometheus_base_url   = var.prometheus_base_url
   loki_base_url         = var.loki_base_url
+
+  service_buckets = {
+    (local.office_cache_bucket) = {
+      key            = "office"
+      expiry_days    = 7
+      max_size_bytes = (local.is_prod_workspace ? 20 : 2) * 1024 * 1024 * 1024
+    }
+  }
+}
+
+module "office" {
+  source        = "./office"
+  namespace     = kubernetes_namespace.office.metadata[0].name
+  base_domain   = local.office_base_domain
+  storage_class = local.storage_class
+
+  garage_namespace  = kubernetes_namespace.garage.metadata[0].name
+  kube_api_cidrs    = var.kube_api_cidrs
+  s3_region         = var.s3_region
+  cache_bucket      = local.office_cache_bucket
+  cache_credentials = module.garage.service_bucket_credentials[local.office_cache_bucket]
 }
 
 module "caelus" {
@@ -149,6 +170,11 @@ module "caelus" {
   garage_admin_url   = module.garage.admin_url
   garage_admin_token = module.garage.caelus_api_admin_token
   garage_namespace   = kubernetes_namespace.garage.metadata[0].name
+
+  office_namespace    = kubernetes_namespace.office.metadata[0].name
+  office_base_domain  = local.office_base_domain
+  office_tenant_label = module.office.tenant_secret_label
+  office_tenant_key   = module.office.tenant_key
 
   # Per workspace, like the Garage key above and for the same reason: a dev key
   # must not decrypt a prod tenant's secrets. Defaults to empty so a workspace

@@ -43,12 +43,21 @@ locals {
     local.api_token_secret_key,
     local.exporter_token_name,
     local.exporter_token_secret_key,
+    local.service_buckets,
   ])), 0, 10)
 
   # The platform's own bucket and S3 key on this instance, e.g. for build
   # artifacts. Tenant buckets are `dep-<id>`, so this cannot collide.
   bucket_name = "artifacts"
   key_name    = "caelus-api"
+
+  service_buckets = jsonencode({
+    for name, b in var.service_buckets : name => {
+      key          = b.key
+      expiryDays   = b.expiry_days
+      maxSizeBytes = b.max_size_bytes
+    }
+  })
 }
 
 resource "kubernetes_service_account" "provisioner" {
@@ -205,6 +214,11 @@ resource "kubernetes_job" "provision" {
           env {
             name  = "EXPORTER_TOKEN_SECRET_KEY"
             value = local.exporter_token_secret_key
+          }
+
+          env {
+            name  = "SERVICE_BUCKETS"
+            value = local.service_buckets
           }
 
           # Long enough that an operator can complete the one-time layout

@@ -476,6 +476,13 @@ resource "kubernetes_deployment" "worker" {
               name = kubernetes_secret.app_auth_oidc_client_keys.metadata[0].name
             }
           }
+
+          # Derives each office tenant's secret, likewise.
+          env_from {
+            secret_ref {
+              name = kubernetes_secret.office_tenant_key.metadata[0].name
+            }
+          }
         }
         volume {
           name = "tenant-db-bootstrap"

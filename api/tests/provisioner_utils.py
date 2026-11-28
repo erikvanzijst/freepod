@@ -111,17 +111,16 @@ class FakeProvisioner:
         string_data: dict[str, str],
         labels: dict[str, str],
         secret_type: str = "Opaque",
+        annotations: dict[str, str] | None = None,
     ):
-        self.calls.append(
-            (
-                "upsert_secret",
-                {
-                    "namespace": namespace,
-                    "name": name,
-                    "string_data": string_data,
-                    "labels": labels,
-                    "secret_type": secret_type,
-                },
-            )
-        )
+        call = {
+            "namespace": namespace,
+            "name": name,
+            "string_data": string_data,
+            "labels": labels,
+            "secret_type": secret_type,
+        }
+        if annotations:
+            call["annotations"] = annotations
+        self.calls.append(("upsert_secret", call))
         return None

@@ -88,6 +88,17 @@ auth:
   protocol: header
   access: anyone
 
+# The node pool the pods prefer: nodes labeled and tainted
+# `caelus.dev/node-pool=<pool>`. A system value; empty schedules them like any
+# other.
+nodePool: ""
+
+# Editing in Euro-Office through the environment's shared Document Server. With
+# `enabled` in the template's system values, the reconciler makes the deployment
+# a tenant and injects caelus.office.
+office:
+  enabled: false
+
 # Plan- and TLS-related values are injected per-deployment by the Caelus reconciler
 # (caelus.plan.*, caelus.ingress.tls). These defaults let the chart render standalone
 # (helm template / lint / tests): plan is empty so the PVC falls back to storage sizes.
@@ -102,5 +113,8 @@ caelus:
   # of the Secret holding OIDC_CLIENT_SECRET; the owner's email and subject.
   oidc: {}
   owner: {}
+  # Injected only for an office-enabled deployment: the editor URL and the
+  # name of the Secret holding OFFICE_JWT_SECRET.
+  office: {}
 
 sshSidecarImage: ghcr.io/erikvanzijst/freepod/ssh-sidecar:0.5.2

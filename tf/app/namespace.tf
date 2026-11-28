@@ -92,3 +92,20 @@ resource "kubernetes_namespace" "garage" {
     }
   }
 }
+
+# The shared Document Server parses every tenant's documents. It runs as root
+# under supervisord, which `restricted` refuses, but needs nothing `baseline`
+# forbids.
+resource "kubernetes_namespace" "office" {
+  metadata {
+    name = local.ns_office
+
+    labels = {
+      name        = local.ns_office
+      environment = local.environment
+
+      "pod-security.kubernetes.io/enforce"         = "baseline"
+      "pod-security.kubernetes.io/enforce-version" = "latest"
+    }
+  }
+}
