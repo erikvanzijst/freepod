@@ -167,6 +167,42 @@ func TestBrokerReturningVisitSkipsConsent(t *testing.T) {
 	g.redeemable(g.returnFromIdP(g.start(milk)), milk)
 }
 
+func TestBrokerOwnerSkipsConsent(t *testing.T) {
+	g := newBrokerRig(t)
+	g.st.ownerSubjects["dep-milk"] = "3f2a"
+	g.redeemable(g.returnFromIdP(g.start(milk)), milk)
+	if len(g.st.consents) != 0 {
+		t.Fatal("the owner's sign-in recorded consent")
+	}
+
+	t.Run("anyone else is still asked", func(t *testing.T) {
+		g := newBrokerRig(t)
+		g.st.ownerSubjects["dep-milk"] = "s-owner"
+		w := g.returnFromIdP(g.start(milk))
+		if w.Code != 200 || !strings.Contains(w.Body.String(), "Continue to") || len(g.st.codes) != 0 {
+			t.Fatalf("%d codes=%d", w.Code, len(g.st.codes))
+		}
+	})
+}
+
+func TestConsentedOwnerNeedsABoundSubject(t *testing.T) {
+	st := newMemStore(nil)
+	st.owners["dep"] = "owner@example.com"
+	b := &broker{store: st}
+	for _, sub := range []string{"", "3f2a"} {
+		if ok, err := b.consented(context.Background(), "dep", sub); ok || err != nil {
+			t.Fatalf("subject %q consented=%v err=%v against an unbound owner", sub, ok, err)
+		}
+	}
+	st.ownerSubjects["dep"] = "s-owner"
+	if ok, _ := b.consented(context.Background(), "dep", ""); ok {
+		t.Fatal("an empty subject counts as the owner")
+	}
+	if ok, _ := b.consented(context.Background(), "dep", "s-owner"); !ok {
+		t.Fatal("the bound owner has not consented")
+	}
+}
+
 func TestBrokerDecline(t *testing.T) {
 	g := newBrokerRig(t)
 	body := g.returnFromIdP(g.start(milk)).Body.String()
@@ -553,9 +589,7 @@ func TestBrokerListedBoundOwner(t *testing.T) {
 	t.Run("is admitted by subject under a changed email", func(t *testing.T) {
 		g := listedRig(t)
 		g.st.ownerSubjects["dep-milk"] = "3f2a"
-		body := g.returnFromIdP(g.start(milk)).Body.String()
-		w := g.do("POST", "/consent", url.Values{"csrf": {formValue(t, body, "csrf")}, "decision": {"allow"}})
-		g.redeemable(w, milk)
+		g.redeemable(g.returnFromIdP(g.start(milk)), milk)
 	})
 
 	t.Run("is not impersonated by another subject with the owner's email", func(t *testing.T) {

@@ -220,6 +220,11 @@ The provider SHALL support only the authorization code flow and SHALL require th
 - **WHEN** a user already consented to a deployment through header authentication and signs in to it through the provider
 - **THEN** no consent page is shown
 
+#### Scenario: Owner signs in
+
+- **WHEN** the deployment's owner signs in to it through the provider for the first time
+- **THEN** no consent page is shown, unless the request carries `prompt=consent`
+
 #### Scenario: Authorization request by POST
 
 - **WHEN** an app sends the authorization request as a form POST

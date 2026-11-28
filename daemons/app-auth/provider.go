@@ -310,7 +310,7 @@ func (b *broker) oidcCallback(w http.ResponseWriter, r *http.Request, f flow) {
 	if !ok || !b.oidcAdmits(ctx, w, client, req, id, false) {
 		return
 	}
-	consented, err := b.store.hasConsent(ctx, id.Sub, client.ID, disclosedClaims)
+	consented, err := b.consented(ctx, client.ID, id.Sub)
 	if err != nil {
 		b.internal(w, "reading consent", err)
 		return

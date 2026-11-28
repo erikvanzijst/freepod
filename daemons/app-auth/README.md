@@ -28,7 +28,8 @@ API edits. It has three roles:
   talks OIDC to Keycloak, through one client per environment
   (`freepod-apps-{prod,dev}`) with one redirect URI. It checks that the host is
   an auth-enabled deployment, applies its access list when it is `listed`,
-  asks for consent once per user and deployment, and hands the app host a
+  asks for consent once per user and deployment, except from the owner whose
+  record carries the signing-in subject, and hands the app host a
   single-use code bound to that host and to the browser that started signing
   in. Issuing a code ties an access list entry to the subject that first signs
   in with it, and queues the owner an `access.invitation_accepted` notice in the
