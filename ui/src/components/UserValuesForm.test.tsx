@@ -883,3 +883,125 @@ describe('UserValuesForm conditionals', () => {
     expect(onChange).toHaveBeenLastCalledWith({ mode: 'none' })
   })
 })
+
+describe('UserValuesForm immutable fields', () => {
+  const schema = {
+    type: 'object',
+    properties: {
+      image: { type: 'string', title: 'Image' },
+      auth: {
+        type: 'object',
+        title: 'Sign-in',
+        properties: {
+          enabled: {
+            type: 'boolean',
+            title: 'Sign in with Freepod',
+            default: true,
+            'x-caelus-immutable': true,
+          },
+          access: { type: 'string', title: 'Access' },
+        },
+      },
+    },
+  }
+  const NOTE = /Sign in with Freepod was chosen when this app was deployed and cannot be changed/
+
+  const renderForm = (props: Partial<Parameters<typeof UserValuesForm>[0]> = {}) => {
+    const onChange = vi.fn()
+    render(
+      <UserValuesForm valuesSchemaJson={schema} onChange={onChange} {...props} />,
+      { wrapper: Wrapper },
+    )
+    return onChange
+  }
+
+  it('locks a held value with the note and submits it as stored', async () => {
+    const onChange = renderForm({ initialValuesJson: { image: 'a', auth: { enabled: false } } })
+
+    const checkbox = screen.getByRole('checkbox', { name: 'Sign in with Freepod' })
+    expect(checkbox).not.toBeChecked()
+    expect(checkbox).toBeDisabled()
+    fireEvent.mouseOver(screen.getByTitle(NOTE))
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(NOTE)
+
+    fireEvent.change(screen.getByLabelText('Image'), { target: { value: 'b' } })
+    await waitFor(() => {
+      expect(onChange).toHaveBeenLastCalledWith({ image: 'b', auth: { enabled: false } })
+    })
+  })
+
+  it('offers a value the deployment does not hold, filled from the default', () => {
+    renderForm({ initialValuesJson: { image: 'a' } })
+    const checkbox = screen.getByRole('checkbox', { name: 'Sign in with Freepod' })
+    expect(checkbox).toBeChecked()
+    expect(checkbox).toBeEnabled()
+    expect(screen.queryByTitle(NOTE)).not.toBeInTheDocument()
+  })
+
+  it('offers the field when deploying', async () => {
+    const onChange = renderForm({ initialValuesJson: null })
+    const checkbox = screen.getByRole('checkbox', { name: 'Sign in with Freepod' })
+    expect(checkbox).toBeEnabled()
+    expect(screen.queryByTitle(NOTE)).not.toBeInTheDocument()
+    fireEvent.click(checkbox)
+    await waitFor(() => {
+      expect(onChange).toHaveBeenLastCalledWith({ auth: { enabled: false } })
+    })
+  })
+
+  it('submits a held value while a conditional hides its field', async () => {
+    const onChange = renderForm({
+      valuesSchemaJson: {
+        ...schema,
+        if: { required: ['image'], properties: { image: { const: 'a' } } },
+        then: { required: ['auth'] },
+      },
+      initialValuesJson: { image: 'a', auth: { enabled: false } },
+    })
+
+    fireEvent.change(screen.getByLabelText('Image'), { target: { value: 'hidden' } })
+    await waitFor(() => {
+      expect(screen.queryByRole('checkbox', { name: 'Sign in with Freepod' })).not.toBeInTheDocument()
+    })
+    expect(onChange).toHaveBeenLastCalledWith({ image: 'hidden', auth: { enabled: false } })
+  })
+
+  it('shows only the immutable note on a managed key holding nothing else', () => {
+    const onlyEnabled = {
+      type: 'object',
+      properties: {
+        auth: { type: 'object', title: 'Sign-in', properties: { enabled: schema.properties.auth.properties.enabled } },
+      },
+    }
+    renderForm({
+      valuesSchemaJson: onlyEnabled,
+      initialValuesJson: { auth: { enabled: false } },
+      managedKeys: ['auth'],
+      onTakeOver: vi.fn(),
+    })
+    expect(screen.getByTitle(NOTE)).toBeInTheDocument()
+    expect(screen.queryByText(/is managed by/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Take over' })).not.toBeInTheDocument()
+  })
+
+  it('keeps Take over for the rest of a managed key, and the held field locked', () => {
+    renderForm({
+      initialValuesJson: { auth: { enabled: false, access: 'listed' } },
+      managedKeys: ['auth'],
+      onTakeOver: vi.fn(),
+    })
+    expect(screen.getByTitle(NOTE)).toBeInTheDocument()
+    expect(screen.getByText(/Sign-in is managed by/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Take over' })).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Sign in with Freepod' })).toBeDisabled()
+  })
+
+  it('keeps a held field locked once its key is taken over', () => {
+    renderForm({
+      initialValuesJson: { auth: { enabled: false, access: 'listed' } },
+      managedKeys: [],
+    })
+    expect(screen.getByRole('checkbox', { name: 'Sign in with Freepod' })).toBeDisabled()
+    expect(screen.getByLabelText('Access')).not.toHaveAttribute('readonly')
+  })
+})

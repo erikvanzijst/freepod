@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DeployDialog } from './DeployDialog'
 import type { Deployment, Product, ProductTemplate } from '../api/types'
+import { ApiError } from '../api/client'
 
 const listTemplatesMock = vi.fn()
 const listPlansMock = vi.fn()
@@ -448,6 +449,59 @@ describe('DeployDialog', () => {
 
     // Should NOT have fetched templates (not needed in edit mode)
     expect(listTemplatesMock).not.toHaveBeenCalled()
+  })
+
+  it('edit mode names the field an immutable_value refusal is about', async () => {
+    const template: ProductTemplate = {
+      id: 7,
+      product_id: 1,
+      chart_ref: 'oci://registry/nextcloud',
+      chart_version: '1.0.0',
+      system_values_json: null,
+      values_schema_json: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          auth: {
+            type: 'object',
+            properties: {
+              enabled: { type: 'boolean', title: 'Sign in with Freepod', default: false, 'x-caelus-immutable': true },
+            },
+          },
+        },
+      },
+      created_at: '2026-01-01T00:00:00Z',
+      product: helloWorld,
+    }
+    const deployment: Deployment = {
+      id: '00000000-0000-0000-0000-00000000002b',
+      user_id: 1,
+      desired_template_id: 7,
+      name: 'nextcloud-abc123',
+      namespace: 'test-example-123456789',
+      hostname: null,
+      user_values_json: { auth: { enabled: false } },
+      desired_template: template,
+      status: 'ready',
+      power: { desired: 'running', applied: 'running' },
+      generation: 1,
+      created_at: '2026-01-15T00:00:00Z',
+      user: { id: 1, email: 'test@example.com', is_admin: false, created_at: '2026-01-01T00:00:00Z' },
+    }
+    updateDeploymentMock.mockRejectedValue(
+      new ApiError("'auth.enabled' was chosen when this app was deployed and cannot be changed", 409, 'immutable_value'),
+    )
+
+    renderWithQuery(
+      <DeployDialog product={helloWorld} userId={1} onClose={vi.fn()} deployment={deployment} />,
+    )
+    const updateBtn = await screen.findByRole('button', { name: 'Update' })
+    await waitFor(() => expect(updateBtn).toBeEnabled())
+    fireEvent.click(updateBtn)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Sign in with Freepod was chosen when this app was deployed and cannot be changed.',
+    )
   })
 
   // A rejected var names its key, so it belongs beside the field it names --

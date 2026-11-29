@@ -56,6 +56,13 @@ Nextcloud's pre-SSO installs get `auth.enabled: false`), and from then on it is 
 *Alternative:* treat a missing value as its schema default and lock that. Rejected:
 defaults change between templates, and the migration could not record the real mode.
 
+**Every new deployment holds it.** A marked property must declare a `default`, and
+creation stores that default at any marked path the submitted values leave out. The
+dashboard always submits a boolean, but the API, the `freepod` client and project files
+need not, and a deployment created without the value would otherwise be free to set it
+once later, which is the switch the chart refuses. Updates do not fill: "held means
+present" stays the rule there, because migrations must record the real mode.
+
 **Refuse in the shared update service.** The check runs in the update service after the
 target template is resolved and before anything is stored, next to the managed-field
 refusal, so the dashboard, the `freepod` client and project files, and the admin CLI all
@@ -64,10 +71,14 @@ get it. It raises a conflict (409) with code `immutable_value` and the path, lik
 
 **The form locks only what the deployment holds.** `UserValuesForm` reads the marker into
 each field and, in edit mode, renders a marked field read-only when the initial values
-contain its path, with a fixed explanatory note. The value it submits is the initial
+contain its path, with a fixed explanatory tooltip on hover. The value it submits is the initial
 value, which is the stored one. If a field is both managed by a project file and
-immutable, the immutable note wins and Take over is not offered: taking it over could
-not make it editable.
+immutable, the immutable tooltip wins for that field and taking the key over does not
+unlock it. Managed keys are top-level while the marker is per field, so the key's
+managed notice and Take over stay as long as some field under the key is not a held
+immutable one, and disappear when none is: taking it over could make nothing editable.
+A held immutable value is submitted even when a conditional hides its field, because
+dropping it would be refused.
 
 ## Risks / Trade-offs
 

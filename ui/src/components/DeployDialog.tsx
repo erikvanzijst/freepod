@@ -11,6 +11,7 @@ import { findPlan } from './useInstallRequest'
 import { LEGAL_DOCS } from '../content/legal'
 import { DeploymentIdentityFields } from './deployment/DeploymentIdentityFields'
 import { identityDraft, identityPayload, withManagedValues, type IdentityDraft } from './deployment/identityDraft'
+import { immutableValueMessage } from './deployment/immutableValue'
 
 // Version (effective date) of the Terms of Service this build displays; recorded
 // as the user's acceptance on first launch. Sourced from the bundled document so
@@ -186,6 +187,8 @@ export function DeployDialog({ product, userId, onClose, deployment, initialPlan
         setNameError('You already have an app with this name.')
       } else if (error instanceof ApiError && error.code === 'invalid_name') {
         setNameError(errorMsg)
+      } else if (error instanceof ApiError && error.code === 'immutable_value') {
+        setFormError(immutableValueMessage(errorMsg, activeTemplate?.values_schema_json))
       } else if (errorMsg.includes('not in ready state')) {
         setFormError('This deployment cannot be updated right now. It may be provisioning or was modified by another process.')
       } else if (errorMsg.startsWith('vars.')) {

@@ -406,6 +406,48 @@ def test_cli_create_template_rejects_malformed_values_schema(cli_runner):
     assert "Traceback" not in result.output
 
 
+def test_cli_create_template_checks_immutable_markers(cli_runner):
+    runner, app = cli_runner
+    assert runner.invoke(app, ["create-product", "template-immutable", "desc"]).exit_code == 0
+
+    def create(version: str, schema: dict):
+        return runner.invoke(
+            app,
+            [
+                "create-template", "--product-id", "1", "--chart-ref", "oci://example/chart",
+                "--chart-version", version, "--values-schema-json", json.dumps(schema),
+            ],
+        )
+
+    runtime = create(
+        "1.0.0",
+        {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "MODE": {"type": "string", "default": "a", "x-caelus-target": "runtime", "x-caelus-immutable": True}
+            },
+        },
+    )
+    assert runtime.exit_code == 1
+    assert "MODE: x-caelus-immutable" in runtime.output
+
+    nested = create(
+        "1.0.1",
+        {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "auth": {
+                    "type": "object",
+                    "properties": {"enabled": {"type": "boolean", "default": False, "x-caelus-immutable": True}},
+                }
+            },
+        },
+    )
+    assert nested.exit_code == 0, nested.output
+
+
 def test_cli_create_template_rejects_both_json_and_file_for_same_field(cli_runner, tmp_path):
     runner, app = cli_runner
 

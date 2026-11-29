@@ -666,7 +666,7 @@ def get_deployment_bucket(
         400: {"description": "`user_values_json` fails validation against the target template schema, `build_id` does not belong to the deployment, or (code `image_not_retained`) a referenced image is no longer retained."},
         403: {"description": "Caller may only update their own deployments."},
         404: {"description": "No such deployment exists for this user, or the target template does not exist."},
-        409: {"description": "Downgrade attempt, cross-product template, an operation is already in progress, a releasing update to a deployment not in a ready/error state, a deployment being deleted, (code `under_maintenance`) the platform holds it for maintenance, (code `name_in_use`) the name is taken, or (code `managed_by_project_file`) a managed field would change."},
+        409: {"description": "Downgrade attempt, cross-product template, an operation is already in progress, a releasing update to a deployment not in a ready/error state, a deployment being deleted, (code `under_maintenance`) the platform holds it for maintenance, (code `name_in_use`) the name is taken, (code `managed_by_project_file`) a managed field would change, or (code `immutable_value`) a held value the target template marks immutable would change."},
     },
 )
 def update_deployment(
@@ -732,6 +732,9 @@ def update_deployment(
       Code `name_in_use` — the owner has another live deployment of that name.
       Code `managed_by_project_file` — the update carries no
       `managed_fields` and would change a field the project file manages.
+      Code `immutable_value` — the update would change or drop a value the
+      deployment holds at a path the target template marks
+      `x-caelus-immutable`; the detail names the path.
     """
     deployment.user_id = user_id
     deployment.id = deployment_id

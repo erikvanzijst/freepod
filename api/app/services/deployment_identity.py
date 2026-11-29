@@ -21,7 +21,7 @@ from app.models import DeploymentORM, ProductTemplateVersionORM
 from app.services.errors import ConflictException, ValidationException
 from app.services.images import IMAGE_FORMATS, generate_icon_filename, process_icon, save_icon
 from app.services.reconcile_constants import DEPLOYMENT_STATUS_DELETED
-from app.services.template_values import derive_projections
+from app.services.template_values import MISSING, derive_projections, immutable_paths, value_at
 
 NAME_MAX = 100
 DESCRIPTION_MAX = 500
@@ -48,6 +48,15 @@ class ManagedByProjectFile(ConflictException):
             f"'{key}' is managed by the project file (.freepod.json): change it "
             "there, or take it over first",
             code="managed_by_project_file",
+        )
+
+
+class ImmutableValue(ConflictException):
+    def __init__(self, path: str):
+        self.path = path
+        super().__init__(
+            f"'{path}' was chosen when this app was deployed and cannot be changed",
+            code="immutable_value",
         )
 
 
@@ -204,3 +213,21 @@ def refuse_managed_changes(managed: Iterable[str], changed: set[str]) -> None:
     for key in managed:
         if key in changed:
             raise ManagedByProjectFile(key)
+
+
+def _same_value(held: Any, submitted: Any) -> bool:
+    if isinstance(held, bool) or isinstance(submitted, bool):
+        return type(held) is type(submitted) and held == submitted
+    return held == submitted
+
+
+def refuse_immutable_changes(
+    values_schema_json: dict[str, Any] | None,
+    stored: dict[str, Any] | None,
+    new: dict[str, Any] | None,
+) -> None:
+    """Refuse changing or dropping a held value the target schema marks immutable."""
+    for path in immutable_paths(values_schema_json):
+        held = value_at(stored, path)
+        if held is not MISSING and not _same_value(held, value_at(new, path)):
+            raise ImmutableValue(".".join(path))

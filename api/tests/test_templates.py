@@ -144,6 +144,71 @@ def test_create_template_accepts_a_legal_routing_marker(db_session):
     ] is True
 
 
+IMMUTABLE_RUNTIME_SCHEMA = {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {
+        "MODE": {
+            "type": "string",
+            "default": "a",
+            "x-caelus-target": "runtime",
+            "x-caelus-immutable": True,
+        }
+    },
+}
+
+IMMUTABLE_NESTED_SCHEMA = {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {
+        "auth": {
+            "type": "object",
+            "properties": {
+                "enabled": {"type": "boolean", "default": False, "x-caelus-immutable": True}
+            },
+        }
+    },
+}
+
+
+def test_create_template_rejects_an_immutable_runtime_property(db_session):
+    product_id = _make_product(db_session, name="immutableprod")
+    with pytest.raises(ValidationException, match="MODE: x-caelus-immutable"):
+        create_template(db_session, _payload(product_id, IMMUTABLE_RUNTIME_SCHEMA))
+
+
+def test_create_template_accepts_an_immutable_nested_boolean(db_session):
+    product_id = _make_product(db_session, name="immutableokprod")
+    template = create_template(db_session, _payload(product_id, IMMUTABLE_NESTED_SCHEMA))
+    assert template.values_schema_json == IMMUTABLE_NESTED_SCHEMA
+
+
+def test_create_template_rest_rejects_an_immutable_runtime_property(client):
+    prod_id = client.post("/api/products", json={"name": "restimmutable", "description": "d"}).json()["id"]
+    resp = client.post(
+        f"/api/products/{prod_id}/templates",
+        json={
+            "chart_ref": "oci://example/chart",
+            "chart_version": "1.0.0",
+            "values_schema_json": IMMUTABLE_RUNTIME_SCHEMA,
+        },
+    )
+    assert resp.status_code == 400, resp.text
+    assert "MODE" in resp.text
+
+    resp = client.post(
+        f"/api/products/{prod_id}/templates",
+        json={
+            "chart_ref": "oci://example/chart",
+            "chart_version": "1.0.1",
+            "values_schema_json": IMMUTABLE_NESTED_SCHEMA,
+        },
+    )
+    assert resp.status_code == 201, resp.text
+
+
 def test_create_template_rest_returns_400_for_malformed_schema(client):
     prod_resp = client.post("/api/products", json={"name": "restschema", "description": "d"})
     assert prod_resp.status_code == 201

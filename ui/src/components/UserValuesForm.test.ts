@@ -93,6 +93,27 @@ describe('flattenSchema', () => {
     expect(fields[0].maximum).toBe(100)
   })
 
+  it('reads x-caelus-immutable on chart properties only', () => {
+    const fields = flattenSchema({
+      type: 'object',
+      properties: {
+        auth: {
+          type: 'object',
+          properties: {
+            enabled: { type: 'boolean', default: false, 'x-caelus-immutable': true },
+            access: { type: 'string' },
+          },
+        },
+        MODE: { type: 'string', 'x-caelus-target': 'runtime', 'x-caelus-immutable': true },
+      },
+    })
+    expect(fields.map((f) => [f.path, f.immutable])).toEqual([
+      ['auth.enabled', true],
+      ['auth.access', false],
+      ['MODE', false],
+    ])
+  })
+
   it('returns empty array for null schema', () => {
     expect(flattenSchema(null)).toEqual([])
   })
@@ -330,6 +351,7 @@ describe('formatFieldError', () => {
     required: true,
     target: 'runtime' as const,
     sensitive: true,
+    immutable: false,
   }
 
   it('drops the property prefix and restates minLength', () => {
