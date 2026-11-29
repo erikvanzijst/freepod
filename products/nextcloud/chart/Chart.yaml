@@ -2,9 +2,10 @@ apiVersion: v2
 name: nextcloud
 description: >-
   Lean Caelus-native chart for Nextcloud: the Nextcloud Deployment plus a bundled
-  PostgreSQL StatefulSet on the official postgres image.
+  PostgreSQL StatefulSet on the official postgres image, with Sign in with
+  Freepod and Euro-Office editing.
 type: application
-version: 0.2.10
+version: 0.3.0
 appVersion: "34.0.2"
 keywords:
   - nextcloud

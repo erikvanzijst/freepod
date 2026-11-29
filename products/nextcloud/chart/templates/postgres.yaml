@@ -54,6 +54,7 @@ spec:
       labels:
         {{- include "nextcloud.componentSelector" (dict "root" . "name" "postgresql") | nindent 8 }}
     spec:
+      {{- include "nextcloud.placement" . | nindent 6 }}
       containers:
         - name: postgresql
           image: {{ .Values.postgresql.image.repository }}:{{ .Values.postgresql.image.tag }}

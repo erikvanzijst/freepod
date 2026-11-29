@@ -83,17 +83,38 @@ def test_nextcloud_knows_its_own_address_outside_a_request(tmp_path):
     assert config["data"]["OVERWRITECLIURL"] == "https://cloud.example.test"
 
 
-def test_the_catalog_asks_for_the_password_as_a_required_sensitive_var():
+def test_the_catalog_asks_for_the_password_only_without_sso():
     schema = yaml.safe_load(CATALOG.read_text())["template"]["values_schema"]
     prop = schema["properties"][VAR]
     assert prop["x-caelus-target"] == "runtime"
     assert prop["x-caelus-sensitive"] is True
-    assert VAR in schema["required"]
+    assert VAR not in schema["required"]
+    assert schema["if"]["properties"]["auth"]["properties"]["enabled"] == {"const": False}
+    assert schema["then"]["required"] == [VAR]
+
+
+def test_the_catalog_signs_in_with_freepod_unless_turned_off_at_deploy_time():
+    template = yaml.safe_load(CATALOG.read_text())["template"]
+    enabled = template["values_schema"]["properties"]["auth"]["properties"]["enabled"]
+    assert enabled["default"] is True
+    assert enabled["x-caelus-immutable"] is True
+    assert template["system_values"]["auth"] | {"enabled": False} == {
+        "enabled": False,
+        "protocol": "oidc",
+        "access": "listed",
+        "oidc": {
+            "redirectPaths": ["/apps/user_oidc/code"],
+            "backchannelLogoutPath": "/apps/freepod/backchannel-logout",
+        },
+    }
+    assert template["system_values"]["office"] == {"enabled": True}
+    assert template["system_values"]["nodePool"] == "tenant"
 
 
 def test_a_platform_supplied_password_suppresses_the_generated_one(tmp_path):
     system_values = yaml.safe_load(CATALOG.read_text())["template"]["system_values"]
-    docs = _render(tmp_path, {**system_values, "caelus": {"vars": {"secretName": "t-vars"}}})
+    values = {**system_values, "auth": {**system_values["auth"], "enabled": False}}
+    docs = _render(tmp_path, {**values, "caelus": {"vars": {"secretName": "t-vars"}}})
 
     secrets = _secrets(docs)
     assert "t-admin" not in secrets
