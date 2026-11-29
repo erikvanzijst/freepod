@@ -382,17 +382,20 @@ def create_deployment(
 
     if user.handle is None:
         raise HandleRequired("A handle must be claimed before deploying")
+    user_values = template_values.fill_immutable_defaults(
+        payload.user_values_json, template.values_schema_json
+    )
     # Completed before the schema check, so a chart's hostname pattern sees the
     # fully qualified name rather than a bare label.
     derived_hostname = normalize_and_return_hostname(
         values_schema_json=template.values_schema_json,
-        user_values_json=payload.user_values_json,
+        user_values_json=user_values,
         complete=lambda hostname: require_valid_hostname_for_deployment(
             session, hostname, handle=user.handle
         ),
     )
     # Pre-flight the user-provided values against the template's schema:
-    _validate_user_values(template, payload.user_values_json)
+    _validate_user_values(template, user_values)
 
     # Validate the plan template: must exist, belong to the same product, and be canonical.
     plan_template: PlanTemplateVersionORM = _validate_plan_template(session, payload.plan_template_id, template.product_id)
@@ -408,7 +411,7 @@ def create_deployment(
     # `_validate_build_reference`.
     _validate_build_reference(session, deployment_id=None, build_id=payload.build_id)
     _validate_retained_images(
-        session, owner_id=payload.user_id, build_id=None, user_values=payload.user_values_json
+        session, owner_id=payload.user_id, build_id=None, user_values=user_values
     )
 
     storage_class = _choose_storage_class()
@@ -465,13 +468,14 @@ def create_deployment(
             rel_icon_path=icon.rel_icon_path if icon else None,
             icon_source_sha256=icon.source_sha256 if icon else None,
             managed_fields=managed_fields,
+            user_values_json=user_values,
             # `build_id` and `vars` join `plan_template_id` here: all three are
             # request-only fields that the deployment row does not store. The
             # build lands on the release below; the vars land in their own
             # table, and `vars` never comes back out on a read model.
             **payload.model_dump(
                 exclude={
-                    "plan_template_id", "build_id", "vars",
+                    "plan_template_id", "build_id", "vars", "user_values_json",
                     "name", "description", "icon", "managed_fields",
                 }
             ),
@@ -490,7 +494,7 @@ def create_deployment(
             deployment_id=deployment_id,
             template_id=payload.desired_template_id,
             build_id=payload.build_id,
-            values_json=payload.user_values_json,
+            values_json=user_values,
         )
     )
     try:
@@ -893,6 +897,9 @@ def update_deployment(session: Session, update: DeploymentUpdate) -> DeploymentR
     )
     # Pre-flight the user-provided values against the template's schema:
     _validate_user_values(target_template, new_user_values)
+    identity.refuse_immutable_changes(
+        target_template.values_schema_json, stored_values, new_user_values
+    )
 
     columns, changed = _identity_changes(deployment, update)
     changed_values = identity.changed_chart_keys(stored_values, new_user_values)

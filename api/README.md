@@ -292,6 +292,15 @@ Spec: [deployment-vars-api](../openspec/specs/deployment-vars-api/spec.md),
 Rationale:
 [deployment-vars](../openspec/changes/archive/2026-08-24-deployment-vars/design.md)
 
+## Immutable Chart Values
+
+`x-caelus-immutable: true` marks a chart scalar, reached through object
+`properties` alone and declaring a `default`, whose value is chosen when a
+deployment is created: creation stores the default where the values leave it
+out, and an update that would change or drop a held value is refused with 409
+`immutable_value`. The update's target template decides what is marked. Spec:
+[deployment-immutable-values](../openspec/specs/deployment-immutable-values/spec.md)
+
 ## API and CLI Parity
 
 Parity is achieved by sharing service functions, not by duplicating logic.

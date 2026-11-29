@@ -42,6 +42,7 @@ TARGET_RUNTIME = "runtime"
 TARGET_CHART = "chart"
 SENSITIVE_KEY = "x-caelus-sensitive"
 VARS_ADDITIONAL_KEY = "x-caelus-vars-additional"
+IMMUTABLE_KEY = "x-caelus-immutable"
 
 # A runtime property's name *is* the environment variable's name -- nothing
 # flattens or renames it anywhere -- so it has to be a legal one.
@@ -239,18 +240,123 @@ def check_var_name(name: str) -> None:
             )
 
 
-def _marked_nodes(node: Any, path: str) -> list[tuple[str, dict[str, Any]]]:
-    """Every dict anywhere in the document carrying a routing marker."""
+def _marked_nodes(
+    node: Any, path: str, markers: tuple[str, ...] = (TARGET_KEY, SENSITIVE_KEY)
+) -> list[tuple[str, dict[str, Any]]]:
+    """Every dict anywhere in the document carrying one of *markers*."""
     found: list[tuple[str, dict[str, Any]]] = []
     if isinstance(node, dict):
-        if TARGET_KEY in node or SENSITIVE_KEY in node:
+        if any(marker in node for marker in markers):
             found.append((path, node))
         for key, value in node.items():
-            found.extend(_marked_nodes(value, f"{path}.{key}" if path else str(key)))
+            found.extend(_marked_nodes(value, f"{path}.{key}" if path else str(key), markers))
     elif isinstance(node, list):
         for index, value in enumerate(node):
-            found.extend(_marked_nodes(value, f"{path}[{index}]"))
+            found.extend(_marked_nodes(value, f"{path}[{index}]", markers))
     return found
+
+
+def _property_chain(
+    node: Any, prefix: tuple[str, ...] = ()
+) -> list[tuple[tuple[str, ...], dict[str, Any]]]:
+    """Every property reached from *node* through object `properties` alone."""
+    properties = node.get("properties") if isinstance(node, dict) else None
+    if not isinstance(properties, dict):
+        return []
+    found: list[tuple[tuple[str, ...], dict[str, Any]]] = []
+    for name, prop in properties.items():
+        if isinstance(prop, dict):
+            found.append(((*prefix, name), prop))
+            found.extend(_property_chain(prop, (*prefix, name)))
+    return found
+
+
+def immutable_paths(values_schema_json: dict[str, Any] | None) -> list[tuple[str, ...]]:
+    """The chart value paths a schema marks immutable (deployment-immutable-values)."""
+    return [
+        path
+        for path, prop in _property_chain(values_schema_json)
+        if prop.get(IMMUTABLE_KEY) is True
+    ]
+
+
+MISSING: Any = object()
+
+
+def value_at(values: Any, path: tuple[str, ...]) -> Any:
+    """The value at *path* in a values document, or `MISSING`."""
+    for key in path:
+        if not isinstance(values, dict) or key not in values:
+            return MISSING
+        values = values[key]
+    return values
+
+
+def fill_immutable_defaults(
+    user_values_json: dict[str, Any] | None,
+    values_schema_json: dict[str, Any] | None,
+) -> dict[str, Any] | None:
+    """*user_values_json* with every marked path it leaves out set to its default."""
+    chain = dict(_property_chain(values_schema_json))
+    missing = [
+        path
+        for path in immutable_paths(values_schema_json)
+        if value_at(user_values_json, path) is MISSING
+    ]
+    if not missing:
+        return user_values_json
+    filled = deepcopy(user_values_json) if user_values_json is not None else {}
+    for path in missing:
+        node = filled
+        for key in path[:-1]:
+            node = node.setdefault(key, {})
+            if not isinstance(node, dict):
+                break
+        else:
+            node[path[-1]] = deepcopy(chain[path]["default"])
+    return filled
+
+
+def check_immutable_markers(values_schema_json: dict[str, Any] | None) -> None:
+    """Reject an `x-caelus-immutable` that does not name one chart scalar.
+
+    A marked property must have exactly one path in the values document, so
+    that a stored and a submitted value can be compared by lookup, and a
+    default, which is what a deployment created without it holds.
+    """
+    if not values_schema_json:
+        return
+    chain = _property_chain(values_schema_json)
+    for path, node in _marked_nodes(values_schema_json, "", (IMMUTABLE_KEY,)):
+        if not any(node is prop for _, prop in chain):
+            raise ValidationException(
+                f"{path or '(root)'}: {IMMUTABLE_KEY} is legal only on a property "
+                "reached from the root through object properties alone"
+            )
+    for path, prop in chain:
+        if IMMUTABLE_KEY not in prop:
+            continue
+        name = ".".join(path)
+        if prop[IMMUTABLE_KEY] is not True:
+            raise ValidationException(f"{name}: {IMMUTABLE_KEY} must be true")
+        if len(path) == 1 and _target(prop) == TARGET_RUNTIME:
+            raise ValidationException(
+                f"{name}: {IMMUTABLE_KEY} is not allowed on an {TARGET_KEY}: {TARGET_RUNTIME} property"
+            )
+        if prop.get("type") not in SCALAR_TYPES or "properties" in prop:
+            raise ValidationException(
+                f"{name}: an {IMMUTABLE_KEY} property must be one of " + ", ".join(SCALAR_TYPES)
+            )
+        if "default" not in prop:
+            raise ValidationException(
+                f"{name}: an {IMMUTABLE_KEY} property must declare a default"
+            )
+        try:
+            jsonschema_validate(instance=prop["default"], schema=prop)
+        except (SchemaError, ValidationError) as exc:
+            raise ValidationException(
+                f"{name}: its default does not satisfy its own schema"
+            ) from exc
 
 
 RESERVED_TOP_LEVEL_KEYS = ("name", "description", "icon", "tags", "$schema", "version", "env", "deployment")

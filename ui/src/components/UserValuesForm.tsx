@@ -20,6 +20,7 @@ import { SensitiveVarField } from './SensitiveVarField'
 import { isStringList, linesToList } from './stringListField'
 import { evaluateConditionals } from './schemaConditionals'
 import { ManagedFieldNotice } from './deployment/ManagedFieldNotice'
+import { ImmutableFieldTooltip } from './deployment/ImmutableFieldTooltip'
 
 const ajv = new Ajv2020({ allErrors: true, strict: false })
 addFormats(ajv)
@@ -53,6 +54,8 @@ export interface SchemaField {
   target: FieldTarget
   /** Write-only: read back without its value, so it is never prefilled. */
   sensitive: boolean
+  /** Chosen when the deployment is created and kept from then on. */
+  immutable: boolean
 }
 
 /**
@@ -140,6 +143,7 @@ export function flattenSchema(
     fields.push({
       target,
       sensitive: target === 'runtime' && propSchema['x-caelus-sensitive'] === true,
+      immutable: target === 'chart' && propSchema['x-caelus-immutable'] === true,
       path: currentPath,
       name: (propSchema.title as string) || currentPath,
       type: (propSchema.type as string) || 'string',
@@ -316,6 +320,12 @@ export function UserValuesForm({
 }: UserValuesFormProps) {
   const fields = useMemo(() => flattenSchema(valuesSchemaJson), [valuesSchemaJson])
   const initialValues = useMemo(() => flattenValues(initialValuesJson ?? null), [initialValuesJson])
+  // Immutable values the deployment holds: shown locked, and always sent back
+  // exactly as stored, even while a conditional hides the field.
+  const heldFields = useMemo(
+    () => fields.filter((field) => field.immutable && field.path in initialValues),
+    [fields, initialValues],
+  )
 
   const hasHostnameField = useMemo(
     () => fields.some((f) => f.title?.toLowerCase() === 'hostname'),
@@ -416,6 +426,9 @@ export function UserValuesForm({
       touchedSensitive,
       filledIn,
     )
+    for (const field of heldFields) {
+      chartData[field.path] = initialValues[field.path]
+    }
 
     onVarsChange?.(vars)
 
@@ -434,7 +447,7 @@ export function UserValuesForm({
     }
 
     onChange(unflatten(chartData))
-  }, [formData, fields, shownFields, initialVars, touchedSensitive, filledIn, onChange, onVarsChange])
+  }, [formData, fields, shownFields, heldFields, initialValues, initialVars, touchedSensitive, filledIn, onChange, onVarsChange])
 
   useEffect(() => {
     if (errors.length === 0) {
@@ -688,16 +701,29 @@ export function UserValuesForm({
         <Box sx={{ p: 1, bgcolor: 'error.light', borderRadius: 1 }}>
           {unmatchedErrors.map((error, i) => (
             <Typography key={i} variant="body2" color="error.contrastText">
-              {formatFieldError(error, { path: '', name: '', type: 'value', required: false, target: 'chart', sensitive: false })}
+              {formatFieldError(error, { path: '', name: '', type: 'value', required: false, target: 'chart', sensitive: false, immutable: false })}
             </Typography>
           ))}
         </Box>
       )}
-      {shownFields.map((field, index) => {
+      {shownFields.map((field) => {
         const key = field.path.split('.')[0]
         const managed = managedKeys.includes(key)
-        const element = renderField(field, readOnly || managed)
-        if (!managed || shownFields.findIndex((f) => f.path.split('.')[0] === key) !== index) return element
+        const held = heldFields.some((f) => f.path === field.path)
+        const element = renderField(field, readOnly || managed || held)
+        if (held) {
+          return (
+            <ImmutableFieldTooltip key={`immutable-${field.path}`} label={field.title || field.path}>
+              {element}
+            </ImmutableFieldTooltip>
+          )
+        }
+        // Take over unlocks a whole top-level key, so it is offered on the
+        // key's first field that taking over would make editable.
+        const firstEditable = shownFields.find(
+          (f) => f.path.split('.')[0] === key && !heldFields.some((h) => h.path === f.path),
+        )
+        if (!managed || firstEditable?.path !== field.path) return element
         const label = (valuesSchemaJson?.properties as Record<string, { title?: string }> | undefined)?.[key]?.title ?? key
         return (
           <Stack key={`managed-${field.path}`} spacing={1}>

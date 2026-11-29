@@ -290,6 +290,63 @@ def test_a_legal_routing_marker_loads(tmp_path):
     ] == "runtime"
 
 
+def test_an_immutable_runtime_property_is_rejected(tmp_path):
+    _expect_error(
+        tmp_path,
+        document(
+            **{
+                "template.values_schema": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "properties": {
+                        "MODE": {
+                            "type": "string",
+                            "default": "a",
+                            "x-caelus-target": "runtime",
+                            "x-caelus-immutable": True,
+                        }
+                    },
+                }
+            }
+        ),
+        "MODE: x-caelus-immutable",
+    )
+
+
+def test_an_immutable_nested_boolean_loads(tmp_path):
+    catalog_dir = write_catalog(
+        tmp_path,
+        {
+            "immich.yaml": document(
+                **{
+                    "template.values_schema": {
+                        "type": "object",
+                        "additionalProperties": False,
+                        "properties": {
+                            "auth": {
+                                "type": "object",
+                                "properties": {
+                                    "enabled": {
+                                        "type": "boolean",
+                                        "default": False,
+                                        "x-caelus-immutable": True,
+                                    }
+                                },
+                            }
+                        },
+                    }
+                }
+            )
+        },
+    )
+
+    entries = load_catalog(catalog_dir)
+
+    assert entries[0].document.template.values_schema["properties"]["auth"]["properties"][
+        "enabled"
+    ]["x-caelus-immutable"] is True
+
+
 def test_values_schema_dialect_comes_from_the_document(tmp_path):
     """`validator_for` honors the document's own `$schema`, not a hardcoded draft."""
     catalog_dir = write_catalog(

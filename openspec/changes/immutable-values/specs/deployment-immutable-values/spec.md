@@ -23,9 +23,10 @@ life of that deployment. A property without the marker SHALL keep its current me
 ### Requirement: The marker is legal only on a chart scalar reached through objects
 `x-caelus-immutable` SHALL be accepted only as `true` on a chart property of type
 `string`, `number`, `integer` or `boolean` that is reached from the schema root through
-object `properties` alone, never beneath `items`, a combinator or a conditional. A
-schema placing it anywhere else SHALL be rejected when a template is created and when
-the catalog is loaded, naming the property.
+object `properties` alone, never beneath `items`, a combinator or a conditional, and
+that declares a `default` its own schema accepts. A schema placing it anywhere else, or
+on a property without such a default, SHALL be rejected when a template is created and
+when the catalog is loaded, naming the property.
 
 #### Scenario: Marker on a nested boolean
 - **WHEN** a schema marks `auth.enabled`, a boolean inside the object `auth`
@@ -46,6 +47,25 @@ the catalog is loaded, naming the property.
 #### Scenario: Marker with a value other than true
 - **WHEN** a schema sets `x-caelus-immutable: false` on a property
 - **THEN** the schema is rejected
+
+#### Scenario: Marker on a property without a default
+- **WHEN** a schema marks a boolean that declares no `default`
+- **THEN** the schema is rejected with an error naming the property
+
+### Requirement: A created deployment holds every immutable value
+When a deployment is created, every path its template marks immutable that the submitted
+chart values leave out SHALL be stored with the property's `default`, so that the value
+is chosen at creation whoever creates the deployment.
+
+#### Scenario: Created without the value
+- **WHEN** a deployment is created through the API with chart values that omit
+  `auth.enabled`, whose schema default is `false`
+- **THEN** the deployment's stored chart values hold `auth.enabled: false`
+- **AND** a later update setting it to `true` is refused
+
+#### Scenario: Created with the value
+- **WHEN** a deployment is created with `auth.enabled: true`
+- **THEN** the stored chart values hold `auth.enabled: true`
 
 ### Requirement: An update keeps a stored immutable value
 A deployment update SHALL be refused when it would change or remove a value the

@@ -17,7 +17,9 @@ it off and locked, not as an invitation to break their app.
   true`. Its value is chosen when the deployment is created and kept from then on.
 - Templates and catalog files are checked when they are created or loaded: the marker
   is legal only as `true`, and only on a chart-routed scalar property reached through
-  object properties alone.
+  object properties alone that declares a `default`.
+- A new deployment stores the default at any marked path its values leave out, so it
+  holds the value from creation whoever creates it.
 - A deployment update, including a move to another template, is refused with 409
   `immutable_value` when it would change or remove the stored value of a property the
   target template marks immutable. An update may still set such a property on a
@@ -41,8 +43,8 @@ it off and locked, not as an invitation to break their app.
 
 ## Impact
 
-- API: template creation and catalog loading validate the marker; the deployment
-  update service compares stored and resulting values at the marked paths and raises a
+- API: template creation and catalog loading validate the marker; deployment creation
+  fills an omitted marked value from its default; the deployment update service compares stored and resulting values at the marked paths and raises a
   new conflict, `immutable_value`. Every caller of the update path is covered: the
   dashboard, the `freepod` client and project files, and the admin CLI's
   `update-deployment`.

@@ -16,6 +16,7 @@ import { AccessPanel } from './AccessPanel'
 import { DeploymentPowerControls } from './deployment/DeploymentPowerControls'
 import { powerChanging, powerLabel } from './deployment/deploymentView'
 import { withManagedValues } from './deployment/identityDraft'
+import { immutableValueMessage } from './deployment/immutableValue'
 
 interface DeploymentDialogProps {
   deployment: Deployment | null
@@ -136,7 +137,9 @@ export function DeploymentDialog({ deployment: initialDeployment, onClose }: Dep
     },
     onError: (error: Error) => {
       const errorMsg = error.message
-      if (errorMsg.startsWith('vars.')) {
+      if (error instanceof ApiError && error.code === 'immutable_value') {
+        setFormError(immutableValueMessage(errorMsg, canonicalTemplate?.values_schema_json))
+      } else if (errorMsg.startsWith('vars.')) {
         setUserValuesErrors([errorMsg])
       } else if (errorMsg.includes('user_values_json') || errorMsg.includes('validation')) {
         const validationErrors = validateUserValues(
