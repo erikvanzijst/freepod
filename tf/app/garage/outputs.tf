@@ -73,3 +73,14 @@ output "s3_region" {
   description = "SigV4 signing region. Must match on both sides."
   value       = local.s3_region
 }
+
+output "service_bucket_credentials" {
+  description = "Each service bucket's S3 credentials, by bucket name."
+  value = {
+    for name in keys(var.service_buckets) : name => {
+      access_key_id     = data.kubernetes_secret.garage_keys.data["${name}.access_key_id"]
+      secret_access_key = data.kubernetes_secret.garage_keys.data["${name}.secret_access_key"]
+    }
+  }
+  sensitive = true
+}

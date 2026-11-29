@@ -20,7 +20,7 @@ from app.services import (
     template_values,
     var_crypto,
 )
-from app.services import app_access, app_auth_oidc
+from app.services import app_access, app_auth_oidc, office
 from app.services import deployments as deployment_service
 from app.services import registry_tokens
 from app.services import vars as vars_service
@@ -73,6 +73,14 @@ def oidc_secret_name(deployment: DeploymentORM) -> str:
 
 
 OIDC_SECRET_COMPONENT = "oidc"
+
+
+def office_secret_name(deployment: DeploymentORM) -> str:
+    """Name of the Secret holding a deployment's office tenant secret."""
+    return f"{deployment.name}-office"
+
+
+OFFICE_SECRET_COMPONENT = "office"
 
 VARS_SECRET_COMPONENT = "vars"
 
@@ -390,6 +398,7 @@ class DeploymentReconciler:
         vars_secret = self._ensure_vars_secret(deployment, release)
         pull_secret = self._ensure_registry_pull_secret(deployment)
         oidc_secret = self._ensure_oidc_secret(deployment, template)
+        office_secret = self._ensure_office_tenant(deployment, template)
         merged_values = self._build_merged_values(
             deployment,
             template,
@@ -399,6 +408,7 @@ class DeploymentReconciler:
             vars_secret=vars_secret,
             pull_secret=pull_secret,
             oidc_secret=oidc_secret,
+            office_secret=office_secret,
         )
 
         settings = get_settings()
@@ -429,6 +439,8 @@ class DeploymentReconciler:
         self._reap_vars_secrets(deployment, keep=vars_secret)
         if oidc_secret is None:
             self._remove_oidc_secret(deployment)
+        if office_secret is None:
+            self._remove_office_tenant(deployment)
 
         return ReconcileResult(
             status=DEPLOYMENT_STATUS_READY,
@@ -452,6 +464,8 @@ class DeploymentReconciler:
             object_storage.teardown_object_storage(deployment)
         if relational_storage.is_enabled(deployment):
             relational_storage.teardown_database(self._session, deployment)
+        if get_settings().office_namespace:
+            self._remove_office_tenant(deployment, own_namespace=False)
 
         self._provisioner.helm_uninstall(
             release_name=deployment.name,
@@ -634,6 +648,73 @@ class DeploymentReconciler:
                 "Failed to remove the OIDC Secret of deployment_id=%s", deployment.id, exc_info=True
             )
 
+    def _ensure_office_tenant(
+            self, deployment: DeploymentORM, template: ProductTemplateVersionORM
+    ) -> str | None:
+        """Make an office-enabled deployment a tenant of the shared Document Server.
+
+        Publishes its derived secret into its own namespace, for the chart, and
+        into the office namespace, for the Document Server. Returns the first
+        Secret's name, or None.
+        """
+        if not office.is_enabled(template):
+            return None
+        if not office.is_configured():
+            logger.warning(
+                "Deployment_id=%s enables office, but this environment has no Document Server configured",
+                deployment.id,
+            )
+            return None
+        settings = get_settings()
+        secret = office.tenant_secret(deployment.id)
+        self._provisioner.upsert_secret(
+            namespace=settings.office_namespace,
+            name=office.tenant_secret_name(deployment.id),
+            string_data={"secret.key": secret},
+            labels={
+                "app.kubernetes.io/managed-by": "caelus",
+                settings.office_tenant_label: "true",
+                office.DEPLOYMENT_LABEL: str(deployment.id),
+            },
+            annotations={office.TARGET_DIRECTORY_ANNOTATION: str(deployment.id)},
+        )
+        name = office_secret_name(deployment)
+        self._provisioner.upsert_secret(
+            namespace=deployment.namespace,
+            name=name,
+            string_data={"OFFICE_JWT_SECRET": secret},
+            labels={
+                "app.kubernetes.io/managed-by": "caelus",
+                "app.kubernetes.io/instance": deployment.name,
+                "caelus.dev/component": OFFICE_SECRET_COMPONENT,
+            },
+        )
+        return name
+
+    def _remove_office_tenant(self, deployment: DeploymentORM, *, own_namespace: bool = True) -> None:
+        """End a deployment's tenancy: its secret in the office namespace and,
+        unless that is about to go, its own. Best-effort."""
+        settings = get_settings()
+        try:
+            if settings.office_namespace:
+                self._provisioner.delete_secrets_by_label(
+                    namespace=settings.office_namespace,
+                    selector=office.tenant_selector(deployment.id),
+                )
+            if not own_namespace:
+                return
+            self._provisioner.delete_secrets_by_label(
+                namespace=deployment.namespace,
+                selector=(
+                    f"app.kubernetes.io/instance={deployment.name},"
+                    f"caelus.dev/component={OFFICE_SECRET_COMPONENT}"
+                ),
+            )
+        except Exception:  # noqa: BLE001 - never fail a good rollout over cleanup
+            logger.warning(
+                "Failed to remove the office tenant of deployment_id=%s", deployment.id, exc_info=True
+            )
+
     def _ensure_vars_secret(
             self, deployment: DeploymentORM, release: DeploymentReleaseORM
     ) -> str | None:
@@ -691,6 +772,7 @@ class DeploymentReconciler:
             vars_secret: str | None = None,
             pull_secret: str | None = None,
             oidc_secret: str | None = None,
+            office_secret: str | None = None,
     ) -> dict:
         template_values.validate_user_values(deployment.user_values_json, template.values_schema_json)
         system_overrides = self._build_system_overrides(
@@ -701,6 +783,7 @@ class DeploymentReconciler:
             vars_secret=vars_secret,
             pull_secret=pull_secret,
             oidc_secret=oidc_secret,
+            office_secret=office_secret,
         )
         return template_values.merge_values_scoped(
             template.system_values_json,
@@ -719,6 +802,7 @@ class DeploymentReconciler:
             vars_secret: str | None = None,
             pull_secret: str | None = None,
             oidc_secret: str | None = None,
+            office_secret: str | None = None,
     ) -> dict | None:
         """Combine all system-controlled value overrides under the ``caelus`` namespace.
 
@@ -739,6 +823,7 @@ class DeploymentReconciler:
                 cls._build_app_auth_overrides(),
                 cls._build_registry_overrides(pull_secret),
                 cls._build_oidc_overrides(deployment, oidc_secret),
+                cls._build_office_overrides(deployment, office_secret),
         ):
             if part:
                 overrides = template_values.deep_merge(overrides, part)
@@ -773,6 +858,20 @@ class DeploymentReconciler:
                     "issuer": get_settings().app_auth_oidc_issuer.strip(),
                     "clientId": app_auth_oidc.client_id(deployment.id),
                     "secretName": oidc_secret,
+                }
+            }
+        }
+
+    @staticmethod
+    def _build_office_overrides(deployment: DeploymentORM, office_secret: str | None) -> dict | None:
+        """The tenant's editor URL, and its secret by Secret name only."""
+        if office_secret is None:
+            return None
+        return {
+            "caelus": {
+                "office": {
+                    "url": office.editor_url(deployment.id),
+                    "secretName": office_secret,
                 }
             }
         }

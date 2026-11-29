@@ -136,3 +136,16 @@ resource "kubernetes_secret" "github_app" {
     CAELUS_GITHUB_PRIVATE_KEY   = var.github_app_secrets.private_key
   }
 }
+
+resource "kubernetes_secret" "office_tenant_key" {
+  metadata {
+    name      = "caelus-office"
+    namespace = var.namespace
+  }
+
+  type = "Opaque"
+
+  data = {
+    CAELUS_OFFICE_TENANT_KEY = var.office_tenant_key
+  }
+}

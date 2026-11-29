@@ -120,6 +120,7 @@ class KubeAdapter:
         string_data: dict[str, str],
         labels: dict[str, str],
         secret_type: str = "Opaque",
+        annotations: dict[str, str] | None = None,
     ) -> None:
         """Declaratively upsert a Secret, Opaque unless ``secret_type`` says otherwise.
 
@@ -137,7 +138,12 @@ class KubeAdapter:
                 "apiVersion": "v1",
                 "kind": "Secret",
                 "type": secret_type,
-                "metadata": {"name": name, "namespace": namespace, "labels": labels},
+                "metadata": {
+                    "name": name,
+                    "namespace": namespace,
+                    "labels": labels,
+                    **({"annotations": annotations} if annotations else {}),
+                },
                 "stringData": string_data,
             },
             error_message=f"Failed to apply Secret {namespace}/{name}",
@@ -569,6 +575,7 @@ class Provisioner:
         string_data: dict[str, str],
         labels: dict[str, str],
         secret_type: str = "Opaque",
+        annotations: dict[str, str] | None = None,
     ) -> None:
         """Upsert a platform-owned Secret into a deployment's namespace."""
         self.kube.upsert_secret(
@@ -577,6 +584,7 @@ class Provisioner:
             string_data=string_data,
             labels=labels,
             secret_type=secret_type,
+            annotations=annotations,
         )
 
     def delete_secrets_by_label(

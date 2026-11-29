@@ -98,3 +98,29 @@ under `helm template`, where the check does nothing.
 {{- $_ = required "nextcloud-sso: auth.enabled with auth.protocol oidc needs caelus.owner.email, the owner who becomes Nextcloud's first admin" $owner.email -}}
 {{- end -}}
 {{- end -}}
+
+{{/* Non-empty when the reconciler made this deployment an office tenant. */}}
+{{- define "nextcloud.office" -}}
+{{- if and .Values.office.enabled .Values.caelus.office.url .Values.caelus.office.secretName -}}true{{- end -}}
+{{- end -}}
+
+{{/* Prefers the product's node pool without requiring it. */}}
+{{- define "nextcloud.placement" -}}
+{{- with .Values.nodePool }}
+tolerations:
+  - key: caelus.dev/node-pool
+    operator: Equal
+    value: {{ . | quote }}
+    effect: NoSchedule
+affinity:
+  nodeAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        preference:
+          matchExpressions:
+            - key: caelus.dev/node-pool
+              operator: In
+              values:
+                - {{ . | quote }}
+{{- end }}
+{{- end -}}

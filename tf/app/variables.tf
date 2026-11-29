@@ -56,10 +56,10 @@ variable "reserved_handles" {
   description = "Handles no account may claim: the platform's own service names, and names that would read as Freepod's own in `<app>-<handle>`. The same in every environment."
   type        = list(string)
   default = [
-    "www", "login", "smtp", "imap", "ssh", "grafana", "prometheus", "loki",
-    "alerts", "alertmanager", "cr", "kube", "blob", "keycloak", "account",
-    "auth", "dev", "freepod", "admin", "support", "security", "billing",
-    "official", "mail", "erik", "at", "from", "to", "of", "freepod"
+    "www", "login", "smtp", "imap", "ssh", "ftp", "grafana", "prometheus", "loki",
+    "alerts", "alertmanager", "cr", "kube", "blob", "s3", "keycloak", "account",
+    "auth", "dev", "fp", "freepod", "admin", "root", "support", "security", "billing",
+    "official", "mail", "erik", "at", "from", "to", "of", "freepod", "office"
   ]
 }
 
@@ -363,3 +363,8 @@ variable "log_keepalive_seconds" {
   default     = 15
 }
 
+
+variable "kube_api_cidrs" {
+  description = "Where the Kubernetes API answers after the Service's DNAT: the control-plane nodes. Set in secrets.auto.tfvars."
+  type        = list(string)
+}

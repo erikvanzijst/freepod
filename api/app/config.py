@@ -74,6 +74,14 @@ class CaelusSettings(BaseSettings):
     # tokens are signed with (app-access-list D9). Empty means a removal that
     # owes an app a logout token fails.
     app_auth_oidc_signing_keys: str = ""
+    # The shared Document Server (tf/app/office): where tenant secrets are
+    # published, the parent of every tenant's editor host, the label its
+    # sidecar selects by, and the key tenant secrets are derived from. Any of
+    # them empty means office-enabled deployments get no editor.
+    office_namespace: str = ""
+    office_base_domain: str = ""
+    office_tenant_label: str = "caelus.dev/office-tenant"
+    office_tenant_key: str = ""
     # Invitation emails an owner may send in 24 hours, across all their
     # deployments (app-access-list D6).
     access_invitations_per_day: int = 100

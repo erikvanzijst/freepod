@@ -81,6 +81,7 @@ spec:
         {{- include "nextcloud.componentSelector" (dict "root" . "name" "nextcloud") | nindent 8 }}
         {{- include "nextcloud.podLabels" . | nindent 8 }}
     spec:
+      {{- include "nextcloud.placement" . | nindent 6 }}
       securityContext:
         # Mount all files as www-data (uid/gid 33); matches the SFTP user uid.
         fsGroup: 33
@@ -125,6 +126,11 @@ spec:
             - name: NEXTCLOUD_ADMIN_USER
               valueFrom:
                 secretKeyRef: { name: {{ .Release.Name }}-app, key: admin-username }
+            {{- if include "nextcloud.office" . }}
+            - name: OFFICE_JWT_SECRET
+              valueFrom:
+                secretKeyRef: { name: {{ .Values.caelus.office.secretName | quote }}, key: OFFICE_JWT_SECRET }
+            {{- end }}
             {{- if include "nextcloud.sso" . }}
             - name: OIDC_CLIENT_SECRET
               valueFrom:
