@@ -6,23 +6,38 @@ import ProductHeader from '@site/src/components/ProductHeader'
 
 <ProductHeader slug="nextcloud" />
 
-Nextcloud stores and shares files, with desktop and mobile apps that sync them.
+Nextcloud stores and shares files, with desktop and mobile apps that sync them. Euro-Office, built in, edits Word, Excel and PowerPoint files in the browser.
 
 ## Settings
 
-| Setting        | Meaning                                                                                  |
-|----------------|------------------------------------------------------------------------------------------|
-| Hostname       | The app's address                                                                        |
-| Admin password | The password of the `admin` account. At least 10 characters, not starting with a hyphen. |
+| Setting              | Meaning                                                                                                                  |
+|----------------------|--------------------------------------------------------------------------------------------------------------------------|
+| Hostname             | The app's address                                                                                                        |
+| Sign in with Freepod | Whether people sign in with their Freepod account. On by default, and chosen once: it can't be changed after deploying. |
+| Admin password       | Only without Sign in with Freepod: the password of the `admin` account. At least 10 characters, not starting with a hyphen. |
 
 The admin password is used once, when the app first starts. To change it later, use Nextcloud's own settings: **Personal settings → Security**. Changing **Admin password** with **Settings** afterwards has no effect.
 
-## First sign-in
+## Signing in
 
-1. Select **Open** on the app's row.
-2. Sign in with username `admin` and the admin password.
+With **Sign in with Freepod**, everyone signs in with their Freepod account, and nobody has a separate Nextcloud password. Select **Open** on the app's row and sign in with your own Freepod account: you are Nextcloud's administrator.
 
-The administrator creates accounts for other people in Nextcloud's **Accounts** settings.
+Without it, select **Open** and sign in with username `admin` and the admin password. The administrator creates accounts for other people in Nextcloud's **Accounts** settings.
+
+## Adding people
+
+With Sign in with Freepod, you decide who can use your Nextcloud from the Freepod dashboard:
+
+1. Select **Access** on the app's row.
+2. Enter the person's email address under **Add someone by email** and select **Add**.
+
+Freepod emails them a link to your Nextcloud. They sign in with a Freepod account that uses that address, creating one if they don't have one yet, and Nextcloud sets up their account the first time they sign in. Accounts created under Nextcloud's own **Accounts** settings can't sign in with Freepod.
+
+To take someone's access away, remove them from the list in **Access**. Freepod signs them out of Nextcloud, including its desktop and mobile apps; their account and files stay, and they can sign in again if you add them back.
+
+## Office documents
+
+Open a Word, Excel or PowerPoint file in Nextcloud to edit it in Euro-Office. OpenDocument files (`.odt`, `.ods`, `.odp`) open too, and are converted to the Office format when you edit them. Several people can edit the same document at once, and **Track Changes** and comments are under **Collaboration**. Share a file with **Allow editing** to let someone else edit it.
 
 ## Desktop and mobile apps
 

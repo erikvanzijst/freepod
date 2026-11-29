@@ -39,6 +39,15 @@ INJECTED_VALUES = {
         "caelus.oidc.secretName": "t-oidc",
         "caelus.owner.email": "owner@example.test",
     },
+    "nextcloud": {
+        "caelus.oidc.issuer": "https://login.example.test",
+        "caelus.oidc.clientId": "t-client",
+        "caelus.oidc.secretName": "t-oidc",
+        "caelus.owner.email": "owner@example.test",
+        "caelus.owner.subject": "t-subject",
+        "caelus.office.url": "https://t.office.example.test/",
+        "caelus.office.secretName": "t-office",
+    },
 }
 
 

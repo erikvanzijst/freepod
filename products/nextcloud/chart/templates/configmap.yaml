@@ -22,6 +22,15 @@ data:
   SMTP_SECURE: {{ .Values.smtp.secure | quote }}
   SMTP_AUTHTYPE: {{ .Values.smtp.authtype | quote }}
   {{- end }}
+  {{- if include "nextcloud.sso" . }}
+  FREEPOD_OIDC_DISCOVERY_URI: {{ printf "%s/.well-known/openid-configuration" (trimSuffix "/" .Values.caelus.oidc.issuer) | quote }}
+  FREEPOD_OIDC_CLIENT_ID: {{ .Values.caelus.oidc.clientId | quote }}
+  FREEPOD_OWNER_SUBJECT: {{ .Values.caelus.owner.subject | quote }}
+  FREEPOD_OWNER_EMAIL: {{ .Values.caelus.owner.email | quote }}
+  {{- end }}
+  {{- if include "nextcloud.office" . }}
+  FREEPOD_OFFICE_URL: {{ .Values.caelus.office.url | quote }}
+  {{- end }}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -92,6 +101,125 @@ data:
         php /var/www/html/occ config:system:set trusted_domains "$idx" --value="$domain"
         idx=$((idx + 1))
     done
+  {{- if include "nextcloud.office" . }}
+  office.sh: |
+    #!/bin/sh
+    # Editing in Euro-Office. The Document Server's address and this tenant's
+    # secret come from office.config.php, and the connector prefers its own
+    # settings to those, so every start clears any an admin saved. Never fails
+    # the start: Nextcloud works without an editor.
+    occ="php /var/www/html/occ"
+    # Copied rather than mounted: a file in config/ before the first install
+    # makes the image skip its own default config files.
+    cp /docker-entrypoint-hooks.d/before-starting/office.config.php /var/www/html/config/office.config.php
+    if [ ! -d /var/www/html/custom_apps/eurooffice ]; then
+        timeout 120 $occ app:install --keep-disabled eurooffice \
+            || { echo "office.sh: could not install eurooffice; retrying on next start"; exit 0; }
+    fi
+    $occ app:enable eurooffice
+    for key in DocumentServerUrl DocumentServerInternalUrl StorageUrl jwt_secret jwt_header demo settings_error; do
+        $occ config:app:delete eurooffice "$key" >/dev/null
+    done
+    exit 0
+  # The connector's system settings, read from the environment on every
+  # request. editors_check_interval 0: its availability check would turn the
+  # editor off for everyone after one failed round-trip.
+  office.config.php: |
+    <?php
+    $CONFIG = [
+      'eurooffice' => [
+        'DocumentServerUrl' => getenv('FREEPOD_OFFICE_URL'),
+        'jwt_secret' => getenv('OFFICE_JWT_SECRET'),
+        'editors_check_interval' => 0,
+      ],
+    ];
+  {{- end }}
+  {{- if include "nextcloud.sso" . }}
+  # Named to run before the other hooks, which need any pending upgrade done.
+  00-sso.sh: |
+    #!/bin/sh
+    # Sign in with Freepod, applied on every start so a rotated client secret
+    # takes effect and an admin's changes to these settings do not stick. Unlike
+    # the other hooks it fails the start when a step fails: without it, nobody
+    # can sign in.
+    set -eu
+    occ="php /var/www/html/occ"
+    hooks=/docker-entrypoint-hooks.d/before-starting
+
+    # A new version of an app, such as the chart's own freepod app, leaves
+    # Nextcloud refusing logins until `occ upgrade` runs, and the entrypoint
+    # runs it only for a new Nextcloud.
+    if $occ status --output=json 2>/dev/null | grep -q '"needsDbUpgrade":true'; then
+        $occ upgrade
+    fi
+
+    [ -d /var/www/html/custom_apps/user_oidc ] || timeout 120 $occ app:install --keep-disabled user_oidc
+    $occ app:enable user_oidc
+    # Freepod's back-channel logout endpoint (custom_apps/freepod, from the chart).
+    $occ app:enable freepod
+
+    # Accounts are keyed by the Freepod subject (unique-uid 0 keeps it unhashed,
+    # so the owner's account can be provisioned before they first sign in), and
+    # their email and name follow Freepod's on every sign-in. Groups stay
+    # Nextcloud's: the provider sends none.
+    $occ user_oidc:provider freepod \
+        --clientid="$FREEPOD_OIDC_CLIENT_ID" \
+        --clientsecret-env=OIDC_CLIENT_SECRET \
+        --discoveryuri="$FREEPOD_OIDC_DISCOVERY_URI" \
+        --scope="openid email profile" \
+        --unique-uid=0 \
+        --mapping-uid=sub \
+        --mapping-email=email \
+        --mapping-display-name=name \
+        --send-id-token-hint=1 \
+        --group-provisioning=0 \
+        --check-bearer=0 \
+        --bearer-provisioning=0 >/dev/null
+
+    # Log in goes straight to Freepod. A sign-in whose subject names an account
+    # of another backend (one created under Users) is refused, not merged.
+    $occ config:app:set --type=string --value=0 user_oidc allow_multiple_user_backends
+    $occ config:system:set user_oidc auto_provision --type=boolean --value=true
+    $occ config:system:set user_oidc soft_auto_provision --type=boolean --value=false
+    $occ config:system:set user_oidc login_label --value="Sign in with Freepod"
+
+    php "$hooks/owner.php"
+
+    # The install's own admin has a generated password nobody is given; it stays
+    # disabled so the only way in is through Freepod.
+    $occ user:disable "$NEXTCLOUD_ADMIN_USER"
+  owner.php: |
+    <?php
+    // Provisions the deployment's owner as a Sign in with Freepod account in the
+    // admin group, so their first sign-in lands in an account that already
+    // administers this Nextcloud. Run by 00-sso.sh on every start; not a hook
+    // itself, as the entrypoint runs only *.sh.
+    declare(strict_types=1);
+
+    require_once '/var/www/html/lib/base.php';
+
+    use OCA\UserOIDC\Db\ProviderMapper;
+    use OCA\UserOIDC\Db\UserMapper;
+    use OCP\IGroupManager;
+    use OCP\IUserManager;
+    use OCP\Server;
+
+    $provider = Server::get(ProviderMapper::class)->findProviderByIdentifier('freepod');
+    $uid = Server::get(UserMapper::class)->getOrCreate($provider->getId(), getenv('FREEPOD_OWNER_SUBJECT'))->getUserId();
+    $user = Server::get(IUserManager::class)->get($uid);
+    if ($user === null) {
+        fwrite(STDERR, "owner.php: user_oidc did not provision $uid\n");
+        exit(1);
+    }
+    if ($user->getSystemEMailAddress() === null) {
+        $user->setSystemEMailAddress(getenv('FREEPOD_OWNER_EMAIL'));
+    }
+    $admins = Server::get(IGroupManager::class)->get('admin');
+    if (!$admins->inGroup($user)) {
+        $admins->addUser($user);
+    }
+    echo "owner.php: $uid is an administrator\n";
+  {{- end }}
 ---
 apiVersion: v1
 kind: ConfigMap

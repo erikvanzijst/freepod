@@ -3,7 +3,9 @@
 A self-contained Nextcloud chart: it renders the Nextcloud application and a
 bundled PostgreSQL database directly, on the official `nextcloud` and `postgres`
 images. Its only dependency is Freepod's `ssh-sidecar` library chart, which adds
-read-only file access to the data volume.
+read-only file access to the data volume. Two platform features are opt-in
+through values: [Sign in with Freepod](#sign-in-with-freepod) and
+[Euro-Office](#euro-office) editing.
 
 ## What it deploys
 
@@ -12,10 +14,14 @@ read-only file access to the data volume.
 | Nextcloud   | Deployment `<release>-nextcloud` (+ SSH sidecar, + wait-for-DB init), Service `<release>-nextcloud` `:8080→80`                                                                                                                                                                                                                                                                                                                                                                                  |
 | PostgreSQL  | StatefulSet `<release>-postgresql` on `postgres:17-alpine` + headless Service + Secret `<release>-db` (auto-generated password); data on PVC `data-<release>-postgresql-0`                                                                                                                                                                                                                                                                                                                                 |
 | Data        | PVC `<release>-data` (plan-sized), mounted into the app via subPaths (`html`, `data`, `config`, `custom_apps`, `themes`, `tmp`)                                                                                                                                                                                                                                                                                                                                                                            |
-| App secrets | Secret `<release>-app` (admin username + SMTP); Secret `<release>-admin` (generated admin password, standalone installs only — see [Admin password](#admin-password))                                                                                                                                                                                                                                                                                         |
+| App secrets | Secret `<release>-app` (admin username + SMTP); Secret `<release>-admin` (generated admin password, standalone installs and SSO only — see [Admin password](#admin-password))                                                                                                                                                                                                                                                                                         |
 | App config  | ConfigMap `<release>-config` (non-secret env via `envFrom`) + ConfigMap `<release>-hooks` (`before-starting` entrypoint hooks: `apps.sh` installs Calendar and Contacts, see [Calendar and Contacts](#calendar-and-contacts); `db-maintenance.sh` runs `occ db:add-missing-indices/columns/primary-keys` and `occ maintenance:repair --include-expensive` after each upgrade, clearing the "missing indices" and "mimetype migrations available" admin warnings, and rewrites the persisted `trusted_domains` from `NEXTCLOUD_TRUSTED_DOMAINS` so a hostname change takes effect — the image applies that variable at install time only) + ConfigMap `<release>-apache` (`hsts.conf` so Nextcloud's server-side HTTP-headers check sees HSTS; edge Traefik still owns the browser-facing header) |
 | Ingress     | `<release>-ingress` (per-deployment TLS via `caelus.ingress.tls`)                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | File access | Service `<release>-ssh` only (`ssh-sidecar`); session rooted at `volume:/data`, the `data` subPath alone — the PVC root also holds `config/config.php`                                                                                                                                                                                                                                                                                                                                                                                                       |
+
+With SSO on, ConfigMap `<release>-freepod-app` holds the chart's Nextcloud app
+`freepod`, mounted read-only into `custom_apps`. With `nodePool` set, both pods
+tolerate and prefer the nodes of that pool.
 
 The bundled PostgreSQL password is generated on first install and reused from the
 `<release>-db` Secret on upgrade, so it never rotates a live credential. Set
@@ -36,6 +42,93 @@ The hook never updates them. On a new image `occ upgrade` updates enabled app
 store apps and re-enables the ones it disabled as incompatible, when the store
 offers a compatible release; otherwise they stay disabled until the admin
 updates and enables them under Apps.
+
+## Sign in with Freepod
+
+With `auth.enabled` and `auth.protocol: oidc`, the chart needs the values the Caelus reconciler injects for an
+OIDC-enabled deployment, and refuses to render without them:
+
+- `caelus.oidc.issuer`, `caelus.oidc.clientId` and `caelus.oidc.secretName`
+  (the Secret holding `OIDC_CLIENT_SECRET`), and
+- `caelus.owner.subject` and `caelus.owner.email`, the owner who becomes an
+  administrator.
+
+Sign-in goes through Nextcloud's own OpenID Connect app, `user_oidc`. A
+`before-starting` hook, `00-sso.sh`, installs it from the app store if it is
+missing and, on every start, pins its `freepod` provider and turns off
+Nextcloud's login form, so Log in goes straight to Freepod. A start where any of
+that fails stops before Apache, since the instance would have no way in.
+
+Accounts are keyed by the Freepod subject, unhashed, and take their email and
+display name from Freepod on every sign-in. That is what lets `owner.php`
+provision the owner's account into the `admin` group before they first sign
+in. The install's own `admin` account has a generated password in
+`<release>-admin` that nobody is given, and the hook keeps it disabled.
+
+Nextcloud creates an account for whoever the provider admits, as `user_oidc`
+intends, so the chart refuses SSO without `auth.access: listed`: the owner
+invites people from the deployment's Access dialog, not from Nextcloud's Users
+page. Groups, quotas and sharing stay Nextcloud's; the provider sends no groups.
+An account created under Users is a local one, with a password and outside the
+access list. A Freepod sign-in never merges into it, even with the same email,
+and gets an account of its own.
+
+Back-channel logout goes to the chart's own Nextcloud app, `freepod`
+(`chart/files/freepod`, mounted read-only into `custom_apps`). It hands every
+token to `user_oidc`, which verifies it and ends the sessions it names. A token
+that also carries `freepod_access: "revoked"`, which the platform sends only
+when someone is removed from the access list, makes it remove all of that
+person's auth tokens too: browser sessions, app passwords held by desktop and
+mobile clients, and remembered logins. The account and its files stay, so adding
+the person back is enough for them to sign in again. Signing out of Freepod
+ends only the browser session.
+
+Changing the app's version in `appinfo/info.xml` makes Nextcloud require an
+upgrade, so `00-sso.sh` runs `occ upgrade` when one is pending. The app declares
+the Nextcloud majors it supports, like `user_oidc`; a new major needs
+`max-version` raised first.
+
+An upgrade that switches sign-in fails the render, in either direction: SSO
+accounts are named after Freepod subjects and have no passwords, and
+Nextcloud's own accounts cannot sign in through Freepod. A release counts as
+SSO while it holds `<release>-freepod-app`, so a release from the catalog chart
+counts as having its own accounts. A fresh install takes either.
+
+If sign-in ever breaks, the way in is `occ user:enable admin`, then
+`/login?direct=1` with the password from `<release>-admin`. The next start
+disables it again.
+
+The catalog template's system values carry the whole `auth` block. Tenants
+choose only `auth.enabled`, when they deploy (see
+[User values schema](#user-values-schema)):
+
+```yaml
+auth:
+  enabled: true
+  protocol: oidc
+  access: listed
+  oidc:
+    redirectPaths: ["/apps/user_oidc/code"]
+    backchannelLogoutPath: /apps/freepod/backchannel-logout
+```
+
+Spec: [app-oidc-chart-contract](../../openspec/specs/app-oidc-chart-contract/spec.md),
+[app-access-list](../../openspec/specs/app-access-list/spec.md).
+
+## Euro-Office
+
+With `office.enabled` in the system values, the reconciler makes the deployment
+a tenant of the environment's shared Euro-Office Document Server and injects
+`caelus.office.url`, the deployment's own editor address, and
+`caelus.office.secretName`, the Secret holding its `OFFICE_JWT_SECRET`. The
+chart renders the office parts only when all three are present.
+
+The `office.sh` hook installs the connector, the app store's `eurooffice` app,
+and enables it on every start. `office.config.php`, copied into `config/`,
+gives it the Document Server's address and the secret from the environment.
+The connector prefers settings saved in its admin page to those, so the hook
+deletes any an admin saved. A failed install is logged and retried on the next
+start; Nextcloud works without an editor.
 
 ## Manual install
 
@@ -81,14 +174,24 @@ Defines the form fields on the user-facing deployment dialog; the schema itself
 is `template.values_schema` in
 [`products/catalog/nextcloud/nextcloud.yaml`](../catalog/nextcloud/nextcloud.yaml). Everything else
 (images, storage sizing, DB credentials, SMTP, TLS) is operator- or
-plan-controlled and is not exposed. The tenant chooses two things: the hostname
-and the admin password.
+plan-controlled and is not exposed. The tenant chooses the hostname, whether
+people sign in with Freepod, and, without it, the admin password.
+
+### Sign in with Freepod
+
+`auth.enabled` is a checkbox, on by default and marked `x-caelus-immutable`:
+the tenant chooses it when deploying and keeps it, because neither set of
+accounts can sign in under the other mode, and the chart refuses the switch
+anyway. Deployments that predate it hold `auth.enabled: false`, set when they
+were moved onto a template that offers it. Spec:
+[deployment-immutable-values](../../openspec/specs/deployment-immutable-values/spec.md).
 
 ### Admin password
 
 The tenant signs in as `admin` (`system_values.admin.username`) with a password
-they choose in the dialog. It is `NEXTCLOUD_ADMIN_PASSWORD`, marked
-`x-caelus-target: runtime`, `x-caelus-sensitive: true` and `required` — the same
+they choose in the dialog, when Sign in with Freepod is off. It is
+`NEXTCLOUD_ADMIN_PASSWORD`, marked `x-caelus-target: runtime` and
+`x-caelus-sensitive: true`, and required when `auth.enabled` is `false` — the same
 treatment as BookStack's, Lemmy's and PhotoPrism's admin passwords — so it is
 encrypted at rest, write-only through every API surface, and never enters Helm
 values. The chart reads the vars Secret with `envFrom`, ahead of `<release>-db`
@@ -107,7 +210,8 @@ follow from that command and from Nextcloud's own `password_policy` app:
 
 A standalone `helm install` has no vars Secret, so the chart falls back to a
 generated password in `<release>-admin` (or `admin.password` when set). That
-Secret is emitted **only** in the standalone case.
+Secret is emitted only in the standalone case and with SSO on, where nobody is
+given it.
 
 **Deployments created before chart 0.2.7** were installed with the template's
 shared default password and hold no `NEXTCLOUD_ADMIN_PASSWORD` var. A tenant's
@@ -124,7 +228,8 @@ with `occ user:resetpassword admin`.
 The admin configures a static default-values blob (`system_values_json`) on the
 product template. It is merged over the chart's `values.yaml` for every
 deployment created from that template, and is where operator-wide settings live —
-SMTP, the admin account's username, and a pinned image tag. It is not where
+SMTP, the admin account's username, a pinned image tag, Sign in with Freepod's
+`auth` block, Euro-Office and the node pool. It is not where
 per-tenant values (the hostname), plan-injected values (storage sizing), or the
 auto-generated DB password go.
 
@@ -141,7 +246,10 @@ auto-generated DB password go.
     "port": 25,
     "fromAddress": "nextcloud",
     "domain": "freepod.eu"
-  }
+  },
+  "auth": { "enabled": true, "protocol": "oidc", "access": "listed", "oidc": { ... } },
+  "office": { "enabled": true },
+  "nodePool": "tenant"
 }
 ```
 
@@ -191,3 +299,16 @@ Pitfalls:
 - The `before-starting` hook (§ What it deploys) runs the post-upgrade repair
   steps. If upstream starts recommending a new one after upgrades, it belongs
   there.
+- **`user_oidc` moves on its own.** The chart doesn't pin it: a new install gets
+  the store's newest compatible release, a Nextcloud upgrade updates it, and the
+  instance's admin can update it any time. The `freepod` app calls
+  `LoginController::backChannelLogout(string $providerIdentifier, string $logout_token = '')`,
+  which isn't public API. On every Nextcloud bump, check that method's signature
+  in the `user_oidc` release that supports the new version, and that it still
+  answers 200 only for a token it verified.
+- **A new Nextcloud major** needs `max-version` in
+  `chart/files/freepod/appinfo/info.xml` raised first: Nextcloud disables an
+  app that doesn't declare its version, and `00-sso.sh` then fails the start.
+- **A new Nextcloud major** also needs an app store release of `eurooffice`
+  that supports it. Without one, `office.sh` can't enable it and the instance
+  has no editor.

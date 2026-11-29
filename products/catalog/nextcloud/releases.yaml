@@ -1,3 +1,11 @@
+- version: "35.0.3-1"
+  notes: |-
+    Nextcloud now comes with Euro-Office, and you can sign in with your Freepod account.
+
+    - Open and edit Word, Excel and PowerPoint files right in the browser
+    - Work on a document together at the same time, with Track Changes and comments
+    - New installs use Sign in with Freepod: no separate Nextcloud password, and you choose who gets in from the app's Access settings
+    - Sign in with Freepod is chosen when you deploy; existing installs keep their own Nextcloud accounts
 - version: "35.0.3"
   notes: |-
     A bug-fix release for Nextcloud 35.

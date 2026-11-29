@@ -4,11 +4,15 @@ carries the read-only SFTP sidecar (RWO volume shared in-pod). An init container
 blocks startup until Postgres answers. fsGroup 33 (www-data) so the app and the
 uid-33 SFTP user can both read the files.
 
-<release>-admin exists only for a standalone install. Under Caelus the tenant
-supplies NEXTCLOUD_ADMIN_PASSWORD as a required sensitive var, and this would be
-a second, unused copy of a credential that is write-only everywhere else.
+<release>-admin exists only for a standalone install or with SSO on. Under
+Caelus without SSO the tenant supplies NEXTCLOUD_ADMIN_PASSWORD as a required
+sensitive var, and this would be a second, unused copy of a credential that is
+write-only everywhere else. With SSO on it installs an admin nobody signs in as.
 */}}
-{{- if not .Values.caelus.vars.secretName }}
+{{- include "nextcloud.ssoRequired" . }}
+{{- include "nextcloud.modeUnchanged" . }}
+{{- $adminSecret := or (not .Values.caelus.vars.secretName) (include "nextcloud.sso" .) }}
+{{- if $adminSecret }}
 apiVersion: v1
 kind: Secret
 metadata:
@@ -70,10 +74,14 @@ spec:
         # Roll the pods when the non-secret config or hook script changes;
         # envFrom/volume-mounted ConfigMaps don't alter the pod-template hash.
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- if include "nextcloud.sso" . }}
+        checksum/freepod-app: {{ include (print $.Template.BasePath "/freepod-app.yaml") . | sha256sum }}
+        {{- end }}
       labels:
         {{- include "nextcloud.componentSelector" (dict "root" . "name" "nextcloud") | nindent 8 }}
         {{- include "nextcloud.podLabels" . | nindent 8 }}
     spec:
+      {{- include "nextcloud.placement" . | nindent 6 }}
       securityContext:
         # Mount all files as www-data (uid/gid 33); matches the SFTP user uid.
         fsGroup: 33
@@ -101,7 +109,8 @@ spec:
             {{- with .Values.caelus.vars.secretName }}
             - secretRef:
                 name: {{ . | quote }}
-            {{- else }}
+            {{- end }}
+            {{- if $adminSecret }}
             - secretRef:
                 name: {{ $.Release.Name }}-admin
             {{- end }}
@@ -117,6 +126,16 @@ spec:
             - name: NEXTCLOUD_ADMIN_USER
               valueFrom:
                 secretKeyRef: { name: {{ .Release.Name }}-app, key: admin-username }
+            {{- if include "nextcloud.office" . }}
+            - name: OFFICE_JWT_SECRET
+              valueFrom:
+                secretKeyRef: { name: {{ .Values.caelus.office.secretName | quote }}, key: OFFICE_JWT_SECRET }
+            {{- end }}
+            {{- if include "nextcloud.sso" . }}
+            - name: OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef: { name: {{ .Values.caelus.oidc.secretName | quote }}, key: OIDC_CLIENT_SECRET }
+            {{- end }}
             {{- if .Values.smtp.host }}
             - name: SMTP_HOST
               valueFrom:
@@ -145,6 +164,9 @@ spec:
             # HSTS for Nextcloud's server-side header check (edge Traefik owns the
             # real header). subPath: single conf file, not the whole conf-enabled.
             - { name: apache-conf, mountPath: /etc/apache2/conf-enabled/hsts.conf, subPath: hsts.conf }
+            {{- if include "nextcloud.sso" . }}
+            - { name: freepod-app, mountPath: /var/www/html/custom_apps/freepod, readOnly: true }
+            {{- end }}
           livenessProbe:
             httpGet:
               path: /status.php
@@ -193,3 +215,13 @@ spec:
         - name: apache-conf
           configMap:
             name: {{ .Release.Name }}-apache
+        {{- if include "nextcloud.sso" . }}
+        - name: freepod-app
+          configMap:
+            name: {{ .Release.Name }}-freepod-app
+            items:
+              {{- range $path, $_ := .Files.Glob "files/freepod/**" }}
+              {{- $rel := trimPrefix "files/freepod/" $path }}
+              - { key: {{ replace "/" "__" $rel | quote }}, path: {{ $rel | quote }} }
+              {{- end }}
+        {{- end }}

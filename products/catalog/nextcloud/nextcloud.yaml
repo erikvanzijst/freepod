@@ -2,19 +2,27 @@
 schema_version: 1
 product:
   slug: nextcloud
-  name: Nextcloud
-  tagline: Your files on every device, in a cloud you own.
+  name: Nextcloud + Euro-Office
+  tagline: Your files and office documents on every device, in a cloud you own.
   description: |-
-    Nextcloud keeps your documents, photos and other files in sync across your computer and phone, just like Google Drive or Dropbox. Work on a file on your laptop and it’s already on your phone when you need it.
+    Nextcloud keeps your documents, photos and other files in sync across your computer and phone, just like Google Drive or Dropbox. With Euro-Office built in, you open and edit your Word, Excel and PowerPoint files right in the browser.
 
-    On Freepod, Nextcloud runs as your own private instance, hosted in the EU. Your files aren’t scanned to build an advertising profile of you.
+    Euro-Office works with the Microsoft Office formats you already use, so files keep their layout when they go back and forth with colleagues on Microsoft Office, and its menus and toolbars will feel familiar. Like Office 365, it lets several people edit the same document at the same time, and Track Changes and comments show who changed what.
 
-    Share a folder with family or colleagues, or send a link with a password and an expiry date. If you delete or overwrite something by mistake, earlier versions and the trash bin have you covered.
+    On Freepod, Nextcloud runs as your own private instance, hosted in the EU. Your files aren’t scanned to build an advertising profile of you. Share a folder with family or colleagues, or send a link with a password and an expiry date, and if you delete or overwrite something by mistake, earlier versions and the trash bin have you covered.
+
+    With Sign in with Freepod, everyone uses their Freepod account, so nobody needs yet another password for Nextcloud. You choose who gets in from your Freepod dashboard.
   category: Files & documents
-  replaces: Google Drive · Dropbox
+  replaces: Google Drive · Dropbox · Microsoft 365
   icon: icon.png
   license: AGPL-3.0
   features:
+  - icon: edit
+    title: Office documents
+    body: Edit Word, Excel and PowerPoint files in the browser with Euro-Office.
+  - icon: groups
+    title: Edit together
+    body: Work on a document at the same time, with Track Changes and comments.
   - icon: sync
     title: Sync everywhere
     body: Desktop apps for Windows, macOS and Linux keep a folder in sync.
@@ -46,6 +54,9 @@ product:
   - label: Release notes
     href: https://nextcloud.com/changelog/
     kind: releases
+  - label: Euro-Office source code
+    href: https://github.com/Euro-Office/DocumentServer
+    kind: source
   - label: App Store
     href: https://apps.apple.com/app/nextcloud/id1125420102
     kind: ios
@@ -53,6 +64,21 @@ product:
     href: https://play.google.com/store/apps/details?id=com.nextcloud.client
     kind: android
   screenshots:
+  - file: screenshots/office-editor.webp
+    caption: Edit Word, Excel and PowerPoint files in your browser
+    form: desktop
+  - file: screenshots/office-spreadsheet.webp
+    caption: Spreadsheets with formulas, formatting and many sheets
+    form: desktop
+    credit:
+      text: Spreadsheet by Early Retirement Now
+      href: https://earlyretirementnow.com/2017/01/25/the-ultimate-guide-to-safe-withdrawal-rates-part-7-toolbox/
+  - file: screenshots/office-track-changes.webp
+    caption: Track Changes and comments, as you know them from Word
+    form: desktop
+  - file: screenshots/office-sharing.webp
+    caption: Share a document and edit it together
+    form: desktop
   - file: screenshots/files.webp
     caption: All your files, in folders you choose
     form: desktop
@@ -83,6 +109,9 @@ product:
     credit:
       text: Nextcloud GmbH and contributors · CC BY-SA 4.0
       href: https://github.com/nextcloud/screenshots
+  - file: screenshots/access.webp
+    caption: Choose who signs in, with their Freepod account
+    form: desktop
 upstream:
   source:
     type: docker-tag
@@ -93,7 +122,7 @@ upstream:
   version_path: template.system_values.image.tag
 template:
   chart_ref: oci://ghcr.io/erikvanzijst/freepod/charts/nextcloud
-  chart_version: 0.2.10
+  chart_version: 0.3.0
   system_values:
     image:
       tag: 35.0.3-apache
@@ -104,6 +133,17 @@ template:
       domain: freepod.eu
     admin:
       username: admin
+    auth:
+      enabled: true
+      protocol: oidc
+      access: listed
+      oidc:
+        redirectPaths:
+        - /apps/user_oidc/code
+        backchannelLogoutPath: /apps/freepod/backchannel-logout
+    office:
+      enabled: true
+    nodePool: tenant
   values_schema:
     $schema: https://json-schema.org/draft/2020-12/schema
     type: object
@@ -113,6 +153,18 @@ template:
         type: string
         minLength: 1
         description: The hostname for your Nextcloud instance
+      auth:
+        type: object
+        properties:
+          enabled:
+            title: Sign in with Freepod (Recommended)
+            type: boolean
+            default: true
+            x-caelus-immutable: true
+            description: People sign in with their Freepod account, and you choose who gets in from
+              the app's Access settings. Turn it off to have Nextcloud keep its own accounts and
+              passwords. This cannot be changed after deploying.
+        additionalProperties: false
       NEXTCLOUD_ADMIN_PASSWORD:
         type: string
         title: Admin password
@@ -128,5 +180,17 @@ template:
           later, use Nextcloud''s own settings (Personal settings → Security).'
     required:
     - host
-    - NEXTCLOUD_ADMIN_PASSWORD
+    if:
+      properties:
+        auth:
+          properties:
+            enabled:
+              const: false
+          required:
+          - enabled
+      required:
+      - auth
+    then:
+      required:
+      - NEXTCLOUD_ADMIN_PASSWORD
     additionalProperties: false

@@ -1,10 +1,11 @@
-"""The nextcloud-sso chart is the catalog Nextcloud chart until SSO is turned on.
+"""Sign in with Freepod and Euro-Office in the Nextcloud chart.
 
-It is a sandbox copy, so without `auth.enabled` and `auth.protocol: oidc` it
-must render what the catalog chart renders. With SSO on, Nextcloud signs in
-through the provider, the client secret stays out of every rendered object, the
+With SSO on, Nextcloud signs in through the provider, the client secret stays out of every rendered object, the
 owner is provisioned by subject, and the chart refuses to render without the
-access list that decides who gets an account. Shells out to a real
+access list that decides who gets an account. As an office tenant it points
+the Euro-Office connector at the injected Document Server and secret. The
+nextcloud-sso sandbox chart is a copy and renders what the catalog chart
+renders. Shells out to a real
 `helm template`; skipped when helm is unavailable.
 """
 
@@ -19,8 +20,8 @@ import yaml
 
 
 PRODUCTS = Path(__file__).resolve().parents[2] / "products"
-CHART = PRODUCTS / "nextcloud-sso" / "chart"
-CATALOG_CHART = PRODUCTS / "nextcloud" / "chart"
+CHART = PRODUCTS / "nextcloud" / "chart"
+SANDBOX_CHART = PRODUCTS / "nextcloud-sso" / "chart"
 
 HOST = "cloud.example.test"
 ISSUER = "https://login.example.test"
@@ -33,12 +34,17 @@ SSO = {
     },
 }
 
+OFFICE = {
+    "office": {"enabled": True},
+    "caelus": {"office": {"url": "https://dep-1.office.example.test/", "secretName": "t-office"}},
+}
+
 pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="helm not installed")
 
 
 @pytest.fixture(scope="module", autouse=True)
 def _resolved_dependencies():
-    for chart in (CHART, CATALOG_CHART):
+    for chart in (CHART, SANDBOX_CHART):
         result = subprocess.run(
             ["helm", "dependency", "build", str(chart)], capture_output=True, text=True
         )
@@ -62,13 +68,13 @@ def _render(tmp_path: Path, values: dict, chart: Path = CHART) -> list[dict]:
 
 
 def _comparable(docs: list[dict]) -> dict[tuple[str, str], dict]:
-    """Each object by kind and name, the chart label and the config checksum
-    that covers it dropped, and a Secret reduced to its keys, whose generated
+    """Each object by kind and name, the chart label and the checksums that
+    cover it dropped, and a Secret reduced to its keys, whose generated
     values differ on every render."""
 
     def strip(node):
         if isinstance(node, dict):
-            return {k: strip(v) for k, v in node.items() if k not in ("helm.sh/chart", "checksum/config")}
+            return {k: strip(v) for k, v in node.items() if k not in ("helm.sh/chart", "checksum/config", "checksum/freepod-app")}
         if isinstance(node, list):
             return [strip(v) for v in node]
         return node
@@ -87,6 +93,10 @@ def _by_name(docs: list[dict], name: str) -> dict:
     return next(d for d in docs if d["metadata"]["name"] == name)
 
 
+def _pod(docs: list[dict], kind: str, name: str) -> dict:
+    return next(d for d in docs if (d["kind"], d["metadata"]["name"]) == (kind, name))["spec"]["template"]["spec"]
+
+
 def _nextcloud(docs: list[dict]) -> dict:
     pod = next(
         d for d in docs if d["kind"] == "Deployment" and d["metadata"]["name"] == "t-nextcloud"
@@ -100,13 +110,13 @@ def _nextcloud(docs: list[dict]) -> dict:
         {},
         {"caelus": {"vars": {"secretName": "t-vars"}}},
         {"auth": {"enabled": False, "protocol": "oidc"}},
-        {"auth": {"enabled": True}},
+        SSO,
+        {**OFFICE, "nodePool": "tenant"},
     ],
-    ids=["no auth", "with vars", "disabled", "header protocol"],
+    ids=["no auth", "with vars", "disabled", "sso", "office"],
 )
-def test_without_sso_it_renders_the_catalog_chart(tmp_path, values):
-    catalog = {k: v for k, v in values.items() if k != "auth"}
-    assert _comparable(_render(tmp_path, values)) == _comparable(_render(tmp_path, catalog, CATALOG_CHART))
+def test_the_sandbox_renders_the_catalog_chart(tmp_path, values):
+    assert _comparable(_render(tmp_path, values, SANDBOX_CHART)) == _comparable(_render(tmp_path, values))
 
 
 def test_sso_requires_the_access_list(tmp_path):
@@ -212,3 +222,39 @@ def test_access_is_revoked_only_on_the_platform_claim(tmp_path):
     assert "backChannelLogout(self::PROVIDER, $logout_token)" in controller
     assert "($claims['freepod_access'] ?? null) !== 'revoked'" in controller
     assert "invalidateTokensOfUser($uid, null)" in controller
+
+
+def test_an_office_tenant_points_the_connector_at_the_document_server(tmp_path):
+    docs = _render(tmp_path, OFFICE)
+    env = {e["name"]: e for e in _nextcloud(docs)["env"]}
+    hooks = _by_name(docs, "t-hooks")["data"]
+
+    assert _by_name(docs, "t-config")["data"]["FREEPOD_OFFICE_URL"] == "https://dep-1.office.example.test/"
+    assert env["OFFICE_JWT_SECRET"]["valueFrom"]["secretKeyRef"] == {"name": "t-office", "key": "OFFICE_JWT_SECRET"}
+    assert "app:enable eurooffice" in hooks["office.sh"]
+    assert "getenv('OFFICE_JWT_SECRET')" in hooks["office.config.php"]
+
+
+@pytest.mark.parametrize(
+    "values",
+    [{"office": {"enabled": True}}, {"caelus": OFFICE["caelus"]}],
+    ids=["not injected", "not enabled"],
+)
+def test_office_needs_the_declaration_and_the_injection(tmp_path, values):
+    docs = _render(tmp_path, values)
+
+    assert "office.sh" not in _by_name(docs, "t-hooks")["data"]
+    assert "OFFICE_JWT_SECRET" not in {e["name"] for e in _nextcloud(docs)["env"]}
+
+
+def test_the_pods_prefer_the_node_pool(tmp_path):
+    docs = _render(tmp_path, {"nodePool": "tenant"})
+
+    for kind, name in (("Deployment", "t-nextcloud"), ("StatefulSet", "t-postgresql")):
+        pod = _pod(docs, kind, name)
+        assert pod["tolerations"] == [
+            {"key": "caelus.dev/node-pool", "operator": "Equal", "value": "tenant", "effect": "NoSchedule"}
+        ]
+        [term] = pod["affinity"]["nodeAffinity"]["preferredDuringSchedulingIgnoredDuringExecution"]
+        assert term["preference"]["matchExpressions"][0]["values"] == ["tenant"]
+    assert "tolerations" not in _pod(_render(tmp_path, {}), "Deployment", "t-nextcloud")
