@@ -22,15 +22,10 @@ CHART = PRODUCTS / "mattermost" / "chart"
 CATALOG = PRODUCTS / "catalog" / "mattermost" / "mattermost.yaml"
 REPOSITORY = "mattermost/mattermost-team-edition"
 
-pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="helm not installed")
-
-
-@pytest.fixture(scope="module", autouse=True)
-def _resolved_dependencies():
-    result = subprocess.run(
-        ["helm", "dependency", "build", str(CHART)], capture_output=True, text=True
-    )
-    assert result.returncode == 0, result.stderr
+pytestmark = [
+    pytest.mark.skipif(shutil.which("helm") is None, reason="helm not installed"),
+    pytest.mark.usefixtures("chart_dependencies"),
+]
 
 
 def _mattermost_tags(tmp_path: Path, values: dict) -> set[str]:

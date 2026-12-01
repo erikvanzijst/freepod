@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid4, uuid5
@@ -311,6 +312,30 @@ def pytest_collection_modifyitems(items):
         for group, modules in _XDIST_GROUPS.items():
             if module in modules:
                 item.add_marker(pytest.mark.xdist_group(group))
+
+
+@pytest.fixture(scope="session")
+def chart_dependencies():
+    """`charts/` is a build artifact (`**/*.tgz` is gitignored), so a clean
+    checkout cannot render a chart with dependencies until they are built.
+    `build` rather than `update`, so the tracked `Chart.lock` decides and is
+    not rewritten; `ssh-sidecar` is a `file://` path, so this runs offline."""
+    if shutil.which("helm") is None:
+        return
+    charts = [
+        chart_yaml.parent
+        for chart_yaml in sorted((API_ROOT.parent / "products").glob("*/chart/Chart.yaml"))
+        if "dependencies:" in chart_yaml.read_text()
+    ]
+    with ThreadPoolExecutor() as pool:
+        results = pool.map(
+            lambda chart: subprocess.run(
+                ["helm", "dependency", "build", str(chart)], capture_output=True, text=True
+            ),
+            charts,
+        )
+        for chart, result in zip(charts, results):
+            assert result.returncode == 0, f"{chart.parent.name}: {result.stderr}"
 
 
 # The current ToS version, used to pre-accept test users so deployment tests

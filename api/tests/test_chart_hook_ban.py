@@ -19,10 +19,12 @@ from tests.test_chart_release_label_contract import (  # noqa: F401
     MINIMUM_VALUES,
     PLATFORM_KEY,
     _documents,
-    _resolved_dependencies,
 )
 
-pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="helm not installed")
+pytestmark = [
+    pytest.mark.skipif(shutil.which("helm") is None, reason="helm not installed"),
+    pytest.mark.usefixtures("chart_dependencies"),
+]
 
 HOOK_ANNOTATION = "helm.sh/hook"
 

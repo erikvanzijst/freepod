@@ -46,7 +46,10 @@ PRODUCTS = REPO / "products"
 SSH_PORT = 2222
 SESSION_JAIL = "/srv/session"
 
-pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="helm not installed")
+pytestmark = [
+    pytest.mark.skipif(shutil.which("helm") is None, reason="helm not installed"),
+    pytest.mark.usefixtures("chart_dependencies"),
+]
 
 # The platform's public key, injected per environment by the reconciler.
 PLATFORM_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIV5/SURDe/M7JtAheJuxURSGgpFB8Yfrd/LY6c9+DzR platform"
@@ -99,26 +102,6 @@ def _charts() -> list[str]:
         d.name for d in PRODUCTS.iterdir()
         if (d / "chart" / "Chart.yaml").is_file() and not d.name.startswith("_")
     )
-
-
-@pytest.fixture(scope="module", autouse=True)
-def _resolved_dependencies():
-    """Vendor each chart's `ssh-sidecar` dependency before anything renders.
-
-    `charts/` is a build artifact -- `products/.gitignore` ignores `**/*.tgz`,
-    so a clean checkout has none and `helm template` refuses the chart. `build`
-    rather than `update`, so the tracked `Chart.lock` decides what is vendored
-    and is not rewritten; that lock is what pins the library version this file
-    is really asserting about.
-    """
-    for chart in _charts():
-        chart_dir = PRODUCTS / chart / "chart"
-        if not (chart_dir / "Chart.yaml").read_text().count("dependencies:"):
-            continue
-        result = subprocess.run(
-            ["helm", "dependency", "build", str(chart_dir)], capture_output=True, text=True
-        )
-        assert result.returncode == 0, f"{chart}: {result.stderr}"
 
 
 # What the reconciler projects for every product, with no per-product condition.

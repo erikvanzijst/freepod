@@ -16,9 +16,11 @@ import yaml
 from app import post_render
 from tests.test_catalog_charts import CATALOG_FILES, PRODUCTS
 from tests.test_chart_hook_ban import _render_catalog
-from tests.test_chart_release_label_contract import _resolved_dependencies  # noqa: F401
 
-pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="helm not installed")
+pytestmark = [
+    pytest.mark.skipif(shutil.which("helm") is None, reason="helm not installed"),
+    pytest.mark.usefixtures("chart_dependencies"),
+]
 
 API = Path(__file__).resolve().parents[1]
 HOSTNAME = "app-alice.freepod.app"

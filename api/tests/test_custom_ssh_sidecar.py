@@ -41,7 +41,10 @@ CHART = REPO / "products" / "custom" / "chart"
 PRODUCTS = REPO / "products"
 SSH_PORT = 2222
 
-pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="helm not installed")
+pytestmark = [
+    pytest.mark.skipif(shutil.which("helm") is None, reason="helm not installed"),
+    pytest.mark.usefixtures("chart_dependencies"),
+]
 
 PLATFORM_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIV5/SURDe/M7JtAheJuxURSGgpFB8Yfrd/LY6c9+DzR platform"
 POOLER = "caelus-tenant-pooler.caelus.svc.cluster.local"
@@ -61,15 +64,6 @@ STRINGS = {
     "caelus.releaseNumber": "7",
     "caelus.ssh.platformPublicKey": PLATFORM_KEY,
 }
-
-
-@pytest.fixture(scope="module", autouse=True)
-def _resolved_dependencies():
-    """`charts/` is a gitignored build artifact; vendor before rendering."""
-    result = subprocess.run(
-        ["helm", "dependency", "build", str(CHART)], capture_output=True, text=True
-    )
-    assert result.returncode == 0, result.stderr
 
 
 def _render(**overrides: str) -> list[dict]:

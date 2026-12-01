@@ -33,16 +33,10 @@ SSO = {
     },
 }
 
-pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="helm not installed")
-
-
-@pytest.fixture(scope="module", autouse=True)
-def _resolved_dependencies():
-    for chart in (CHART, CATALOG_CHART):
-        result = subprocess.run(
-            ["helm", "dependency", "build", str(chart)], capture_output=True, text=True
-        )
-        assert result.returncode == 0, result.stderr
+pytestmark = [
+    pytest.mark.skipif(shutil.which("helm") is None, reason="helm not installed"),
+    pytest.mark.usefixtures("chart_dependencies"),
+]
 
 
 def _helm_template(tmp_path: Path, values: dict, chart: Path = CHART) -> subprocess.CompletedProcess:

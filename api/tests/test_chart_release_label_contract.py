@@ -69,25 +69,10 @@ MINIMUM_VALUES = {
 # injects per environment.
 PLATFORM_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIV5/SURDe/M7JtAheJuxURSGgpFB8Yfrd/LY6c9+DzR platform"
 
-pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="helm not installed")
-
-
-@pytest.fixture(scope="module", autouse=True)
-def _resolved_dependencies():
-    """`charts/` is a build artifact (`**/*.tgz` is gitignored), so a clean
-    checkout cannot render a chart with dependencies until they are built.
-    `build` rather than `update`, so the tracked `Chart.lock` decides and is
-    not rewritten; `ssh-sidecar` is a `file://` path, so this runs offline."""
-    for chart in CHARTS:
-        chart_dir = PRODUCTS / chart / "chart"
-        if "dependencies:" not in (chart_dir / "Chart.yaml").read_text():
-            continue
-        result = subprocess.run(
-            ["helm", "dependency", "build", str(chart_dir)],
-            capture_output=True,
-            text=True,
-        )
-        assert result.returncode == 0, f"{chart}: {result.stderr}"
+pytestmark = [
+    pytest.mark.skipif(shutil.which("helm") is None, reason="helm not installed"),
+    pytest.mark.usefixtures("chart_dependencies"),
+]
 
 
 def _render(chart: str, values: dict[str, str]) -> str:

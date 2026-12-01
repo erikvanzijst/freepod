@@ -24,11 +24,13 @@ from tests.test_chart_release_label_contract import (  # noqa: F401
     _name,
     _pod_template,
     _render,
-    _resolved_dependencies,
     _workloads,
 )
 
-pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="helm not installed")
+pytestmark = [
+    pytest.mark.skipif(shutil.which("helm") is None, reason="helm not installed"),
+    pytest.mark.usefixtures("chart_dependencies"),
+]
 
 GATE = egress_gate.gate_container(image="gate:1", deadline_seconds=60)
 

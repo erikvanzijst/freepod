@@ -23,14 +23,11 @@ APP_AUTH_GO = ROOT / "daemons" / "app-auth" / "request.go"
 VERIFY_URL = "http://app-auth.login.svc.cluster.local:8080/verify"
 OWNER = "Alice@Example.test"
 
-pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="helm not installed")
+pytestmark = [
+    pytest.mark.skipif(shutil.which("helm") is None, reason="helm not installed"),
+    pytest.mark.usefixtures("chart_dependencies"),
+]
 
-
-@pytest.fixture(scope="module", autouse=True)
-def _resolved_dependencies():
-    """`charts/` is a build artifact; `build` vendors what `Chart.lock` names."""
-    result = subprocess.run(["helm", "dependency", "build", str(CHART)], capture_output=True, text=True)
-    assert result.returncode == 0, result.stderr
 
 # What the template's system values and the reconciler give every deployment.
 BASE = {

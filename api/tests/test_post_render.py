@@ -20,13 +20,14 @@ import yaml
 from app import egress_gate, post_render
 from app.config import get_settings
 from app.provisioner import HelmAdapter
-from tests.test_chart_release_label_contract import (  # noqa: F401 (autouse fixture)
+from tests.test_chart_release_label_contract import (
     CHARTS,
     MINIMUM_VALUES,
     PLATFORM_KEY,
     PRODUCTS,
-    _resolved_dependencies,
 )
+
+pytestmark = pytest.mark.usefixtures("chart_dependencies")
 
 API = Path(__file__).resolve().parents[1]
 GATE = egress_gate.gate_container(image="gate:1", deadline_seconds=60)
