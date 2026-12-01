@@ -164,6 +164,7 @@ spec:
             # HSTS for Nextcloud's server-side header check (edge Traefik owns the
             # real header). subPath: single conf file, not the whole conf-enabled.
             - { name: apache-conf, mountPath: /etc/apache2/conf-enabled/hsts.conf, subPath: hsts.conf }
+            - { name: php-conf, mountPath: /usr/local/etc/php/conf.d/zz-freepod.ini, subPath: zz-freepod.ini }
             {{- if include "nextcloud.sso" . }}
             - { name: freepod-app, mountPath: /var/www/html/custom_apps/freepod, readOnly: true }
             {{- end }}
@@ -215,6 +216,9 @@ spec:
         - name: apache-conf
           configMap:
             name: {{ .Release.Name }}-apache
+        - name: php-conf
+          configMap:
+            name: {{ .Release.Name }}-php
         {{- if include "nextcloud.sso" . }}
         - name: freepod-app
           configMap:

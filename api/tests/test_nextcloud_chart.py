@@ -83,6 +83,15 @@ def test_nextcloud_knows_its_own_address_outside_a_request(tmp_path):
     assert config["data"]["OVERWRITECLIURL"] == "https://cloud.example.test"
 
 
+def test_php_runs_without_the_jit(tmp_path):
+    docs = _render(tmp_path, {})
+    php = next(d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "t-php")
+    mounts = {m["mountPath"]: m for m in _nextcloud(docs)["volumeMounts"]}
+
+    assert "opcache.jit=disable" in php["data"]["zz-freepod.ini"].splitlines()
+    assert mounts["/usr/local/etc/php/conf.d/zz-freepod.ini"]["subPath"] == "zz-freepod.ini"
+
+
 def test_the_catalog_asks_for_the_password_only_without_sso():
     schema = yaml.safe_load(CATALOG.read_text())["template"]["values_schema"]
     prop = schema["properties"][VAR]

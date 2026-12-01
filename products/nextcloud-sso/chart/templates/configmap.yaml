@@ -238,3 +238,15 @@ data:
     <IfModule mod_headers.c>
       Header always set Strict-Transport-Security "max-age=15552000; includeSubDomains"
     </IfModule>
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-php
+  labels:
+    {{- include "nextcloud.labels" . | nindent 4 }}
+data:
+  # The image's tracing JIT miscompiles Nextcloud's config reads on PHP 8.5.13
+  # (php/php-src#25359) and fails requests with "string given" TypeErrors.
+  zz-freepod.ini: |
+    opcache.jit=disable
