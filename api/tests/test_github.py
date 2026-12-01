@@ -557,6 +557,14 @@ def test_repository_creation_is_refused_with_a_reason(client, alice, body, statu
     assert response.json()["code"] == code
 
 
+def test_a_missing_installation_links_to_installing_the_app(client, alice):
+    message = _create(client, alice, name="x", owner="bob").json()["detail"]
+    assert message.startswith("The Freepod GitHub App is not installed on bob.")
+    install = urlparse(message.rsplit(" ", 1)[-1])
+    assert f"{install.netloc}{install.path}" == "github.com/apps/freepod-test/installations/new"
+    github.verify_state(github.config(), parse_qs(install.query)["state"][0], alice["id"])
+
+
 def test_a_repository_the_app_cannot_reach_is_reported(client, alice, fake_github):
     fake_github.refuse_add = True
     response = _create(client, alice, name="recipes")

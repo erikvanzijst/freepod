@@ -144,6 +144,10 @@ def verify_state(cfg: AppConfig, state: str, user_id: Any, now: Optional[datetim
         )
 
 
+def _install_url(cfg: AppConfig, state: str) -> str:
+    return f"{WEB_URL}/apps/{cfg.slug}/installations/new?" + urlencode({"state": state})
+
+
 def connect_urls(user_id: Any) -> dict[str, str]:
     """Where to send the user: to authorize the app, or to install it on an account."""
     cfg = config()
@@ -151,8 +155,7 @@ def connect_urls(user_id: Any) -> dict[str, str]:
     authorize = f"{WEB_URL}/login/oauth/authorize?" + urlencode(
         {"client_id": cfg.client_id, "redirect_uri": cfg.callback_url, "state": state}
     )
-    install = f"{WEB_URL}/apps/{cfg.slug}/installations/new?" + urlencode({"state": state})
-    return {"authorize_url": authorize, "install_url": install}
+    return {"authorize_url": authorize, "install_url": _install_url(cfg, state)}
 
 
 # ── Tokens ────────────────────────────────────────────────────────────
@@ -477,10 +480,10 @@ REPO_NAME = re.compile(r"^[A-Za-z0-9._-]{1,100}$")
 FULL_NAME = re.compile(r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$")
 
 
-def _not_installed(account: str) -> CodedNotFoundException:
+def _not_installed(cfg: AppConfig, user_id: Any, account: str) -> CodedNotFoundException:
     return CodedNotFoundException(
-        f"The Freepod GitHub App is not installed on {account}. Install it from Freepod's "
-        "Git settings, then try again.",
+        f"The Freepod GitHub App is not installed on {account}. Install it there, then try "
+        f"again: {_install_url(cfg, sign_state(cfg, user_id))}",
         code="github_app_not_installed",
     )
 
@@ -529,7 +532,7 @@ def create_repository(
             None,
         )
         if installation is None:
-            raise _not_installed(target)
+            raise _not_installed(cfg, user_id, target)
 
         personal = installation["account_type"] == "User"
         if personal and target.lower() != row.login.lower():
@@ -624,7 +627,7 @@ def mint_credential(
         jwt_token = app_jwt(cfg)
         found = _call(http, "GET", f"/repos/{repo['full_name']}/installation", jwt_token)
         if found.status_code == 404:
-            raise _not_installed(repo["owner"]["login"])
+            raise _not_installed(cfg, user_id, repo["owner"]["login"])
         if found.status_code != 200:
             raise _refused("/repos/.../installation", found)
         installation_id = found.json()["id"]
@@ -673,7 +676,7 @@ def resolve_repository(
         repo = response.json()
         found = _call(http, "GET", f"/repos/{repo['full_name']}/installation", app_jwt(cfg))
         if found.status_code == 404:
-            raise _not_installed(repo["owner"]["login"])
+            raise _not_installed(cfg, user_id, repo["owner"]["login"])
         if found.status_code != 200:
             raise _refused("/repos/.../installation", found)
     return {
