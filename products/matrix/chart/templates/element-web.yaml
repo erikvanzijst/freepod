@@ -18,6 +18,9 @@ selects on the chart's name, never routes to it.
   "disable_guests": true,
   "disable_3pid_login": true,
   "embedded_pages": { "login_for_welcome": true },
+  {{- if include "matrix.sso" . }}
+  "sso_redirect_options": { "on_welcome_page": true },
+  {{- end }}
   "room_directory": { "servers": [{{ .Values.serverName | toJson }}] },
   "integrations_ui_url": null,
   "integrations_rest_url": null,
@@ -37,6 +40,10 @@ sed -i 's/^worker_processes .*/worker_processes 1;/' /etc/nginx/nginx.conf
 {{- end -}}
 
 {{- if .Values.elementWeb.enabled }}
+{{- $accountCss := "" }}
+{{- if include "matrix.accountCss.enabled" . }}
+{{- $accountCss = include "matrix.accountCss" . }}
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -48,6 +55,10 @@ data:
     {{- include "matrix.elementWeb.config" . | nindent 4 }}
   single-worker.sh: |
     {{- include "matrix.elementWeb.singleWorker" . | nindent 4 }}
+  {{- with $accountCss }}
+  account.css: |
+    {{- . | nindent 4 }}
+  {{- end }}
 ---
 apiVersion: v1
 kind: Service
@@ -83,7 +94,7 @@ spec:
         {{- include "matrix.podLabels" . | nindent 8 }}
       annotations:
         # Both files are read once at startup; roll the pod when either changes.
-        checksum/config: {{ print (include "matrix.elementWeb.config" .) (include "matrix.elementWeb.singleWorker" .) | sha256sum }}
+        checksum/config: {{ print (include "matrix.elementWeb.config" .) (include "matrix.elementWeb.singleWorker" .) $accountCss | sha256sum }}
     spec:
       containers:
         - name: element-web
@@ -125,6 +136,12 @@ spec:
               mountPath: /docker-entrypoint.d/25-single-worker.sh
               subPath: single-worker.sh
               readOnly: true
+            {{- if $accountCss }}
+            - name: config
+              mountPath: /app/_tuwunel/oidc/account.css
+              subPath: account.css
+              readOnly: true
+            {{- end }}
       volumes:
         - name: config
           configMap:

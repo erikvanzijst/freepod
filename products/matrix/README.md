@@ -34,6 +34,9 @@ helm template matrix ./products/matrix/chart --set serverName=matrix.app.example
 | `registration.token`            | Static registration token               | `""`                               |
 | `registration.tokenSecretRef.*` | Existing secret reference for token     | empty                              |
 | `federation.enabled`            | Enable federation behavior in Tuwunel   | `true`                             |
+| `auth.enabled`                  | Sign in with Freepod (with `protocol`)  | `false`                            |
+| `auth.protocol`                 | `oidc` is the only protocol it speaks   | `header`                           |
+| `auth.access`                   | Must be `listed` with SSO               | `anyone`                           |
 | `trustedServers`                | Notary trusted key servers              | `["matrix.org"]`                   |
 | `wellKnownSupport.contacts`     | `/.well-known/matrix/support` contacts  | `{}`                               |
 | `wellKnownSupport.policies`     | Policy links in the same document       | `{}`                               |
@@ -43,7 +46,8 @@ helm template matrix ./products/matrix/chart --set serverName=matrix.app.example
 
 ## Registration behavior
 
-Registration is enabled implicitly when any of these is set:
+Without Sign in with Freepod, registration is enabled implicitly when any of
+these is set:
 
 1. `registration.token`,
 2. `registration.tokenSecretRef.name` + `registration.tokenSecretRef.key`, or
@@ -57,6 +61,54 @@ When `registration.token` is set (and `tokenSecretRef.name` is empty), the chart
 creates a Secret automatically.
 
 Set only one source at a time: inline token or existing secret reference.
+
+## Sign in with Freepod
+
+With `auth.enabled` and `auth.protocol: oidc`, Tuwunel signs people in through
+the platform's OpenID Provider and nobody has a password:
+
+- One identity provider, brand `freepod`, with the reconciler's issuer, client
+  ID and client secret (read from `caelus.oidc.secretName`, never from values).
+  Its `callback_url` is `/_tuwunel/sso/callback/freepod`: Tuwunel finds a
+  provider by its brand when only one carries it, so the path is the same for
+  every deployment, as the template's `auth.oidc.redirectPaths` must be.
+- `authentication.login.with_password` is off, registration is closed and the
+  registration token is ignored. New accounts come only from the provider.
+- Naming is Tuwunel's default: a new account is named after the
+  `preferred_username` claim (the person's Freepod handle), else the email's
+  local part, else a generated ID, skipping any name already taken. A person
+  is recognized by their subject from then on. The provider is not `trusted`:
+  a trusted provider signs a new identity in to an existing account its claims
+  name, which would hand `@alice` to the next `alice@` address.
+- The first account Tuwunel creates becomes the server's admin, so the owner
+  signs in once before adding anyone under Access. Nothing creates their
+  account ahead of time: an untrusted provider never signs in to an account
+  Tuwunel did not create through SSO.
+- Element Web sends a visitor from its welcome page straight to Freepod
+  (`sso_redirect_options.on_welcome_page`). Element X and other OAuth-aware
+  clients register with Tuwunel's built-in OAuth server, which hands the user
+  to the same provider, so Freepod sees only the one web callback.
+
+The chart refuses `auth.access` other than `listed`, since Tuwunel creates an
+account for whoever the provider admits. It also refuses an upgrade that
+switches sign-in either way: with SSO, accounts have no passwords; without it,
+password accounts cannot sign in. A release's mode is whether its StatefulSet
+configures the `freepod` provider (`lookup`, so `helm template` skips the
+check).
+
+Tuwunel's sign-in and account pages all link `/_tuwunel/oidc/account.css`.
+Under SSO the ingress routes that exact path to Element Web, which serves
+`files/tuwunel-account.css` (Tuwunel's own stylesheet, copied from the release
+the chart runs) followed by `files/freepod-account.css`, Freepod's skin with
+fonts from the login host (`caelus.oidc.issuer`). The pages' wording and
+buttons stay Tuwunel's. Its approval page ("Authorize application") still shows
+for every OAuth sign-in: Tuwunel waives it only for redirect hosts listed in
+`registration_allowed_redirect_hosts`, which would also refuse every client
+not on the list.
+
+Removing someone from the Access list stops new sign-ins, but Tuwunel accepts
+no back-channel logout, so their existing sessions keep working until the owner
+deactivates the account in the admin room.
 
 ## Automatic well-known wiring
 
@@ -125,6 +177,18 @@ Pitfalls:
   image includes one at `/etc/ssl/certs/ca-certificates.crt`.
 - The database pool defaults to 2048 workers; on a node whose
   `podPidsLimit` is at or below that, startup fails with `EAGAIN`.
+- Sign in with Freepod rests on `identity_provider` keys (`brand`,
+  `client_id`, `callback_url`), `authentication.login.with_password`,
+  `registration.displayname_suffix`, Tuwunel's default claim order for new
+  account names, and the first account becoming admin
+  (`registration.grant_admin_to_first_user`). Check release notes for renames
+  and for changes to how a provider is found from the callback path or how new
+  SSO accounts are named. After rollout, sign in on a dev deployment and
+  confirm the first account is `@<handle>` and an admin.
+- `files/tuwunel-account.css` is a copy of `src/api/oidc/account/account.css`
+  at the release in `image.tag`. Replace it with the new release's copy, and
+  check Freepod's layer against changed markup on the approval, "Continue
+  sign-in" and account pages.
 - A release that lets admins change `well_known` settings at runtime (stored
   in the database rather than config), or that changes the env-over-file order,
   would let a tenant replace the platform's support contacts. Check the release

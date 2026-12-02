@@ -7,7 +7,11 @@
 {{- /* Under Caelus the token is a sensitive var, read from the release's vars Secret. */ -}}
 {{- $varsSecret := .Values.caelus.vars.secretName | default "" -}}
 {{- $fromVars := and (ne $varsSecret "") (not $hasInlineToken) (not $hasSecretRef) -}}
-{{- $registrationEnabled := or $hasInlineToken $hasSecretRef $fromVars -}}
+{{- include "matrix.ssoRequired" . -}}
+{{- include "matrix.modeUnchanged" . -}}
+{{- $sso := not (empty (include "matrix.sso" .)) -}}
+{{- /* Under SSO, accounts come only from the provider. */ -}}
+{{- $registrationEnabled := and (not $sso) (or $hasInlineToken $hasSecretRef $fromVars) -}}
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -94,6 +98,30 @@ spec:
             - name: {{ printf "%s__POLICY_TRANSLATION__%s__URL" $prefix (upper $lang) }}
               value: {{ $doc.url | quote }}
             {{- end }}
+            {{- end }}
+            {{- if $sso }}
+            # The provider is found by its brand, so the callback path the
+            # template declares is the same for every deployment.
+            - name: TUWUNEL_IDENTITY_PROVIDER__FREEPOD__BRAND
+              value: freepod
+            - name: TUWUNEL_IDENTITY_PROVIDER__FREEPOD__NAME
+              value: Freepod
+            - name: TUWUNEL_IDENTITY_PROVIDER__FREEPOD__CLIENT_ID
+              value: {{ .Values.caelus.oidc.clientId | quote }}
+            - name: TUWUNEL_IDENTITY_PROVIDER__FREEPOD__CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.caelus.oidc.secretName | quote }}
+                  key: OIDC_CLIENT_SECRET
+            - name: TUWUNEL_IDENTITY_PROVIDER__FREEPOD__ISSUER_URL
+              value: {{ .Values.caelus.oidc.issuer | quote }}
+            - name: TUWUNEL_IDENTITY_PROVIDER__FREEPOD__CALLBACK_URL
+              value: {{ include "matrix.ssoCallbackUrl" . | quote }}
+            - name: TUWUNEL_AUTHENTICATION__LOGIN__WITH_PASSWORD
+              value: "false"
+            # Display names are people's Freepod names, without Tuwunel's emoji.
+            - name: TUWUNEL_REGISTRATION__DISPLAYNAME_SUFFIX
+              value: ""
             {{- end }}
             {{- if $registrationEnabled }}
             - name: TUWUNEL_REGISTRATION_TOKEN

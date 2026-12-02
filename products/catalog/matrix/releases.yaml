@@ -1,3 +1,11 @@
+- version: "2.1.0-1"
+  notes: |-
+    You can now sign in to your Matrix server with your Freepod account.
+
+    - New servers use Sign in with Freepod: no separate password, and you choose who gets in from the app's Access settings
+    - Your Freepod handle becomes your Matrix address, such as @alice on your server, and the first person to sign in becomes the server's administrator
+    - Element on the web and Element X on your phone both sign in through Freepod
+    - Sign in with Freepod is chosen when you deploy; existing servers keep their own accounts and registration token
 - version: "2.1.0"
   notes: |-
     A reliability release, with better delivery of invites and fixes to what your apps show.

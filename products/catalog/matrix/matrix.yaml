@@ -10,6 +10,8 @@ product:
     On Freepod, your server is hosted in the EU. Private conversations are end-to-end encrypted, so only the people in them can read them, not even the servers that relay them.
 
     Your address lives on your own server rather than a big platform’s. Chat from the browser, or install Element X on iOS and Android.
+
+    With Sign in with Freepod, everyone uses their Freepod account, so nobody needs yet another password for your server. You choose who gets in from your Freepod dashboard.
   category: Chat & messaging
   replaces: WhatsApp · Discord
   icon: icon.png
@@ -94,10 +96,18 @@ upstream:
   version_path: template.system_values.image.tag
 template:
   chart_ref: oci://ghcr.io/erikvanzijst/freepod/charts/matrix
-  chart_version: 0.3.3
+  chart_version: 0.4.1
   system_values:
     image:
       tag: v2.1.0
+    # `enabled` is the tenant's choice, held from creation; a deployment that
+    # holds none keeps its own accounts.
+    auth:
+      protocol: oidc
+      access: listed
+      oidc:
+        redirectPaths:
+        - /_tuwunel/sso/callback/freepod
     # Freepod's contacts on every tenant server, so moderators elsewhere can
     # reach the host before blocking *.freepod.app. Policy URLs always serve
     # the latest text, which carries its own effective date.
@@ -141,6 +151,18 @@ template:
         minLength: 1
         maxLength: 253
         pattern: ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$
+      auth:
+        type: object
+        properties:
+          enabled:
+            title: Sign in with Freepod (Recommended)
+            type: boolean
+            default: true
+            x-caelus-immutable: true
+            description: People sign in with their Freepod account, and you choose who gets in from
+              the app's Access settings. Turn it off to have people create accounts with a
+              registration token and a password instead. This cannot be changed after deploying.
+        additionalProperties: false
       TUWUNEL_REGISTRATION_TOKEN:
         title: Registration token
         type: string
@@ -165,6 +187,18 @@ template:
         additionalProperties: false
     required:
     - serverName
-    - TUWUNEL_REGISTRATION_TOKEN
     - federation
+    if:
+      properties:
+        auth:
+          properties:
+            enabled:
+              const: false
+          required:
+          - enabled
+      required:
+      - auth
+    then:
+      required:
+      - TUWUNEL_REGISTRATION_TOKEN
     additionalProperties: false

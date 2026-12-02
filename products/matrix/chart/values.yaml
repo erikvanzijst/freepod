@@ -31,6 +31,14 @@ registration:
 federation:
   enabled: true
 
+# Sign in with Freepod. With `enabled` and `protocol: oidc`, Tuwunel signs
+# people in through the platform's OpenID Provider instead of passwords. Needs
+# `access: listed` and the reconciler's caelus.oidc.
+auth:
+  enabled: false
+  protocol: header
+  access: anyone
+
 trustedServers:
   - matrix.org
 
@@ -88,3 +96,4 @@ caelus:
     enabled: false
     tls: {}
   vars: {}
+  oidc: {}

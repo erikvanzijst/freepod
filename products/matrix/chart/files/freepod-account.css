@@ -1,0 +1,296 @@
+
+/* Freepod's skin for Tuwunel's sign-in and account pages, over the stylesheet
+   above. Mirrors Sign in with Freepod's own pages (daemons/app-auth). Fonts
+   come from the login host, which serves them to any origin. */
+
+@font-face { font-family: 'Fraunces'; src: url('@ISSUER@/assets/fonts/fraunces-wght-normal.woff2') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Schibsted Grotesk'; src: url('@ISSUER@/assets/fonts/schibsted-grotesk-wght-normal.woff2') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Space Mono'; src: url('@ISSUER@/assets/fonts/space-mono-400.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+
+:root {
+	color-scheme: dark;
+	--fp-ink: #0B1020;
+	--fp-fg: #F4F6FB;
+	--fp-muted: #A6B0CC;
+	--fp-faint: #6F7C9B;
+	--fp-blue: #5B8CFF;
+	--fp-cyan: #38BDF8;
+	--fp-pink: #F472B6;
+	--fp-line: rgba(255, 255, 255, 0.10);
+	--fp-line-soft: rgba(148, 163, 184, 0.14);
+	--fp-glass: linear-gradient(160deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.018));
+	--fp-display: 'Fraunces', Georgia, 'Times New Roman', serif;
+	--fp-sans: 'Schibsted Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif;
+	--fp-mono: 'Space Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+	--fp-cta: linear-gradient(120deg, #2563EB, #7C5BFF 55%, #EC4899);
+	--fp-cta-hover: linear-gradient(120deg, #1d4fd0, #6d4bf0 55%, #db3b89);
+}
+
+html {
+	min-height: 100%;
+	background: var(--fp-ink);
+}
+
+/* Every page: the body is the card, on the aurora. */
+body,
+body.wide,
+body.auth-page {
+	--auth-bg: transparent;
+	--auth-surface: transparent;
+	--auth-text: var(--fp-fg);
+	--auth-muted: var(--fp-muted);
+	--auth-border: var(--fp-line-soft);
+	--auth-input: rgba(255, 255, 255, 0.04);
+	--auth-accent: var(--fp-blue);
+	--auth-accent-hover: var(--fp-pink);
+	--auth-focus: rgba(91, 140, 255, 0.55);
+	--auth-error-bg: rgba(236, 72, 153, 0.07);
+	--auth-error-border: rgba(236, 72, 153, 0.22);
+	--auth-error-text: var(--fp-fg);
+	color-scheme: dark;
+	position: relative;
+	box-sizing: border-box;
+	width: calc(100% - 32px);
+	max-width: 30rem;
+	min-height: 0;
+	margin: 10vh auto 32px;
+	padding: 32px 34px 26px;
+	display: block;
+	border: 1px solid var(--fp-line);
+	border-radius: 12px;
+	background: var(--fp-glass);
+	-webkit-backdrop-filter: blur(14px);
+	backdrop-filter: blur(14px);
+	box-shadow: 0 30px 80px rgba(3, 5, 12, 0.55);
+	color: var(--fp-fg);
+	font: 15px/1.55 var(--fp-sans);
+	-webkit-font-smoothing: antialiased;
+	overflow-wrap: anywhere;
+}
+
+body.wide {
+	max-width: 900px;
+}
+
+body::before {
+	content: '';
+	position: fixed;
+	inset: -20vmax;
+	z-index: -1;
+	pointer-events: none;
+	background:
+		radial-gradient(38vmax 38vmax at 18% 12%, rgba(236, 72, 153, 0.34), transparent 60%),
+		radial-gradient(40vmax 40vmax at 85% 8%, rgba(91, 140, 255, 0.34), transparent 60%),
+		radial-gradient(42vmax 42vmax at 60% 95%, rgba(56, 189, 248, 0.26), transparent 62%);
+	filter: blur(40px);
+}
+
+/* The sign-in pages wrap their content in a card of their own. */
+.auth-card {
+	width: 100%;
+	padding: 0;
+	border: none;
+	border-radius: 0;
+	background: none;
+	box-shadow: none;
+}
+
+h1,
+.auth-card h1 {
+	margin: 0 0 20px;
+	font-family: var(--fp-display);
+	font-size: 27px;
+	font-weight: 500;
+	line-height: 1.16;
+	letter-spacing: -0.02em;
+}
+
+h2 {
+	font-family: var(--fp-display);
+	font-weight: 500;
+	letter-spacing: -0.01em;
+}
+
+p,
+.auth-description {
+	margin: 0 0 14px;
+	color: var(--fp-muted);
+	font-size: 15px;
+}
+
+strong,
+p strong,
+dt {
+	color: var(--fp-fg);
+	font-weight: 600;
+}
+
+code {
+	font-family: var(--fp-mono);
+	font-size: 12.5px;
+	color: var(--fp-muted);
+}
+
+a,
+.auth-page a,
+.actions a,
+.nav a,
+.cancel {
+	color: var(--fp-blue);
+	transition: color 0.15s;
+}
+
+a:hover,
+.actions a:hover,
+.nav a:hover {
+	color: var(--fp-pink);
+	text-decoration: none;
+}
+
+.meta,
+.sep,
+.auth-nav {
+	color: var(--fp-faint);
+}
+
+.ok {
+	color: var(--fp-cyan);
+}
+
+.err,
+.warn,
+p.warn,
+.auth-page .err {
+	padding: 12px 14px;
+	border: 1px solid rgba(236, 72, 153, 0.22);
+	border-radius: 10px;
+	background: rgba(236, 72, 153, 0.07);
+	color: var(--fp-muted);
+	font-size: 13.5px;
+}
+
+/* Buttons and the continue link: Freepod's pills. */
+button,
+.auth-form button,
+.auth-continue-link,
+.auth-page a.auth-continue-link {
+	display: inline-block;
+	min-height: 0;
+	margin: 6px 8px 0 0;
+	padding: 13px 26px;
+	border: none;
+	border-radius: 999px;
+	background: var(--fp-cta);
+	box-shadow: 0 14px 40px rgba(124, 91, 255, 0.40);
+	color: #fff;
+	font: 600 15px/1 var(--fp-sans);
+	letter-spacing: 0.01em;
+	text-align: center;
+	text-decoration: none;
+	cursor: pointer;
+	transition: transform 0.18s, box-shadow 0.18s, background 0.18s, border-color 0.18s, color 0.18s;
+}
+
+button:hover,
+.auth-form button:hover:not(:disabled),
+.auth-continue-link:hover,
+.auth-page a.auth-continue-link:hover {
+	border-color: transparent;
+	background: var(--fp-cta-hover);
+	box-shadow: 0 18px 48px rgba(124, 91, 255, 0.52);
+	color: #fff;
+	transform: translateY(-1px);
+}
+
+button.danger,
+button.danger:hover {
+	border: 1px solid var(--fp-line-soft);
+	background: transparent;
+	box-shadow: none;
+	color: var(--fp-muted);
+	transform: none;
+}
+
+button.danger:hover {
+	border-color: rgba(148, 163, 184, 0.35);
+	color: var(--fp-fg);
+}
+
+button.sort,
+button.sort:hover {
+	margin: 0;
+	padding: 0;
+	border: none;
+	background: none;
+	box-shadow: none;
+	color: inherit;
+	font: inherit;
+	font-weight: 600;
+	transform: none;
+}
+
+.auth-form button,
+.auth-continue-link,
+.auth-page a.auth-continue-link {
+	display: block;
+	width: 100%;
+	margin: 12px 0 0;
+}
+
+:is(button, a, input):focus-visible,
+.auth-page :is(button, a, input[type=checkbox]):focus-visible {
+	outline: 3px solid rgba(91, 140, 255, 0.55);
+	outline-offset: 3px;
+}
+
+/* Forms and tables on the account pages. */
+input[type=text],
+input[type=password],
+.auth-form input[type=text],
+.auth-form input[type=password] {
+	border: 1px solid var(--fp-line-soft);
+	border-radius: 10px;
+	background: rgba(255, 255, 255, 0.04);
+	color: var(--fp-fg);
+	font: inherit;
+}
+
+th,
+td {
+	border-bottom: 1px solid var(--fp-line-soft);
+}
+
+th {
+	background: rgba(255, 255, 255, 0.04);
+	color: var(--fp-muted);
+	font-weight: 600;
+}
+
+.sso-options a,
+.auth-page .sso-options a {
+	border: 1px solid var(--fp-line-soft);
+	border-radius: 999px;
+	background: transparent;
+	color: var(--fp-fg);
+}
+
+.sso-options a:hover,
+.auth-page .sso-options a:hover {
+	border-color: rgba(148, 163, 184, 0.35);
+	color: var(--fp-pink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	button,
+	.auth-continue-link {
+		transition: none;
+	}
+}
+
+@media (max-width: 480px) {
+	body,
+	body.auth-page {
+		margin-top: 16px;
+		padding: 28px 22px 24px;
+	}
+}

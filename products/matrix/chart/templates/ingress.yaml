@@ -24,6 +24,17 @@ spec:
     - host: {{ .Values.serverName | quote }}
       http:
         paths:
+          {{- if include "matrix.accountCss.enabled" . }}
+          # Freepod's skin for Tuwunel's sign-in and account pages, served by
+          # Element Web in place of Tuwunel's own stylesheet.
+          - path: /_tuwunel/oidc/account.css
+            pathType: Exact
+            backend:
+              service:
+                name: {{ include "matrix.elementWeb.fullname" . }}
+                port:
+                  number: 80
+          {{- end }}
           - path: /_matrix
             pathType: Prefix
             backend:
