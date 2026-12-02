@@ -23,6 +23,8 @@ The registration token can be changed with **Settings**; the new token applies t
 
 Do not change the hostname after the server is in use. User IDs and rooms are tied to it, and other Matrix servers do not recognize the server under a new hostname. See [Hostname](../managing/hostname.md).
 
+Do not reuse the hostname of a deleted server either. People on other Matrix servers who chatted with the old server's users keep its encryption keys, so their encrypted messages to the accounts on a new server under the same hostname can't be read. Give a new server a new hostname.
+
 :::
 
 ## Signing in
