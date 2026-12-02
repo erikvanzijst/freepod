@@ -25,7 +25,7 @@ Every header the platform's app authentication owns on the way to the app.
 Mirrors identityHeaders in daemons/app-auth/request.go.
 */}}
 {{- define "appstudio.identityHeaders" -}}
-["X-Freepod-User","X-Freepod-Email","X-Freepod-Name","X-Freepod-Jwt","Remote-User","X-Forwarded-User","X-Forwarded-Email"]
+["X-Freepod-User","X-Freepod-Email","X-Freepod-Name","X-Freepod-Jwt","Remote-User","X-Forwarded-User","X-Forwarded-Email","X-Freepod-Username","X-Forwarded-Preferred-Username"]
 {{- end -}}
 
 {{/* The sign-in middlewares every route carries, strip first, then `extra`. */}}

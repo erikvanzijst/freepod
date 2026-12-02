@@ -62,8 +62,10 @@ Requests from a signed-in visitor carry:
 | `X-Freepod-User` | Account identifier. Stable for the lifetime of the account; use it as the key for users. |
 | `X-Freepod-Email` | Verified email address. It can change. |
 | `X-Freepod-Name` | Display name, percent-encoded UTF-8 |
+| `X-Freepod-Username` | The visitor's Freepod handle: lowercase letters and digits, unique, never changes. Absent until they claim a handle. |
 | `Remote-User`, `X-Forwarded-User` | Same as `X-Freepod-User` |
 | `X-Forwarded-Email` | Same as `X-Freepod-Email` |
+| `X-Forwarded-Preferred-Username` | Same as `X-Freepod-Username` |
 
 The platform removes these headers from every incoming request before adding its own, so on a deployment they always come from the platform, including on public paths. On a public path they are present only when the visitor is signed in.
 
@@ -74,6 +76,7 @@ The platform removes these headers from every incoming request before adding its
 const userId = req.headers['x-freepod-user']
 const email = req.headers['x-freepod-email']
 const name = decodeURIComponent(req.headers['x-freepod-name'] ?? '')
+const username = req.headers['x-freepod-username'] // undefined without a handle
 ```
 
 </TabItem>
@@ -85,6 +88,7 @@ from urllib.parse import unquote
 user_id = request.headers.get("X-Freepod-User")
 email = request.headers.get("X-Freepod-Email")
 name = unquote(request.headers.get("X-Freepod-Name", ""))
+username = request.headers.get("X-Freepod-Username")  # None without a handle
 ```
 
 </TabItem>
@@ -94,6 +98,7 @@ name = unquote(request.headers.get("X-Freepod-Name", ""))
 userID := r.Header.Get("X-Freepod-User")
 email := r.Header.Get("X-Freepod-Email")
 name, _ := url.PathUnescape(r.Header.Get("X-Freepod-Name"))
+username := r.Header.Get("X-Freepod-Username") // "" without a handle
 ```
 
 </TabItem>
@@ -121,7 +126,7 @@ Paths under `/.freepod/auth/` are handled by the platform and never reach the ap
 
 - A session lasts up to 7 days and is valid only on the hostname it was issued for.
 - A session ends within seconds when the visitor signs out of Freepod in the same browser, whether from the dashboard or from any deployment.
-- The first time someone signs in to a deployment, they are asked to agree to share their name, email address and account identifier with it. The question is not asked again for that deployment.
+- The first time someone signs in to a deployment, they are asked to agree to share their name, email address, handle and account identifier with it. The question is not asked again for that deployment, unless they have since claimed a handle.
 - The session cookie never reaches the application. Do not set cookies whose names start with `__Host-freepod_`.
 
 ## Local development

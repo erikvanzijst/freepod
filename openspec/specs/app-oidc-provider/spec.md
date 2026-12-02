@@ -208,7 +208,7 @@ The provider SHALL refuse an authorization request whose `state` exceeds 512 byt
 
 ### Requirement: Authorization code flow
 
-The provider SHALL support only the authorization code flow and SHALL require the `openid` scope. It SHALL accept the authorization request as an HTTP GET with its parameters in the query, and as an HTTP POST with them in a form body, under the same rules. It SHALL authenticate the user through the identity provider, refusing unverified email addresses as the broker does, and passing `prompt` and `max_age` through. It SHALL ask for consent under the same rules and records as header authentication, keyed by the user's subject and the deployment, for the claims header authentication discloses plus `preferred_username` when the user's platform account holds a handle. A consent recorded without `preferred_username` SHALL NOT cover a sign-in that discloses it. It SHALL then redirect to the validated redirect URI with a code and the request's `state`.
+The provider SHALL support only the authorization code flow and SHALL require the `openid` scope. It SHALL accept the authorization request as an HTTP GET with its parameters in the query, and as an HTTP POST with them in a form body, under the same rules. It SHALL authenticate the user through the identity provider, refusing unverified email addresses as the broker does, and passing `prompt` and `max_age` through. It SHALL ask for consent under the same rules, records and claims as header authentication, keyed by the user's subject and the deployment. It SHALL then redirect to the validated redirect URI with a code and the request's `state`.
 
 #### Scenario: First sign-in
 

@@ -72,7 +72,7 @@ When `auth.enabled` is true and `auth.protocol` is `header`, the chart SHALL rou
 
 ### Requirement: Identity headers stripped on every custom deployment
 
-Every `custom` deployment with a hostname SHALL remove the headers `X-Freepod-User`, `X-Freepod-Email`, `X-Freepod-Name`, `X-Freepod-Jwt`, `Remote-User`, `X-Forwarded-User` and `X-Forwarded-Email` from incoming requests before they reach the app, whether or not it has enabled authentication. This keeps an app that reads these headers without opting in from being trivially spoofed.
+Every `custom` deployment with a hostname SHALL remove the headers `X-Freepod-User`, `X-Freepod-Email`, `X-Freepod-Name`, `X-Freepod-Jwt`, `Remote-User`, `X-Forwarded-User`, `X-Forwarded-Email`, `X-Freepod-Username` and `X-Forwarded-Preferred-Username` from incoming requests before they reach the app, whether or not it has enabled authentication. This keeps an app that reads these headers without opting in from being trivially spoofed.
 
 #### Scenario: App without authentication reads the header
 

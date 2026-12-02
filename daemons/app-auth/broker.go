@@ -70,8 +70,8 @@ type identity struct {
 	Sub   string
 	Email string
 	Name  string
-	// Handle is the platform account's handle, which only the provider
-	// discloses, as preferred_username.
+	// Handle is the platform account's handle, disclosed as
+	// preferred_username and the X-Freepod-Username header.
 	Handle   string
 	AuthTime time.Time
 	// KeycloakSID is the Keycloak session the user signed in with, which
@@ -222,10 +222,10 @@ func (b *broker) callback(w http.ResponseWriter, r *http.Request) {
 	}
 
 	app, ok := b.eligible(ctx, w, f.Host)
-	if !ok || !b.admits(ctx, w, app, f.Host, id) {
+	if !ok || !b.admits(ctx, w, app, f.Host, id) || !b.withHandle(ctx, w, &id) {
 		return
 	}
-	consented, err := b.consented(ctx, app.ID, id.Sub, disclosedClaims)
+	consented, err := b.consented(ctx, app.ID, id.Sub, claimsFor(id))
 	if err != nil {
 		b.internal(w, "reading consent", err)
 		return
@@ -237,7 +237,7 @@ func (b *broker) callback(w http.ResponseWriter, r *http.Request) {
 
 	pc := pendingConsent{
 		Host: f.Host, RD: f.RD, NonceHash: f.NonceHash, DeploymentID: app.ID,
-		Sub: id.Sub, Email: id.Email, Name: id.Name, CSRF: randomToken(), KeycloakSID: id.KeycloakSID,
+		Sub: id.Sub, Email: id.Email, Name: id.Name, Handle: id.Handle, CSRF: randomToken(), KeycloakSID: id.KeycloakSID,
 	}
 	sealed, err := b.keys.seal("consent", pc, consentTTL, b.now())
 	if err != nil {
@@ -298,11 +298,11 @@ func (b *broker) consent(w http.ResponseWriter, r *http.Request) {
 		b.errorPage(w, http.StatusConflict, "This app changed", "It was replaced while you were deciding, and nothing was shared. Go back to it and sign in again.")
 		return
 	}
-	id := identity{Sub: pc.Sub, Email: pc.Email, Name: pc.Name, KeycloakSID: pc.KeycloakSID}
+	id := identity{Sub: pc.Sub, Email: pc.Email, Name: pc.Name, Handle: pc.Handle, KeycloakSID: pc.KeycloakSID}
 	if !b.admits(ctx, w, app, pc.Host, id) {
 		return
 	}
-	if err := b.store.recordConsent(ctx, pc.Sub, app.ID, disclosedClaims); err != nil {
+	if err := b.store.recordConsent(ctx, pc.Sub, app.ID, claimsFor(id)); err != nil {
 		b.internal(w, "recording consent", err)
 		return
 	}
@@ -439,6 +439,17 @@ func (b *broker) refuseHeader(w http.ResponseWriter, host, email string) {
 	b.noAccess(w, host, email, b.loginURL+"/logout?"+url.Values{"host": {host}, "rd": {"/"}}.Encode())
 }
 
+// withHandle reads the handle of the account bound to id's subject into id.
+func (b *broker) withHandle(ctx context.Context, w http.ResponseWriter, id *identity) bool {
+	handle, err := b.store.handle(ctx, id.Sub)
+	if err != nil {
+		b.internal(w, "reading the handle", err)
+		return false
+	}
+	id.Handle = handle
+	return true
+}
+
 // issueCode binds the entry that admitted id, if it is not yet bound, then
 // hands the app host its code.
 func (b *broker) issueCode(ctx context.Context, w http.ResponseWriter, app headerApp, host, rd, nonceHash string, id identity) {
@@ -460,7 +471,7 @@ func (b *broker) issueCode(ctx context.Context, w http.ResponseWriter, app heade
 	}
 	code := randomToken()
 	if err := b.store.insertCode(ctx, sha256Bytes(code), codeRecord{
-		Host: host, Subject: id.Sub, Email: id.Email, Name: id.Name, ReturnPath: rd, NonceHash: nonceDigest,
+		Host: host, Subject: id.Sub, Email: id.Email, Name: id.Name, Handle: id.Handle, ReturnPath: rd, NonceHash: nonceDigest,
 		KeycloakSID: id.KeycloakSID,
 	}); err != nil {
 		b.internal(w, "storing code", err)

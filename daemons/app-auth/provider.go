@@ -307,16 +307,10 @@ func (b *broker) oidcCallback(w http.ResponseWriter, r *http.Request, f flow) {
 		return
 	}
 	id, ok := b.exchange(ctx, w, q.Get("code"), f)
-	if !ok || !b.oidcAdmits(ctx, w, client, req, id, false) {
+	if !ok || !b.oidcAdmits(ctx, w, client, req, id, false) || !b.withHandle(ctx, w, &id) {
 		return
 	}
-	handle, err := b.store.handle(ctx, id.Sub)
-	if err != nil {
-		b.internal(w, "reading the handle", err)
-		return
-	}
-	id.Handle = handle
-	consented, err := b.consented(ctx, client.ID, id.Sub, oidcClaims(id))
+	consented, err := b.consented(ctx, client.ID, id.Sub, claimsFor(id))
 	if err != nil {
 		b.internal(w, "reading consent", err)
 		return
@@ -368,7 +362,7 @@ func (b *broker) oidcConsent(w http.ResponseWriter, r *http.Request, pc pendingC
 	if !b.oidcAdmits(ctx, w, client, req, id, false) {
 		return
 	}
-	if err := b.store.recordConsent(ctx, pc.Sub, client.ID, oidcClaims(id)); err != nil {
+	if err := b.store.recordConsent(ctx, pc.Sub, client.ID, claimsFor(id)); err != nil {
 		b.internal(w, "recording consent", err)
 		return
 	}

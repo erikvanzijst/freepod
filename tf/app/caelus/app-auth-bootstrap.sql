@@ -63,7 +63,7 @@ GRANT SELECT (id, name, slug, rel_icon_path) ON TABLE product TO caelus_app_auth
 -- access list. The list is the owner's, written through the API; this role
 -- only ties an entry to the subject that first signs in with it.
 GRANT SELECT (id, email, keycloak_subject) ON TABLE "user" TO caelus_app_auth;
--- The provider discloses an account's handle as `preferred_username`.
+-- Sign-ins disclose an account's handle: `preferred_username`, `X-Freepod-Username`.
 GRANT SELECT (handle, deleted_at) ON TABLE "user" TO caelus_app_auth;
 GRANT SELECT ON TABLE app_access_entry TO caelus_app_auth;
 GRANT UPDATE (subject, name, bound_at) ON TABLE app_access_entry TO caelus_app_auth;

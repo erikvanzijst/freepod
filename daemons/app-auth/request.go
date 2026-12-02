@@ -32,6 +32,8 @@ var identityHeaders = []string{
 	"Remote-User",
 	"X-Forwarded-User",
 	"X-Forwarded-Email",
+	"X-Freepod-Username",
+	"X-Forwarded-Preferred-Username",
 }
 
 // normalizeHost lowercases a Host header value and drops any port.

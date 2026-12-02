@@ -161,6 +161,31 @@ func TestBrokerFirstVisitAsksForConsent(t *testing.T) {
 	}
 }
 
+func TestBrokerDisclosesTheHandle(t *testing.T) {
+	g := newBrokerRig(t)
+	g.st.recordConsent(context.Background(), "3f2a", "dep-milk", disclosedClaims)
+	g.st.handles["3f2a"] = "alice"
+	page := g.returnFromIdP(g.start(milk))
+	body := page.Body.String()
+	if page.Code != 200 || !strings.Contains(body, "Your handle") || !strings.Contains(body, "alice") {
+		t.Fatalf("consent given before the handle was not asked again: %d", page.Code)
+	}
+	w := g.do("POST", "/consent", url.Values{"csrf": {formValue(t, body, "csrf")}, "decision": {"allow"}})
+	g.redeemable(w, milk)
+	if ok, _ := g.st.hasConsent(context.Background(), "3f2a", "dep-milk", []string{"preferred_username"}); !ok {
+		t.Fatal("consent to the handle not recorded")
+	}
+	again := g.returnFromIdP(g.start(milk))
+	if again.Code != http.StatusFound {
+		t.Fatalf("asked again: %d", again.Code)
+	}
+	u, _ := url.Parse(again.Header().Get("Location"))
+	rec, _, found, _ := g.st.redeemCode(context.Background(), sha256Bytes(u.Query().Get("code")))
+	if !found || rec.Handle != "alice" {
+		t.Fatalf("code record %+v", rec)
+	}
+}
+
 func TestBrokerReturningVisitSkipsConsent(t *testing.T) {
 	g := newBrokerRig(t)
 	g.st.recordConsent(context.Background(), "3f2a", "dep-milk", disclosedClaims)

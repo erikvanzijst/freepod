@@ -451,6 +451,20 @@ func TestCodes(t *testing.T) {
 		t.Fatal("the stored hash was redeemable as a code")
 	}
 
+	t.Run("handle", func(t *testing.T) {
+		for _, handle := range []string{"alice", ""} {
+			code := randomToken()
+			withHandle := rec
+			withHandle.Handle = handle
+			if err := st.insertCode(ctx, sha256Bytes(code), withHandle); err != nil {
+				t.Fatal(err)
+			}
+			if got, _, _, err := st.redeemCode(ctx, sha256Bytes(code)); err != nil || got.Handle != handle {
+				t.Fatalf("handle %q came back as %q, %v", handle, got.Handle, err)
+			}
+		}
+	})
+
 	t.Run("concurrent redemption succeeds once", func(t *testing.T) {
 		code := randomToken()
 		st.insertCode(ctx, sha256Bytes(code), rec)

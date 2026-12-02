@@ -68,6 +68,8 @@ class AppAuthCodeORM(SQLModel, table=True):
     subject: str = Field(sa_column=Column(Text(), nullable=False))
     email: str = Field(sa_column=Column(Text(), nullable=False))
     name: str = Field(sa_column=Column(Text(), nullable=False))
+    # The account's handle, sent as `X-Freepod-Username`.
+    preferred_username: str | None = Field(default=None, sa_column=Column(Text(), nullable=True))
     return_path: str = Field(sa_column=Column(Text(), nullable=False))
     nonce_hash: bytes = Field(sa_column=Column(LargeBinary(), nullable=False))
     # The Keycloak session the user signed in with, which the app session

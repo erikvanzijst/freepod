@@ -18,13 +18,13 @@ import (
 // app host and be redeemed. It is one redirect; a minute is generous.
 const codeTTL = 60 * time.Second
 
-// disclosedClaims is exactly what the consent page lists and the verifier
-// forwards. A consent recorded for fewer claims than this does not count.
+// disclosedClaims is what every sign-in discloses, as headers or claims. A
+// consent recorded for fewer claims than a sign-in discloses does not count.
 var disclosedClaims = []string{"sub", "email", "name"}
 
-// oidcClaims is what the provider discloses to id: the verifier's claims, and
-// the account's handle when it holds one.
-func oidcClaims(id identity) []string {
+// claimsFor is what a sign-in discloses about id: disclosedClaims, and the
+// account's handle when it holds one.
+func claimsFor(id identity) []string {
 	if id.Handle == "" {
 		return disclosedClaims
 	}
@@ -36,6 +36,7 @@ type codeRecord struct {
 	Subject    string
 	Email      string
 	Name       string
+	Handle     string
 	ReturnPath string
 	NonceHash  []byte
 	// KeycloakSID is empty in codes issued before sign-ins named it.
@@ -340,9 +341,9 @@ func (s *pgStore) recordConsent(ctx context.Context, subject, deploymentID strin
 func (s *pgStore) insertCode(ctx context.Context, codeHash []byte, c codeRecord) error {
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO app_auth_code
-		  (code_hash, host, subject, email, name, return_path, nonce_hash, keycloak_sid, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, `+nowUTC+` + make_interval(secs => $9))`,
-		codeHash, c.Host, c.Subject, c.Email, c.Name, c.ReturnPath, c.NonceHash, nullable(c.KeycloakSID), codeTTL.Seconds())
+		  (code_hash, host, subject, email, name, preferred_username, return_path, nonce_hash, keycloak_sid, expires_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, `+nowUTC+` + make_interval(secs => $10))`,
+		codeHash, c.Host, c.Subject, c.Email, c.Name, nullable(c.Handle), c.ReturnPath, c.NonceHash, nullable(c.KeycloakSID), codeTTL.Seconds())
 	return err
 }
 
@@ -351,8 +352,9 @@ func (s *pgStore) redeemCode(ctx context.Context, codeHash []byte) (codeRecord, 
 	var fresh bool
 	err := s.pool.QueryRow(ctx, `
 		DELETE FROM app_auth_code WHERE code_hash = $1
-		RETURNING host, subject, email, name, return_path, nonce_hash, coalesce(keycloak_sid, ''), expires_at > `+nowUTC,
-		codeHash).Scan(&c.Host, &c.Subject, &c.Email, &c.Name, &c.ReturnPath, &c.NonceHash, &c.KeycloakSID, &fresh)
+		RETURNING host, subject, email, name, coalesce(preferred_username, ''), return_path, nonce_hash,
+		          coalesce(keycloak_sid, ''), expires_at > `+nowUTC,
+		codeHash).Scan(&c.Host, &c.Subject, &c.Email, &c.Name, &c.Handle, &c.ReturnPath, &c.NonceHash, &c.KeycloakSID, &fresh)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return codeRecord{}, false, false, nil
 	}

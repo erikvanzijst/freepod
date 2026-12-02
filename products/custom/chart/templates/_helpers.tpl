@@ -123,7 +123,7 @@ strip middleware removes them all; the forward-auth middleware lets the
 verifier set them. Mirrors identityHeaders in daemons/app-auth/request.go.
 */}}
 {{- define "custom.identityHeaders" -}}
-["X-Freepod-User","X-Freepod-Email","X-Freepod-Name","X-Freepod-Jwt","Remote-User","X-Forwarded-User","X-Forwarded-Email"]
+["X-Freepod-User","X-Freepod-Email","X-Freepod-Name","X-Freepod-Jwt","Remote-User","X-Forwarded-User","X-Forwarded-Email","X-Freepod-Username","X-Forwarded-Preferred-Username"]
 {{- end }}
 
 {{/*
