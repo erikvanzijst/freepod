@@ -9,6 +9,8 @@ product:
 
     On Freepod, BookStack runs as your own private instance, hosted in the EU. Decide exactly who can see and edit each shelf, book or page, and every edit is kept in the page’s revision history.
 
+    With Sign in with Freepod, everyone uses their Freepod account, so nobody needs yet another password for your wiki. You choose who gets in from your Freepod dashboard.
+
     Moving on later? Export any page or book as PDF, HTML, Markdown or plain text.
   category: Knowledge & wikis
   replaces: Confluence · SharePoint
@@ -95,7 +97,7 @@ upstream:
   version_path: template.system_values.image.tag
 template:
   chart_ref: oci://ghcr.io/erikvanzijst/freepod/charts/bookstack
-  chart_version: 0.1.7
+  chart_version: 0.2.1
   system_values:
     image:
       tag: 26.9.3@sha256:630454c4f8951cc9e11af1f08fe2ae74d95cf21504e2bc668b87cc9747b04342
@@ -103,6 +105,14 @@ template:
       host: smtp.mailer.svc.cluster.local
       port: 25
       from: bookstack@freepod.eu
+    # `enabled` is the tenant's choice, held from creation; a deployment that
+    # holds none keeps its own accounts.
+    auth:
+      protocol: oidc
+      access: listed
+      oidc:
+        redirectPaths:
+        - /oidc/callback
   values_schema:
     $schema: https://json-schema.org/draft/2020-12/schema
     type: object
@@ -124,10 +134,23 @@ template:
             minLength: 2
             maxLength: 100
             pattern: ^[^\u0000-\u001f\u007f]+$
-            description: How you appear to others in BookStack. You sign in with the email address of
-              your Freepod account. You can change both later from your BookStack profile.
+            description: How you appear to others in BookStack. You can change it later from your
+              BookStack profile.
         required:
         - name
+      auth:
+        type: object
+        properties:
+          enabled:
+            title: Sign in with Freepod (Recommended)
+            type: boolean
+            default: true
+            x-caelus-immutable: true
+            description: People sign in with their Freepod account, and you choose who gets in from
+              the app's Access settings. Turn it off to sign in with your Freepod email address and
+              a password instead, and invite people from BookStack. This cannot be changed after
+              deploying.
+        additionalProperties: false
       BOOKSTACK_ADMIN_PASSWORD:
         type: string
         title: Password
@@ -137,9 +160,22 @@ template:
         x-caelus-target: runtime
         x-caelus-sensitive: true
         description: 'The password for your account, which owns the wiki and can invite others.
-          Store it somewhere safe: it won''t be shown again. It is set on first start only; to
-          change it later, use BookStack''s own profile page.'
+          You sign in with it and the email address of your Freepod account. Store it somewhere
+          safe: it won''t be shown again. It is set on first start only; to change it later, use
+          BookStack''s own profile page.'
     required:
     - host
     - admin
-    - BOOKSTACK_ADMIN_PASSWORD
+    if:
+      properties:
+        auth:
+          properties:
+            enabled:
+              const: false
+          required:
+          - enabled
+      required:
+      - auth
+    then:
+      required:
+      - BOOKSTACK_ADMIN_PASSWORD

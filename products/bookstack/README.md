@@ -13,7 +13,7 @@ uploads).
 | BookStack (web) | Deployment `<release>-bookstack` (+ SSH sidecar, + wait-for-DB and setup inits), Service `:8080` |
 | MySQL | Deployment `<release>-mysql` + PVC `mysql-data` + Service `:3306` |
 | Uploads | PVC `uploads` (plan-sized): `public/` at `public/uploads` (images), `storage/` at `storage/uploads` (attachments) |
-| Credentials | Secret `<release>-db` (database, `APP_KEY`), Secret `<release>-admin` (first-start owner password, standalone installs only) |
+| Credentials | Secret `<release>-db` (database, `APP_KEY`), Secret `<release>-admin` (first-start owner password, standalone installs only); with SSO, the reconciler's OIDC Secret (`caelus.oidc.secretName`) |
 | Ingress | `<release>-ingress` (per-deployment TLS via `caelus.ingress.tls`) |
 | File access | Service `<release>-ssh` only (`ssh-sidecar`); session rooted at `volume:/uploads` |
 
@@ -39,22 +39,57 @@ anyone using MFA out.
 
 BookStack is multi-user, but every account shares one set of shelves and
 books, with roles on top. A deployment therefore has one owner, and the tenant
-is that owner: they sign in with their Freepod account's email
-(`caelus.owner.email`) and the deploy dialog asks only for a display name
-(`admin.name`) and a password.
+is that owner: their account carries their Freepod account's email
+(`caelus.owner.email`), and the deploy dialog asks for a display name
+(`admin.name`) and, without Sign in with Freepod, a password.
 
-The password is `BOOKSTACK_ADMIN_PASSWORD`, a required sensitive runtime var,
-the same treatment as PhotoPrism's and Lemmy's admin passwords: encrypted at
-rest, write-only through every API surface, and never in Helm values. BookStack
-itself never reads it. The `setup` init container runs
-`bookstack:create-admin --initial`, which rewrites the account BookStack's
-migrations seed (`admin@admin.com` / `password`) with the owner's details.
-Once any other admin exists it exits 2 and changes nothing, which the chart
-treats as success, so later starts leave the owner's own edits in BookStack
-alone.
+The `setup` init container runs `bookstack:create-admin --initial`, which
+rewrites the account BookStack's migrations seed (`admin@admin.com` /
+`password`) with the owner's details. Once any other admin exists it exits 2
+and changes nothing, which the chart treats as success, so later starts leave
+the owner's own edits in BookStack alone.
 
-A standalone `helm install` has no vars Secret, so the chart falls back to a
-generated password in `<release>-admin`, emitted only in that case.
+The password is `BOOKSTACK_ADMIN_PASSWORD`, a sensitive runtime var, the same
+treatment as PhotoPrism's and Lemmy's admin passwords: encrypted at rest,
+write-only through every API surface, and never in Helm values. BookStack
+itself never reads it. The template requires it only when Sign in with Freepod
+is off. A standalone `helm install` has no vars Secret, so the chart falls back
+to a generated password in `<release>-admin`, emitted only in that case.
+
+## Sign in with Freepod
+
+With `auth.enabled` and `auth.protocol: oidc`
+([app-oidc-chart-contract](../../openspec/specs/app-oidc-chart-contract/spec.md)),
+BookStack runs with `AUTH_METHOD=oidc` against the platform's OpenID Provider
+(`caelus.oidc`): password sign-in and BookStack's own registration are gone,
+and `AUTH_AUTO_INITIATE` sends the sign-in page straight to Freepod. Signing out
+of BookStack lands on its own sign-in page with a button, not back at Freepod,
+and leaves the Freepod session alone. The callback is `/oidc/callback`.
+
+- **BookStack finds an account by its subject alone** (`external_auth_id`, the
+  ID token's `sub`) and never links one by email: a sign-in whose email
+  already belongs to an account without that subject fails with "A user with
+  the email … already exists but with different credentials". So `setup`
+  writes the owner account with `--external-auth-id` set to
+  `caelus.owner.subject`, and the chart refuses to render without it.
+- **BookStack creates an account for whoever the provider admits**, whatever
+  its registration setting, so the chart refuses SSO without `auth.access:
+  listed`. New accounts get the registration role, which BookStack leaves
+  unset, so an account would have no role at all: `setup` names the seeded
+  Editor role while the setting is absent, and the owner's own choice stands
+  after that. An account an owner adds from BookStack's own Users page has no
+  subject, so its person cannot sign in; owners add people from Access.
+- **The mode is fixed at install.** Password accounts have no subject, and
+  accounts made through Freepod have no password anyone knows, so the chart
+  refuses an upgrade that changes `AUTH_METHOD` on the running Deployment.
+- **BookStack has no back-channel logout.** Removing someone from Access stops
+  their next sign-in; a BookStack session already open lasts until it expires,
+  and API tokens keep working.
+
+The catalog template offers "Sign in with Freepod (Recommended)", ticked by
+default and marked `x-caelus-immutable`. Its system values carry the protocol,
+access mode and callback but not `auth.enabled`, so a deployment that holds
+none keeps its own accounts.
 
 ## Manual install
 
@@ -115,6 +150,10 @@ Pitfalls:
   `upload_max_filesize`/`post_max_size` at 10M while BookStack defaults to 50;
   `uploadLimitMB` keeps BookStack's own limit at 10 so the UI states the real
   one. Check `php.ini` on each upgrade.
+- **Sign in with Freepod leans on three upstream behaviors.** Check each
+  release's `.env.example.complete` OIDC section, that `create-admin` still
+  takes `--external-auth-id` without a password, and that OIDC sign-in still
+  finds accounts by `external_auth_id` (`RegistrationService::findOrRegister`).
 - **`create-admin` exit codes are part of the contract.** The setup script
   treats 0 and 2 as success. If upstream renumbers them, first starts fail or,
   worse, later starts rewrite the owner's account.

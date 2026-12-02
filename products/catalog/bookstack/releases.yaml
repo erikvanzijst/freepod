@@ -1,3 +1,10 @@
+- version: "26.9.3-1"
+  notes: |-
+    You can now sign in to your wiki with your Freepod account.
+
+    - New wikis use Sign in with Freepod: no separate password, and you choose who gets in from the app's Access settings
+    - People you add sign in with their Freepod account, and BookStack creates their account the first time they do
+    - Sign in with Freepod is chosen when you deploy; existing wikis keep their own accounts and passwords
 - version: "26.9.3"
   notes: |-
     A security release that closes four privacy gaps.

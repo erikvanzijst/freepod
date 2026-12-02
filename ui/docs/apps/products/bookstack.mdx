@@ -10,20 +10,35 @@ BookStack is a wiki that organizes pages into shelves, books and chapters.
 
 ## Settings
 
-| Setting | Meaning |
-| --- | --- |
-| Hostname | The app's address |
-| Your name | How you appear to others in BookStack |
-| Password | The password of your BookStack account |
+| Setting              | Meaning                                                                                                                   |
+|----------------------|---------------------------------------------------------------------------------------------------------------------------|
+| Hostname             | The app's address                                                                                                         |
+| Your name            | How you appear to others in BookStack                                                                                     |
+| Sign in with Freepod | Whether people sign in with their Freepod account. On by default, and chosen once: it can't be changed after deploying. |
+| Password             | Only without Sign in with Freepod: the password of your BookStack account                                                 |
 
-The password is used once, when the app first starts. To change it, or your name, later, use your BookStack profile. Changing them with **Settings** afterwards has no effect.
+Your name and the password are used once, when the app first starts. To change them later, use your BookStack profile. Changing them with **Settings** afterwards has no effect.
 
-## First sign-in
+## Signing in
 
-1. Select **Open** on the app's row.
-2. Sign in with the email address of your Freepod account and the password from the settings.
+With **Sign in with Freepod**, select **Open** on the app's row and sign in with your Freepod account. Nobody has a separate password for the wiki. Your account is BookStack's administrator.
 
-Your account is BookStack's administrator. Invite other people from BookStack's **Settings → Users**.
+Your Freepod sign-in already supports passkeys and an authenticator app; see [Your account](../your-account.md). BookStack's own two-factor authentication, under **My Account → Access & Security**, adds a second check after it. If you lose it, ask a BookStack administrator to remove it under **Settings → Users**.
+
+Without it, select **Open** and sign in with the email address of your Freepod account and the password from the settings. Your account is BookStack's administrator. Invite other people from BookStack's **Settings → Users**.
+
+## Adding people
+
+With Sign in with Freepod, you decide who can use your wiki from the Freepod dashboard:
+
+1. Select **Access** on the app's row.
+2. Enter the person's email address under **Add someone by email** and select **Add**.
+
+Freepod emails them a link to your wiki. They sign in with a Freepod account that uses that address, creating one if they don't have one yet, and BookStack creates their account the first time they sign in. New accounts are Editors, who can read and write. To give people who sign in for the first time a different role, choose it under BookStack's **Settings → Registration**; to change one person's role, use **Settings → Users** once they have signed in.
+
+Don't add people from BookStack's **Settings → Users** page: an account made there can't sign in with Freepod, and it stops its person from signing in with that email address at all.
+
+To stop someone signing in, remove them from the list in **Access**. A BookStack session they already have open lasts until it expires, so also delete their account under BookStack's **Settings → Users**.
 
 ## File access
 
@@ -31,7 +46,7 @@ Your account is BookStack's administrator. Invite other people from BookStack's 
 
 ## Email
 
-BookStack sends email, such as invitations and password resets, from `bookstack@freepod.eu`. See [Email](../email.md).
+BookStack sends email, such as notifications of changes and, without Sign in with Freepod, invitations and password resets, from `bookstack@freepod.eu`. See [Email](../email.md).
 
 ## Documentation
 

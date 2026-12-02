@@ -18,16 +18,24 @@ ingress:
   className: traefik
   annotations: {}
 
-# The owner's account. BookStack signs in by email, which comes from
-# caelus.owner.email under Caelus and from `email` standalone. Applied by
-# `bookstack:create-admin --initial`, which rewrites the seeded
-# admin@admin.com account and does nothing once another admin exists.
+# The owner's account. Its email comes from caelus.owner.email under Caelus
+# and from `email` standalone. Applied by `bookstack:create-admin --initial`,
+# which rewrites the seeded admin@admin.com account and does nothing once
+# another admin exists.
 admin:
   name: Admin
   email: admin@example.com
   # Blank generates one on first install; a tenant-supplied
-  # BOOKSTACK_ADMIN_PASSWORD var overrides it.
+  # BOOKSTACK_ADMIN_PASSWORD var overrides it. Unused with SSO.
   password: ""
+
+# Sign in with Freepod. With `enabled` and `protocol: oidc`, BookStack signs
+# people in through the platform's OpenID Provider instead of passwords. Needs
+# `access: listed`, the reconciler's caelus.oidc and caelus.owner.subject.
+auth:
+  enabled: false
+  protocol: header
+  access: anyone
 
 # Peers allowed to set X-Forwarded-*: the k3s pod CIDR, where Traefik reaches
 # this pod from.
@@ -102,5 +110,6 @@ caelus:
     enabled: false
     tls: {}
   vars: {}
+  oidc: {}
 
 sshSidecarImage: ghcr.io/erikvanzijst/freepod/ssh-sidecar:0.5.2

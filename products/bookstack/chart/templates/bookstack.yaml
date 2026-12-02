@@ -33,10 +33,31 @@ Standalone installs have no vars Secret and read the generated admin password.
 - name: SESSION_SECURE_COOKIE
   value: "true"
 # Set explicitly so the sign-in method is the chart's decision: BookStack has
-# no UI for it, and the external methods would need secrets and endpoints the
-# platform does not provide.
+# no UI for it.
+{{- if include "bookstack.sso" . }}
+- name: AUTH_METHOD
+  value: oidc
+# The sign-in page goes straight to Freepod. After signing out, BookStack shows
+# its own page with a button instead, so nobody is signed straight back in.
+- name: AUTH_AUTO_INITIATE
+  value: "true"
+- name: OIDC_NAME
+  value: Freepod
+- name: OIDC_ISSUER
+  value: {{ .Values.caelus.oidc.issuer | quote }}
+- name: OIDC_ISSUER_DISCOVER
+  value: "true"
+- name: OIDC_CLIENT_ID
+  value: {{ .Values.caelus.oidc.clientId | quote }}
+- name: OIDC_CLIENT_SECRET
+  valueFrom:
+    secretKeyRef:
+      name: {{ .Values.caelus.oidc.secretName | quote }}
+      key: OIDC_CLIENT_SECRET
+{{- else }}
 - name: AUTH_METHOD
   value: standard
+{{- end }}
 - name: FILE_UPLOAD_SIZE_LIMIT
   value: {{ .Values.uploadLimitMB | quote }}
 {{- if .Values.smtp.host }}
@@ -67,6 +88,8 @@ allowPrivilegeEscalation: false
 capabilities:
   drop: [ALL]
 {{- end -}}
+{{- include "bookstack.ssoRequired" . }}
+{{- include "bookstack.modeUnchanged" . }}
 # The image sets ServerName only inside its vhost, so Apache warns at start
 # that the server itself has none.
 apiVersion: v1
@@ -136,6 +159,10 @@ spec:
         # create-admin --initial rewrites the seeded admin@admin.com account
         # and exits 2 once any other admin exists, so after the first start it
         # changes nothing: the owner's own edits in BookStack stand.
+        #
+        # With SSO, accounts BookStack creates at sign-in get the registration
+        # role, which BookStack leaves unset: no role at all. Setup names the
+        # seeded Editor role once; the owner's own choice stands after that.
         - name: setup
           image: {{ .Values.image.repository }}:{{ include "bookstack.appTag" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
@@ -149,18 +176,34 @@ spec:
               value: {{ .Values.caelus.owner.email | default .Values.admin.email | quote }}
             - name: BOOKSTACK_ADMIN_NAME
               value: {{ .Values.admin.name | quote }}
+            {{- if include "bookstack.sso" . }}
+            - name: BOOKSTACK_ADMIN_EXTERNAL_ID
+              value: {{ .Values.caelus.owner.subject | quote }}
+            {{- end }}
           command:
             - bash
             - -ec
             - |
               mkdir -p /uploads/public /uploads/storage
               php artisan migrate --force
+              if [ -n "${BOOKSTACK_ADMIN_EXTERNAL_ID:-}" ]; then
+                set -- --external-auth-id="$BOOKSTACK_ADMIN_EXTERNAL_ID"
+              else
+                set -- --password="$BOOKSTACK_ADMIN_PASSWORD"
+              fi
               rc=0
               php artisan bookstack:create-admin --initial \
                 --email="$BOOKSTACK_ADMIN_EMAIL" \
                 --name="$BOOKSTACK_ADMIN_NAME" \
-                --password="$BOOKSTACK_ADMIN_PASSWORD" || rc=$?
+                "$@" || rc=$?
               [ "$rc" -eq 0 ] || [ "$rc" -eq 2 ]
+              if [ -n "${BOOKSTACK_ADMIN_EXTERNAL_ID:-}" ]; then
+                HOME=/tmp php artisan tinker --execute='
+                  if (!setting()->has("registration-role")) {
+                    $id = \BookStack\Users\Models\Role::query()->where("display_name", "Editor")->value("id");
+                    if ($id) { setting()->put("registration-role", (string) $id); }
+                  }'
+              fi
           volumeMounts:
             - name: uploads
               mountPath: /uploads
