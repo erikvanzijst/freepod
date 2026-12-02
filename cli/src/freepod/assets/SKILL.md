@@ -352,9 +352,10 @@ keys, and run `freepod apply`:
 Every request that reaches the app then carries:
 
 ```
-X-Freepod-User    stable account id — key your users table on THIS
-X-Freepod-Email   verified email address — can change; do not use as a key
-X-Freepod-Name    display name, percent-encoded UTF-8 (decode before showing)
+X-Freepod-User      stable account id — key your users table on THIS
+X-Freepod-Email     verified email address — can change; do not use as a key
+X-Freepod-Name      display name, percent-encoded UTF-8 (decode before showing)
+X-Freepod-Username  the user's Freepod handle, never changes (absent until they claim one)
 ```
 
 `Remote-User` and `X-Forwarded-User` carry the account id too, and

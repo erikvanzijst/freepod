@@ -8,7 +8,7 @@ The edge-side half of app authentication: decides, per request to an auth-enable
 
 ### Requirement: Identity headers
 
-For a request that carries a valid session, the verifier SHALL let the request through with exactly these identity headers set:
+For a request that carries a valid session, the verifier SHALL let the request through with exactly these identity headers set, the last two only when the user's platform account held a handle when the session was issued:
 
 | Header | Value |
 |---|---|
@@ -18,6 +18,8 @@ For a request that carries a valid session, the verifier SHALL let the request t
 | `X-Freepod-Email` | the user's verified email address |
 | `X-Forwarded-Email` | the user's verified email address |
 | `X-Freepod-Name` | the user's display name, percent-encoded UTF-8 |
+| `X-Freepod-Username` | the user's handle |
+| `X-Forwarded-Preferred-Username` | the user's handle |
 
 The subject identifier MUST be stable for the lifetime of the user's Freepod account, including across email changes. The verifier MUST NOT pass any Keycloak token, or any other credential, to the app.
 
@@ -25,6 +27,16 @@ The subject identifier MUST be stable for the lifetime of the user's Freepod acc
 
 - **WHEN** a request with a valid session for Alice (subject `3f2a…`, email `alice@example.com`, name `Alice Ångström`) reaches an auth-enabled app
 - **THEN** the app receives `X-Freepod-User: 3f2a…`, `Remote-User: 3f2a…`, `X-Forwarded-User: 3f2a…`, `X-Freepod-Email: alice@example.com`, `X-Forwarded-Email: alice@example.com` and `X-Freepod-Name: Alice%20%C3%85ngstr%C3%B6m`
+
+#### Scenario: Signed-in request with a handle
+
+- **WHEN** a request with a valid session for Alice, whose platform account holds the handle `alice`, reaches an auth-enabled app
+- **THEN** the app also receives `X-Freepod-Username: alice` and `X-Forwarded-Preferred-Username: alice`
+
+#### Scenario: No handle
+
+- **WHEN** a request with a valid session for a user whose platform account held no handle reaches an auth-enabled app
+- **THEN** the app receives neither `X-Freepod-Username` nor `X-Forwarded-Preferred-Username`, even when the client sent them
 
 #### Scenario: Email change keeps the user identifier
 

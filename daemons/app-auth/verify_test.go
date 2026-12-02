@@ -139,6 +139,26 @@ func TestSignedInRequestCarriesIdentity(t *testing.T) {
 	if w.Header().Get("X-Freepod-Jwt") != "" {
 		t.Error("X-Freepod-Jwt is reserved, not shipped")
 	}
+	for _, k := range []string{"X-Freepod-Username", "X-Forwarded-Preferred-Username"} {
+		if _, ok := w.Header()[k]; ok {
+			t.Errorf("%s set for an account without a handle", k)
+		}
+	}
+}
+
+func TestSignedInRequestCarriesHandle(t *testing.T) {
+	v, _, _ := newTestVerifier(t)
+	withHandle := alice
+	withHandle.Handle = "alice"
+	w := v.do(fwd{host: milk, uri: "/", header: cookieHeader(sessionCookie + "=" + v.sessionFor(t, withHandle, milk))})
+	if w.Code != 200 {
+		t.Fatalf("status %d", w.Code)
+	}
+	for _, k := range []string{"X-Freepod-Username", "X-Forwarded-Preferred-Username"} {
+		if got := w.Header().Get(k); got != "alice" {
+			t.Errorf("%s = %q, want alice", k, got)
+		}
+	}
 }
 
 func TestOnlyTheSessionCookieLeavesNoCookieHeader(t *testing.T) {
@@ -336,7 +356,7 @@ func issue(t *testing.T, st *memStore, host, nonce, rd string) string {
 	t.Helper()
 	code := randomToken()
 	st.insertCode(t.Context(), sha256Bytes(code), codeRecord{
-		Host: host, Subject: alice.Sub, Email: alice.Email, Name: alice.Name, ReturnPath: rd, NonceHash: sha256Bytes(nonce),
+		Host: host, Subject: alice.Sub, Email: alice.Email, Name: alice.Name, Handle: "alice", ReturnPath: rd, NonceHash: sha256Bytes(nonce),
 	})
 	return code
 }
@@ -353,7 +373,7 @@ func TestCallback(t *testing.T) {
 		}
 		tok := setCookieValue(t, w, sessionCookie)
 		var s session
-		if err := v.keys.open("session", tok, &s, v.now()); err != nil || s.Host != milk || s.Sub != alice.Sub {
+		if err := v.keys.open("session", tok, &s, v.now()); err != nil || s.Host != milk || s.Sub != alice.Sub || s.Handle != "alice" {
 			t.Fatalf("session %+v, %v", s, err)
 		}
 		for _, c := range w.Result().Cookies() {

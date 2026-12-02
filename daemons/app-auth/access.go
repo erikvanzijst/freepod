@@ -36,9 +36,10 @@ func (l accessList) admit(sub, email string) (ok bool, bindID string) {
 }
 
 // consented reports whether sub signs in to deploymentID without the consent
-// page: it agreed before, or the owner's record is bound to it.
-func (b *broker) consented(ctx context.Context, deploymentID, sub string) (bool, error) {
-	if ok, err := b.store.hasConsent(ctx, sub, deploymentID, disclosedClaims); err != nil || ok {
+// page: it agreed before to disclosing claims, or the owner's record is bound
+// to it.
+func (b *broker) consented(ctx context.Context, deploymentID, sub string, claims []string) (bool, error) {
+	if ok, err := b.store.hasConsent(ctx, sub, deploymentID, claims); err != nil || ok {
 		return ok, err
 	}
 	l, err := b.store.accessList(ctx, deploymentID)

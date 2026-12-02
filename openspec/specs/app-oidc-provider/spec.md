@@ -285,7 +285,22 @@ A code SHALL be redeemable once, within 60 seconds, by the client it was issued 
 
 ### Requirement: ID tokens
 
-The ID token SHALL be a JWT with `typ: JWT`, signed with RS256 under a key published at the JWKS endpoint and named by `kid`. Its claims SHALL be `iss` (the issuer), `aud` and `azp` (the client ID), `sub` (the user's identity-provider subject), `sid` (the user's session at this client), `email`, `email_verified: true`, `name`, `iat`, `auth_time` (from the identity provider), `exp` at most 300 seconds after `iat`, and `nonce` when the request carried one.
+The ID token SHALL be a JWT with `typ: JWT`, signed with RS256 under a key published at the JWKS endpoint and named by `kid`. Its claims SHALL be `iss` (the issuer), `aud` and `azp` (the client ID), `sub` (the user's identity-provider subject), `sid` (the user's session at this client), `email`, `email_verified: true`, `name`, `iat`, `auth_time` (from the identity provider), `exp` at most 300 seconds after `iat`, `nonce` when the request carried one, and `preferred_username` when the platform account bound to `sub` holds a handle. `preferred_username` SHALL be that handle, read when the code is issued.
+
+#### Scenario: Handle
+
+- **WHEN** Alice, whose platform account holds the handle `alice`, signs in to an SSO-enabled deployment
+- **THEN** her ID token carries `preferred_username: "alice"`
+
+#### Scenario: No handle
+
+- **WHEN** a user whose platform account holds no handle, or who has no platform account, signs in to an SSO-enabled deployment
+- **THEN** the ID token carries no `preferred_username`
+
+#### Scenario: Consent to the handle
+
+- **WHEN** Alice consented to a deployment before she claimed her handle, and signs in to it again after claiming one
+- **THEN** the consent page is shown again, listing her handle, before a code is issued
 
 #### Scenario: Audience
 
@@ -318,12 +333,12 @@ The token endpoint SHALL return an ID token and an access token, and no refresh 
 
 ### Requirement: Access tokens and userinfo
 
-The access token SHALL be usable only at the userinfo endpoint, for at most ten minutes. The userinfo endpoint SHALL answer only while the token's client is still an eligible deployment and, for a `listed` client, the token's user is still admitted, with the same `sub`, `email`, `email_verified` and `name` as the ID token. The provider SHALL store no issued token.
+The access token SHALL be usable only at the userinfo endpoint, for at most ten minutes. The userinfo endpoint SHALL answer only while the token's client is still an eligible deployment and, for a `listed` client, the token's user is still admitted, with the same `sub`, `email`, `email_verified`, `name` and, when present, `preferred_username` as the ID token. The provider SHALL store no issued token.
 
 #### Scenario: Userinfo
 
 - **WHEN** a client calls the userinfo endpoint with a valid access token
-- **THEN** it receives the user's `sub`, `email`, `email_verified` and `name`
+- **THEN** it receives the user's `sub`, `email`, `email_verified`, `name` and, when their account holds a handle, `preferred_username`
 
 #### Scenario: Expired access token
 

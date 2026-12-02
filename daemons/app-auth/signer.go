@@ -104,6 +104,7 @@ type idTokenClaims struct {
 	Email         string `json:"email"`
 	EmailVerified bool   `json:"email_verified"`
 	Name          string `json:"name"`
+	Handle        string `json:"preferred_username,omitempty"`
 	IssuedAt      int64  `json:"iat"`
 	Expiry        int64  `json:"exp"`
 	AuthTime      int64  `json:"auth_time"`
@@ -113,7 +114,7 @@ type idTokenClaims struct {
 func (s *signer) idToken(issuer string, c oidcCode, now time.Time) (string, error) {
 	return s.sign("JWT", idTokenClaims{
 		Issuer: issuer, Audience: c.DeploymentID, AZP: c.DeploymentID,
-		Subject: c.Subject, SID: c.SID, Email: c.Email, EmailVerified: true, Name: c.Name,
+		Subject: c.Subject, SID: c.SID, Email: c.Email, EmailVerified: true, Name: c.Name, Handle: c.Handle,
 		IssuedAt: now.Unix(), Expiry: now.Add(idTokenTTL).Unix(), AuthTime: c.AuthTime.Unix(),
 		Nonce: c.Nonce,
 	})
@@ -167,6 +168,7 @@ type accessGrant struct {
 	Sub      string `json:"sub"`
 	Email    string `json:"email"`
 	Name     string `json:"name"`
+	Handle   string `json:"h,omitempty"`
 }
 
 const accessPurpose = "oidc-access"

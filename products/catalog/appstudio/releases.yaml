@@ -1,3 +1,8 @@
+- version: "0.2.28"
+  notes: |-
+    Maintenance and reliability fixes.
+
+    - The page around your studio passes on your Freepod handle when you sign in, along with your name and email address
 - version: "0.2.27"
   notes: |-
     A security update for the page around your studio.

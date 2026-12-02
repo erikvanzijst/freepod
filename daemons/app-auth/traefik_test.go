@@ -223,13 +223,15 @@ func (e *edge) upstream() http.Header {
 }
 
 var spoofed = http.Header{
-	"X-Freepod-User":    {"mallory"},
-	"X-Freepod-Email":   {"admin@example.com"},
-	"X-Freepod-Name":    {"Mallory"},
-	"X-Freepod-Jwt":     {"forged"},
-	"Remote-User":       {"mallory"},
-	"X-Forwarded-User":  {"mallory"},
-	"X-Forwarded-Email": {"admin@example.com"},
+	"X-Freepod-User":                 {"mallory"},
+	"X-Freepod-Email":                {"admin@example.com"},
+	"X-Freepod-Name":                 {"Mallory"},
+	"X-Freepod-Jwt":                  {"forged"},
+	"Remote-User":                    {"mallory"},
+	"X-Forwarded-User":               {"mallory"},
+	"X-Forwarded-Email":              {"admin@example.com"},
+	"X-Freepod-Username":             {"admin"},
+	"X-Forwarded-Preferred-Username": {"admin"},
 }
 
 func withHeaders(extra http.Header, base http.Header) http.Header {
@@ -265,8 +267,27 @@ func TestBehindTraefik(t *testing.T) {
 				t.Errorf("app received %s = %q, want exactly %q", k, got.Values(k), v)
 			}
 		}
-		if got.Get("X-Freepod-Jwt") != "" {
-			t.Error("spoofed X-Freepod-Jwt reached the app")
+		for _, k := range []string{"X-Freepod-Jwt", "X-Freepod-Username", "X-Forwarded-Preferred-Username"} {
+			if len(got.Values(k)) != 0 {
+				t.Errorf("spoofed %s reached the app", k)
+			}
+		}
+	})
+
+	t.Run("signed in with a handle: verifier's handle replaces spoofed ones", func(t *testing.T) {
+		withHandle := alice
+		withHandle.Handle = "alice"
+		resp, err := e.do(authHost, "GET", "/lists", withHeaders(http.Header{
+			"Cookie": {sessionCookie + "=" + e.v.sessionFor(t, withHandle, authHost)},
+		}, spoofed))
+		if err != nil || resp.StatusCode != 200 {
+			t.Fatalf("%v %v", resp, err)
+		}
+		got := e.upstream()
+		for _, k := range []string{"X-Freepod-Username", "X-Forwarded-Preferred-Username"} {
+			if got.Get(k) != "alice" || len(got.Values(k)) != 1 {
+				t.Errorf("app received %s = %q, want exactly alice", k, got.Values(k))
+			}
 		}
 	})
 

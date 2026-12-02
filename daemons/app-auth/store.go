@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -17,15 +18,25 @@ import (
 // app host and be redeemed. It is one redirect; a minute is generous.
 const codeTTL = 60 * time.Second
 
-// disclosedClaims is exactly what the consent page lists and the verifier
-// forwards. A consent recorded for fewer claims than this does not count.
+// disclosedClaims is what every sign-in discloses, as headers or claims. A
+// consent recorded for fewer claims than a sign-in discloses does not count.
 var disclosedClaims = []string{"sub", "email", "name"}
+
+// claimsFor is what a sign-in discloses about id: disclosedClaims, and the
+// account's handle when it holds one.
+func claimsFor(id identity) []string {
+	if id.Handle == "" {
+		return disclosedClaims
+	}
+	return append(slices.Clone(disclosedClaims), "preferred_username")
+}
 
 type codeRecord struct {
 	Host       string
 	Subject    string
 	Email      string
 	Name       string
+	Handle     string
 	ReturnPath string
 	NonceHash  []byte
 	// KeycloakSID is empty in codes issued before sign-ins named it.
@@ -40,6 +51,7 @@ type oidcCode struct {
 	Subject       string
 	Email         string
 	Name          string
+	Handle        string
 	Nonce         string
 	CodeChallenge string
 	AuthTime      time.Time
@@ -123,6 +135,9 @@ type store interface {
 	insertOIDCCode(ctx context.Context, codeHash []byte, c oidcCode, keycloakSID string) error
 	// redeemOIDCCode deletes the code whatever happens next, as redeemCode does.
 	redeemOIDCCode(ctx context.Context, codeHash []byte) (c oidcCode, fresh bool, found bool, err error)
+	// handle returns the handle of the platform account bound to subject, or
+	// "" when there is no such account or it holds none.
+	handle(ctx context.Context, subject string) (string, error)
 	// purgeExpiredCodes removes expired codes of both kinds.
 	purgeExpiredCodes(ctx context.Context) (int64, error)
 	// endSession records keycloakSID as ended, and removes and returns the
@@ -231,6 +246,17 @@ func (s *pgStore) accessList(ctx context.Context, deploymentID string) (accessLi
 	return l, err
 }
 
+func (s *pgStore) handle(ctx context.Context, subject string) (string, error) {
+	var handle string
+	err := s.pool.QueryRow(ctx, `
+		SELECT coalesce(handle, '') FROM "user"
+		 WHERE keycloak_subject = $1 AND deleted_at IS NULL`, subject).Scan(&handle)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return handle, err
+}
+
 func (s *pgStore) bindEntry(ctx context.Context, entryID, subject, name string) (bool, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -315,9 +341,9 @@ func (s *pgStore) recordConsent(ctx context.Context, subject, deploymentID strin
 func (s *pgStore) insertCode(ctx context.Context, codeHash []byte, c codeRecord) error {
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO app_auth_code
-		  (code_hash, host, subject, email, name, return_path, nonce_hash, keycloak_sid, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, `+nowUTC+` + make_interval(secs => $9))`,
-		codeHash, c.Host, c.Subject, c.Email, c.Name, c.ReturnPath, c.NonceHash, nullable(c.KeycloakSID), codeTTL.Seconds())
+		  (code_hash, host, subject, email, name, preferred_username, return_path, nonce_hash, keycloak_sid, expires_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, `+nowUTC+` + make_interval(secs => $10))`,
+		codeHash, c.Host, c.Subject, c.Email, c.Name, nullable(c.Handle), c.ReturnPath, c.NonceHash, nullable(c.KeycloakSID), codeTTL.Seconds())
 	return err
 }
 
@@ -326,8 +352,9 @@ func (s *pgStore) redeemCode(ctx context.Context, codeHash []byte) (codeRecord, 
 	var fresh bool
 	err := s.pool.QueryRow(ctx, `
 		DELETE FROM app_auth_code WHERE code_hash = $1
-		RETURNING host, subject, email, name, return_path, nonce_hash, coalesce(keycloak_sid, ''), expires_at > `+nowUTC,
-		codeHash).Scan(&c.Host, &c.Subject, &c.Email, &c.Name, &c.ReturnPath, &c.NonceHash, &c.KeycloakSID, &fresh)
+		RETURNING host, subject, email, name, coalesce(preferred_username, ''), return_path, nonce_hash,
+		          coalesce(keycloak_sid, ''), expires_at > `+nowUTC,
+		codeHash).Scan(&c.Host, &c.Subject, &c.Email, &c.Name, &c.Handle, &c.ReturnPath, &c.NonceHash, &c.KeycloakSID, &fresh)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return codeRecord{}, false, false, nil
 	}
@@ -405,9 +432,9 @@ func (s *pgStore) insertOIDCCode(ctx context.Context, codeHash []byte, c oidcCod
 		}
 		_, err := tx.Exec(ctx, `
 			INSERT INTO app_auth_oidc_code
-			  (code_hash, deployment_id, redirect_uri, subject, email, name, nonce, code_challenge, sid, auth_time, expires_at)
-			VALUES ($1, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, `+nowUTC+` + make_interval(secs => $11))`,
-			codeHash, c.DeploymentID, c.RedirectURI, c.Subject, c.Email, c.Name,
+			  (code_hash, deployment_id, redirect_uri, subject, email, name, preferred_username, nonce, code_challenge, sid, auth_time, expires_at)
+			VALUES ($1, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11, `+nowUTC+` + make_interval(secs => $12))`,
+			codeHash, c.DeploymentID, c.RedirectURI, c.Subject, c.Email, c.Name, nullable(c.Handle),
 			nullable(c.Nonce), nullable(c.CodeChallenge), c.SID, c.AuthTime.UTC(), codeTTL.Seconds())
 		return err
 	})
@@ -476,9 +503,10 @@ func (s *pgStore) redeemOIDCCode(ctx context.Context, codeHash []byte) (oidcCode
 	var fresh bool
 	err := s.pool.QueryRow(ctx, `
 		DELETE FROM app_auth_oidc_code WHERE code_hash = $1
-		RETURNING deployment_id::text, redirect_uri, subject, email, name, nonce, code_challenge, coalesce(sid, ''),
-		          auth_time, expires_at > `+nowUTC,
-		codeHash).Scan(&c.DeploymentID, &c.RedirectURI, &c.Subject, &c.Email, &c.Name, &nonce, &challenge, &c.SID, &c.AuthTime, &fresh)
+		RETURNING deployment_id::text, redirect_uri, subject, email, name, coalesce(preferred_username, ''),
+		          nonce, code_challenge, coalesce(sid, ''), auth_time, expires_at > `+nowUTC,
+		codeHash).Scan(&c.DeploymentID, &c.RedirectURI, &c.Subject, &c.Email, &c.Name, &c.Handle,
+		&nonce, &challenge, &c.SID, &c.AuthTime, &fresh)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return oidcCode{}, false, false, nil
 	}

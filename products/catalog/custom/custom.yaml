@@ -13,7 +13,7 @@ upstream:
   version_path: template.system_values.placeholderImage
 template:
   chart_ref: oci://ghcr.io/erikvanzijst/freepod/charts/custom
-  chart_version: 0.16.2
+  chart_version: 0.16.3
   system_values:
     placeholderImage: ghcr.io/erikvanzijst/freepod/custom-placeholder:0.2.1
     nodePool: tenant
@@ -48,14 +48,16 @@ template:
         type: object
         title: Sign in with Freepod
         description: When enabled, visitors sign in with their Freepod account and the app receives
-          X-Freepod-User, X-Freepod-Email and X-Freepod-Name. `public` lists RE2 path patterns served
+          X-Freepod-User, X-Freepod-Email, X-Freepod-Name and, once they claim one, X-Freepod-Username.
+          `public` lists RE2 path patterns served
           without signing in.
         properties:
           enabled:
             type: boolean
             title: Sign in with Freepod
             description: Visitors sign in with their Freepod account before reaching the app, which then
-              receives their identity in the X-Freepod-User, X-Freepod-Email and X-Freepod-Name headers.
+              receives their identity in the X-Freepod-User, X-Freepod-Email, X-Freepod-Name and
+              X-Freepod-Username headers.
           access:
             type: string
             title: Who can sign in

@@ -451,6 +451,20 @@ func TestCodes(t *testing.T) {
 		t.Fatal("the stored hash was redeemable as a code")
 	}
 
+	t.Run("handle", func(t *testing.T) {
+		for _, handle := range []string{"alice", ""} {
+			code := randomToken()
+			withHandle := rec
+			withHandle.Handle = handle
+			if err := st.insertCode(ctx, sha256Bytes(code), withHandle); err != nil {
+				t.Fatal(err)
+			}
+			if got, _, _, err := st.redeemCode(ctx, sha256Bytes(code)); err != nil || got.Handle != handle {
+				t.Fatalf("handle %q came back as %q, %v", handle, got.Handle, err)
+			}
+		}
+	})
+
 	t.Run("concurrent redemption succeeds once", func(t *testing.T) {
 		code := randomToken()
 		st.insertCode(ctx, sha256Bytes(code), rec)
@@ -515,7 +529,7 @@ func TestRoleIsLeastPrivilege(t *testing.T) {
 		"write deployments":          `UPDATE deployment SET hostname = hostname WHERE id = '` + dep + `'`,
 		"read var values":            `SELECT * FROM deployment_var LIMIT 1`,
 		"read database passwords":    `SELECT * FROM deployment_database LIMIT 1`,
-		"read other account columns": `SELECT handle FROM "user" LIMIT 1`,
+		"read other account columns": `SELECT mollie_customer_id FROM "user" LIMIT 1`,
 		"bind an account":            `UPDATE "user" SET keycloak_subject = keycloak_subject WHERE false`,
 		"update consent":             `UPDATE app_auth_consent SET claims = '{}'`,
 		"update OIDC codes":          `UPDATE app_auth_oidc_code SET subject = subject`,
@@ -544,6 +558,7 @@ func TestRoleIsLeastPrivilege(t *testing.T) {
 
 	allowed := map[string]string{
 		"read the owner":               `SELECT d.user_id, u.email, u.keycloak_subject FROM deployment d JOIN "user" u ON u.id = d.user_id LIMIT 1`,
+		"read an account's handle":     `SELECT handle FROM "user" WHERE keycloak_subject = 's' AND deleted_at IS NULL`,
 		"read a product's name":        `SELECT t.product_id, p.name, p.slug, p.rel_icon_path FROM product_template_version t JOIN product p ON p.id = t.product_id LIMIT 1`,
 		"read a deployment's identity": `SELECT display_name, description, rel_icon_path FROM deployment LIMIT 1`,
 		"read access entries":          `SELECT id, email, subject, name, created_at, bound_at FROM app_access_entry LIMIT 1`,
@@ -663,13 +678,52 @@ func TestSSOClient(t *testing.T) {
 	}
 }
 
+func TestHandle(t *testing.T) {
+	f := newFixture(t)
+	st := f.store(rolePool(t))
+	ctx := context.Background()
+	sub := "s-handle-" + f.unique
+	handle := "h" + f.unique
+	read := func() string {
+		t.Helper()
+		got, err := st.handle(ctx, sub)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	set := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := f.admin.Exec(ctx, sql, append([]any{f.userID}, args...)...); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if got := read(); got != "" {
+		t.Fatalf("no account is bound to the subject, got %q", got)
+	}
+	set(`UPDATE "user" SET keycloak_subject = $2 WHERE id = $1`, sub)
+	if got := read(); got != "" {
+		t.Fatalf("the account holds no handle, got %q", got)
+	}
+	set(`UPDATE "user" SET handle = $2 WHERE id = $1`, handle)
+	if got := read(); got != handle {
+		t.Fatalf("got %q, want %q", got, handle)
+	}
+	set(`UPDATE "user" SET deleted_at = now() WHERE id = $1`)
+	if got := read(); got != "" {
+		t.Fatalf("a deleted account's handle was read: %q", got)
+	}
+	set(`UPDATE "user" SET deleted_at = NULL WHERE id = $1`)
+}
+
 func TestOIDCCodes(t *testing.T) {
 	f := newFixture(t)
 	st := f.store(rolePool(t))
 	ctx := context.Background()
 	dep := f.deploymentOf(f.otherProductID, "codes-"+f.unique+"-alice.freepod.app", "provisioned", ssoOn, declaresSSO)
 	authTime := time.Date(2026, 10, 26, 9, 30, 0, 0, time.FixedZone("CET", 3600))
-	rec := oidcCode{DeploymentID: dep, RedirectURI: "https://x/cb", Subject: "3f2a", Email: "a@x", Name: "A",
+	rec := oidcCode{DeploymentID: dep, RedirectURI: "https://x/cb", Subject: "3f2a", Email: "a@x", Name: "A", Handle: "alice",
 		Nonce: "n", CodeChallenge: "c", AuthTime: authTime, SID: "app-sid"}
 
 	code := randomToken()
@@ -697,9 +751,9 @@ func TestOIDCCodes(t *testing.T) {
 	t.Run("optional fields", func(t *testing.T) {
 		code := randomToken()
 		bare := rec
-		bare.Nonce, bare.CodeChallenge = "", ""
+		bare.Nonce, bare.CodeChallenge, bare.Handle = "", "", ""
 		st.insertOIDCCode(ctx, sha256Bytes(code), bare, "kc-"+f.unique)
-		if got, _, _, _ := st.redeemOIDCCode(ctx, sha256Bytes(code)); got.Nonce != "" || got.CodeChallenge != "" {
+		if got, _, _, _ := st.redeemOIDCCode(ctx, sha256Bytes(code)); got.Nonce != "" || got.CodeChallenge != "" || got.Handle != "" {
 			t.Fatalf("record %+v", got)
 		}
 	})

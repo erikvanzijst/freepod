@@ -112,9 +112,9 @@ Any Freepod account with a verified email SHALL be able to sign in to any auth-e
 The first time a user signs in to a given deployment, the broker SHALL show a consent page and SHALL issue no code until the user agrees. The page SHALL state:
 - the app's hostname;
 - that the app is operated by a Freepod user and not by Freepod;
-- the details disclosed: name and email address. The stable account identifier the app also receives is not listed.
+- the details disclosed: name and email address, and the handle when the user's platform account holds one. The stable account identifier the app also receives is not listed.
 
-Agreement SHALL be recorded per user and deployment, together with the claims disclosed. It SHALL NOT be asked for again on that deployment unless the broker would disclose a claim the recorded consent does not cover. A deployment deleted and recreated under the same hostname is a different deployment, so consent is asked for again. Declining SHALL issue no code and SHALL NOT be recorded. The consent submission SHALL be protected against cross-site request forgery.
+Agreement SHALL be recorded per user and deployment, together with the claims disclosed. It SHALL NOT be asked for again on that deployment unless the broker would disclose a claim the recorded consent does not cover, such as `preferred_username` once the user has claimed a handle. A deployment deleted and recreated under the same hostname is a different deployment, so consent is asked for again. Declining SHALL issue no code and SHALL NOT be recorded. The consent submission SHALL be protected against cross-site request forgery.
 
 The deployment's owner SHALL NOT be asked for consent on their own deployment, and nothing SHALL be recorded for them. The owner is recognized here only by the identity-provider subject their platform account is bound to; an owner whose account is bound to no subject yet is asked like anyone else.
 

@@ -82,7 +82,7 @@ func (b *broker) discovery(w http.ResponseWriter, r *http.Request) {
 		"code_challenge_methods_supported":      []string{"S256"},
 		"backchannel_logout_supported":          true,
 		"backchannel_logout_session_supported":  true,
-		"claims_supported":                      []string{"iss", "aud", "azp", "sub", "sid", "email", "email_verified", "name", "iat", "exp", "auth_time", "nonce"},
+		"claims_supported":                      []string{"iss", "aud", "azp", "sub", "sid", "email", "email_verified", "name", "preferred_username", "iat", "exp", "auth_time", "nonce"},
 		"prompt_values_supported":               []string{"none", "login", "consent", "select_account"},
 		"claims_parameter_supported":            false,
 		"request_parameter_supported":           false,
@@ -307,10 +307,10 @@ func (b *broker) oidcCallback(w http.ResponseWriter, r *http.Request, f flow) {
 		return
 	}
 	id, ok := b.exchange(ctx, w, q.Get("code"), f)
-	if !ok || !b.oidcAdmits(ctx, w, client, req, id, false) {
+	if !ok || !b.oidcAdmits(ctx, w, client, req, id, false) || !b.withHandle(ctx, w, &id) {
 		return
 	}
-	consented, err := b.consented(ctx, client.ID, id.Sub)
+	consented, err := b.consented(ctx, client.ID, id.Sub, claimsFor(id))
 	if err != nil {
 		b.internal(w, "reading consent", err)
 		return
@@ -326,7 +326,7 @@ func (b *broker) oidcCallback(w http.ResponseWriter, r *http.Request, f flow) {
 
 	pc := pendingConsent{
 		Host: client.Hostname, DeploymentID: client.ID,
-		Sub: id.Sub, Email: id.Email, Name: id.Name, CSRF: randomToken(),
+		Sub: id.Sub, Email: id.Email, Name: id.Name, Handle: id.Handle, CSRF: randomToken(),
 		OIDC: req, AuthTime: id.AuthTime.Unix(), KeycloakSID: id.KeycloakSID,
 	}
 	sealed, err := b.keys.seal("consent", pc, consentTTL, b.now())
@@ -358,11 +358,11 @@ func (b *broker) oidcConsent(w http.ResponseWriter, r *http.Request, pc pendingC
 		redirectError(w, req.RedirectURI, "access_denied", "", req.State)
 		return
 	}
-	id := identity{Sub: pc.Sub, Email: pc.Email, Name: pc.Name, AuthTime: time.Unix(pc.AuthTime, 0), KeycloakSID: pc.KeycloakSID}
+	id := identity{Sub: pc.Sub, Email: pc.Email, Name: pc.Name, Handle: pc.Handle, AuthTime: time.Unix(pc.AuthTime, 0), KeycloakSID: pc.KeycloakSID}
 	if !b.oidcAdmits(ctx, w, client, req, id, false) {
 		return
 	}
-	if err := b.store.recordConsent(ctx, pc.Sub, client.ID, disclosedClaims); err != nil {
+	if err := b.store.recordConsent(ctx, pc.Sub, client.ID, claimsFor(id)); err != nil {
 		b.internal(w, "recording consent", err)
 		return
 	}
@@ -398,7 +398,7 @@ func (b *broker) issueOIDCCode(ctx context.Context, w http.ResponseWriter, clien
 	code := randomToken()
 	if err := b.store.insertOIDCCode(ctx, sha256Bytes(code), oidcCode{
 		DeploymentID: req.ClientID, RedirectURI: req.RedirectURI,
-		Subject: id.Sub, Email: id.Email, Name: id.Name,
+		Subject: id.Sub, Email: id.Email, Name: id.Name, Handle: id.Handle,
 		Nonce: req.Nonce, CodeChallenge: req.Challenge, AuthTime: id.AuthTime,
 		SID: b.keys.appSID(req.ClientID, id.KeycloakSID),
 	}, id.KeycloakSID); err != nil {
@@ -540,7 +540,7 @@ func (b *broker) token(w http.ResponseWriter, r *http.Request) {
 		tokenError(w, http.StatusInternalServerError, "server_error", "")
 		return
 	}
-	access, err := b.keys.seal(accessPurpose, accessGrant{ClientID: client.ID, Sub: rec.Subject, Email: rec.Email, Name: rec.Name}, accessTokenTTL, now)
+	access, err := b.keys.seal(accessPurpose, accessGrant{ClientID: client.ID, Sub: rec.Subject, Email: rec.Email, Name: rec.Name, Handle: rec.Handle}, accessTokenTTL, now)
 	if err != nil {
 		b.log.Error("sealing access token", "err", err)
 		tokenError(w, http.StatusInternalServerError, "server_error", "")
@@ -594,7 +594,11 @@ func (b *broker) userinfo(w http.ResponseWriter, r *http.Request) {
 		invalid()
 		return
 	}
-	tokenResponse(w, http.StatusOK, map[string]any{"sub": g.Sub, "email": g.Email, "email_verified": true, "name": g.Name})
+	info := map[string]any{"sub": g.Sub, "email": g.Email, "email_verified": true, "name": g.Name}
+	if g.Handle != "" {
+		info["preferred_username"] = g.Handle
+	}
+	tokenResponse(w, http.StatusOK, info)
 }
 
 // oidcLogout is RP-initiated logout: it always ends the Keycloak session, and

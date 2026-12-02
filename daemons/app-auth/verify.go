@@ -26,7 +26,9 @@ type session struct {
 	Sub   string `json:"sub"`
 	Email string `json:"email"`
 	Name  string `json:"name"`
-	Host  string `json:"host"`
+	// Handle is empty in sessions issued before sign-ins carried it.
+	Handle string `json:"h,omitempty"`
+	Host   string `json:"host"`
 	// KeycloakSID is the Keycloak session this one was issued from. Ending
 	// that ends this one; a session that names none lasts until it expires.
 	KeycloakSID string `json:"ksid,omitempty"`
@@ -117,6 +119,10 @@ func setIdentity(h http.Header, s session) {
 	h.Set("X-Freepod-Email", s.Email)
 	h.Set("X-Forwarded-Email", s.Email)
 	h.Set("X-Freepod-Name", url.PathEscape(s.Name))
+	if s.Handle != "" {
+		h.Set("X-Freepod-Username", s.Handle)
+		h.Set("X-Forwarded-Preferred-Username", s.Handle)
+	}
 }
 
 func (v *verifier) session(h http.Header, host string) (session, bool) {
@@ -192,7 +198,7 @@ func (v *verifier) callback(w http.ResponseWriter, r *http.Request, host, code s
 		return
 	}
 	value, err := v.keys.seal("session", session{
-		Sub: rec.Subject, Email: rec.Email, Name: rec.Name, Host: host, KeycloakSID: rec.KeycloakSID,
+		Sub: rec.Subject, Email: rec.Email, Name: rec.Name, Handle: rec.Handle, Host: host, KeycloakSID: rec.KeycloakSID,
 	}, sessionTTL, v.now())
 	if err != nil {
 		v.log.Error("sealing session", "err", err)
