@@ -190,15 +190,15 @@ func TestConsentedOwnerNeedsABoundSubject(t *testing.T) {
 	st.owners["dep"] = "owner@example.com"
 	b := &broker{store: st}
 	for _, sub := range []string{"", "3f2a"} {
-		if ok, err := b.consented(context.Background(), "dep", sub); ok || err != nil {
+		if ok, err := b.consented(context.Background(), "dep", sub, disclosedClaims); ok || err != nil {
 			t.Fatalf("subject %q consented=%v err=%v against an unbound owner", sub, ok, err)
 		}
 	}
 	st.ownerSubjects["dep"] = "s-owner"
-	if ok, _ := b.consented(context.Background(), "dep", ""); ok {
+	if ok, _ := b.consented(context.Background(), "dep", "", disclosedClaims); ok {
 		t.Fatal("an empty subject counts as the owner")
 	}
-	if ok, _ := b.consented(context.Background(), "dep", "s-owner"); !ok {
+	if ok, _ := b.consented(context.Background(), "dep", "s-owner", disclosedClaims); !ok {
 		t.Fatal("the bound owner has not consented")
 	}
 }

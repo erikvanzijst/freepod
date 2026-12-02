@@ -30,7 +30,9 @@ type memStore struct {
 	// accessReads counts accessList calls.
 	accessReads int
 	consents    map[[2]string][]string
-	codes       map[string]memCode
+	// handles are platform accounts' handles by bound subject.
+	handles map[string]string
+	codes   map[string]memCode
 	// clients are SSO-enabled deployments by ID, as their template declares them.
 	clients map[string]memClient
 	// clientErr fails every ssoClient read.
@@ -70,7 +72,7 @@ type memCode struct {
 }
 
 func newMemStore(now func() time.Time) *memStore {
-	return &memStore{now: now, hosts: map[string]string{}, consents: map[[2]string][]string{}, codes: map[string]memCode{},
+	return &memStore{now: now, hosts: map[string]string{}, consents: map[[2]string][]string{}, handles: map[string]string{}, codes: map[string]memCode{},
 		clients: map[string]memClient{}, oidcCodes: map[string]memOIDCCode{},
 		signIns: map[[2]string]memSignIn{}, ended: map[string]time.Time{},
 		listed: map[string]bool{}, identities: map[string]appIdentity{}, owners: map[string]string{}, ownerSubjects: map[string]string{}, entries: map[string][]accessEntry{}, names: map[string]string{}}
@@ -255,6 +257,12 @@ func (m *memStore) endedSessions(_ context.Context, since time.Time) ([]endedSes
 }
 
 func (m *memStore) purgeSignOuts(context.Context) (int64, error) { return 0, nil }
+
+func (m *memStore) handle(_ context.Context, subject string) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.handles[subject], nil
+}
 
 func (m *memStore) redeemOIDCCode(_ context.Context, h []byte) (oidcCode, bool, bool, error) {
 	m.mu.Lock()

@@ -97,6 +97,8 @@ class AppAuthOIDCCodeORM(SQLModel, table=True):
     subject: str = Field(sa_column=Column(Text(), nullable=False))
     email: str = Field(sa_column=Column(Text(), nullable=False))
     name: str = Field(sa_column=Column(Text(), nullable=False))
+    # The account's handle, disclosed as `preferred_username`.
+    preferred_username: str | None = Field(default=None, sa_column=Column(Text(), nullable=True))
     nonce: str | None = Field(default=None, sa_column=Column(Text(), nullable=True))
     code_challenge: str | None = Field(default=None, sa_column=Column(Text(), nullable=True))
     # The `sid` the ID token carries: the user's session at this client.

@@ -48,6 +48,7 @@ type pendingConsent struct {
 	Sub          string       `json:"sub"`
 	Email        string       `json:"email"`
 	Name         string       `json:"name"`
+	Handle       string       `json:"h,omitempty"`
 	CSRF         string       `json:"csrf"`
 	OIDC         *oidcRequest `json:"oidc,omitempty"`
 	AuthTime     int64        `json:"at,omitempty"`
@@ -66,9 +67,12 @@ type logoutState struct {
 }
 
 type identity struct {
-	Sub      string
-	Email    string
-	Name     string
+	Sub   string
+	Email string
+	Name  string
+	// Handle is the platform account's handle, which only the provider
+	// discloses, as preferred_username.
+	Handle   string
 	AuthTime time.Time
 	// KeycloakSID is the Keycloak session the user signed in with, which
 	// every app session issued from this sign-in names (app-sign-out).
@@ -221,7 +225,7 @@ func (b *broker) callback(w http.ResponseWriter, r *http.Request) {
 	if !ok || !b.admits(ctx, w, app, f.Host, id) {
 		return
 	}
-	consented, err := b.consented(ctx, app.ID, id.Sub)
+	consented, err := b.consented(ctx, app.ID, id.Sub, disclosedClaims)
 	if err != nil {
 		b.internal(w, "reading consent", err)
 		return
@@ -248,7 +252,7 @@ func (b *broker) callback(w http.ResponseWriter, r *http.Request) {
 func (b *broker) consentView(ctx context.Context, pc pendingConsent) consentView {
 	brand := b.brand(ctx, pc.DeploymentID, pc.Host)
 	return consentView{chrome: b.chrome, Host: pc.Host, AppName: brand.Name, AppIcon: brand.Icon,
-		Email: pc.Email, Name: pc.Name, CSRF: pc.CSRF}
+		Email: pc.Email, Name: pc.Name, Handle: pc.Handle, CSRF: pc.CSRF}
 }
 
 func (b *broker) consent(w http.ResponseWriter, r *http.Request) {

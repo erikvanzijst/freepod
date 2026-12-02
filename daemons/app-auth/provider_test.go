@@ -918,6 +918,82 @@ func TestUserinfo(t *testing.T) {
 	})
 }
 
+func TestPreferredUsername(t *testing.T) {
+	claimsOf := func(t *testing.T, g *providerRig, tb tokenBody) (idToken, userinfo map[string]any) {
+		t.Helper()
+		parsed, err := jose.ParseSigned(tb.IDToken, []jose.SignatureAlgorithm{jose.RS256})
+		if err != nil {
+			t.Fatal(err)
+		}
+		json.Unmarshal(parsed.UnsafePayloadWithoutVerification(), &idToken)
+		w := g.userinfo("Bearer", tb.AccessToken)
+		if w.Code != 200 {
+			t.Fatalf("userinfo: %d %s", w.Code, w.Body)
+		}
+		json.Unmarshal(w.Body.Bytes(), &userinfo)
+		return idToken, userinfo
+	}
+
+	t.Run("carries the account's handle", func(t *testing.T) {
+		g := newProviderRig(t)
+		g.st.handles["3f2a"] = "alice"
+		idToken, userinfo := claimsOf(t, g, g.redeem(depWiki, wikiCallback))
+		if idToken["preferred_username"] != "alice" || userinfo["preferred_username"] != "alice" {
+			t.Fatalf("ID token %v, userinfo %v", idToken, userinfo)
+		}
+	})
+
+	t.Run("left out without a handle", func(t *testing.T) {
+		g := newProviderRig(t)
+		idToken, userinfo := claimsOf(t, g, g.redeem(depWiki, wikiCallback))
+		if _, ok := idToken["preferred_username"]; ok {
+			t.Fatalf("ID token %v", idToken)
+		}
+		if _, ok := userinfo["preferred_username"]; ok {
+			t.Fatalf("userinfo %v", userinfo)
+		}
+	})
+
+	t.Run("asks again before disclosing it", func(t *testing.T) {
+		g := newProviderRig(t)
+		g.st.recordConsent(context.Background(), "3f2a", depWiki, disclosedClaims)
+		g.st.handles["3f2a"] = "alice"
+		w := g.returnFromIdP(g.authorize(authorizeQuery(depWiki, wikiCallback)))
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Your handle") || !strings.Contains(w.Body.String(), "alice") {
+			t.Fatalf("no consent page naming the handle: %d %s", w.Code, w.Body)
+		}
+		g.do("POST", "/consent", url.Values{"csrf": {formValue(t, w.Body.String(), "csrf")}, "decision": {"allow"}})
+		if got := g.st.consents[[2]string{"3f2a", depWiki}]; !slices.Contains(got, "preferred_username") {
+			t.Fatalf("consent recorded for %v", got)
+		}
+		again := g.returnFromIdP(g.authorize(authorizeQuery(depWiki, wikiCallback)))
+		if again.Code != http.StatusFound || !strings.HasPrefix(again.Header().Get("Location"), wikiCallback+"?") {
+			t.Fatalf("asked again: %d %s", again.Code, again.Header().Get("Location"))
+		}
+	})
+
+	t.Run("prompt=none without consent to it", func(t *testing.T) {
+		g := newProviderRig(t)
+		g.st.recordConsent(context.Background(), "3f2a", depWiki, disclosedClaims)
+		g.st.handles["3f2a"] = "alice"
+		w := g.returnFromIdP(g.authorize(authorizeQuery(depWiki, wikiCallback, "prompt", "none")))
+		loc, _ := url.Parse(w.Header().Get("Location"))
+		if w.Code != http.StatusFound || loc.Query().Get("error") != "consent_required" {
+			t.Fatalf("%d %s", w.Code, loc)
+		}
+	})
+
+	t.Run("the owner is not asked", func(t *testing.T) {
+		g := newProviderRig(t)
+		g.st.ownerSubjects[depWiki] = "3f2a"
+		g.st.handles["3f2a"] = "alice"
+		w := g.returnFromIdP(g.authorize(authorizeQuery(depWiki, wikiCallback)))
+		if w.Code != http.StatusFound || !strings.HasPrefix(w.Header().Get("Location"), wikiCallback+"?") {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+	})
+}
+
 // logout calls the end-session endpoint and, as Keycloak would, comes back to
 // /signed-out with the state the broker gave it.
 func (g *providerRig) endSession(q url.Values) *httptest.ResponseRecorder {

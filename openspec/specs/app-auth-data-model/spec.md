@@ -41,7 +41,7 @@ The platform SHALL store each issued sign-in code only as a one-way hash. Each r
 
 ### Requirement: OIDC authorization code records
 
-The platform SHALL store each OIDC authorization code the provider issues only as a one-way hash, in records separate from sign-in codes, so that neither kind can be redeemed as the other. Each record SHALL carry the deployment, the redirect URI, the subject, email and display name, the `sid` given to the deployment, the request's nonce and code challenge when given, the time the user authenticated, and the expiry. Redeeming a code SHALL remove its record atomically. Expired records SHALL be removed within one hour of expiry.
+The platform SHALL store each OIDC authorization code the provider issues only as a one-way hash, in records separate from sign-in codes, so that neither kind can be redeemed as the other. Each record SHALL carry the deployment, the redirect URI, the subject, email and display name, the account's handle when it holds one, the `sid` given to the deployment, the request's nonce and code challenge when given, the time the user authenticated, and the expiry. Redeeming a code SHALL remove its record atomically. Expired records SHALL be removed within one hour of expiry.
 
 #### Scenario: Concurrent redemption
 
@@ -55,7 +55,7 @@ The platform SHALL store each OIDC authorization code the provider issues only a
 
 ### Requirement: Least-privilege database role
 
-The app authentication service SHALL connect to the platform database as its own role. The role SHALL be able to read only the columns it needs to decide eligibility and access: the deployment's identifier, hostname, status, owner and applied release; that release's template and values; the template's system values; and the owning user's identifier, email and subject. It SHALL read and write only the consent table, the sign-in code table, the OIDC authorization code table, the sign-in record table and the ended-session table. It SHALL read access list entries and update only their subject, display name and binding time. It SHALL be able to queue notifications through the producer columns of the notification outbox, and SHALL NOT be able to read or change queued notifications. It SHALL NOT be able to write any other table or read any other column. The role SHALL be created and its grants re-applied idempotently on every rollout.
+The app authentication service SHALL connect to the platform database as its own role. The role SHALL be able to read only the columns it needs to decide eligibility and access: the deployment's identifier, hostname, status, owner and applied release; that release's template and values; the template's system values; the owning user's identifier, email and subject; and, for the handle the OpenID Provider discloses, any user's handle and deletion time. It SHALL read and write only the consent table, the sign-in code table, the OIDC authorization code table, the sign-in record table and the ended-session table. It SHALL read access list entries and update only their subject, display name and binding time. It SHALL be able to queue notifications through the producer columns of the notification outbox, and SHALL NOT be able to read or change queued notifications. It SHALL NOT be able to write any other table or read any other column. The role SHALL be created and its grants re-applied idempotently on every rollout.
 
 #### Scenario: Service bug cannot write deployments
 
