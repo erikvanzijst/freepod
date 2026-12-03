@@ -1,0 +1,31 @@
+---
+title: Your own Matrix server, with Sign in with Freepod
+date: 2026-12-02T13:55:57Z
+authors: erik
+---
+
+Running your own [Matrix](app:/apps/matrix) server for yourself, your family or your team used to mean a lot of setup and upkeep. On Freepod it takes a few clicks, and new servers now sign people in with their Freepod accounts: no separate usernames or passwords to create and keep track of.
+
+{/* truncate */}
+
+<video controls muted playsInline width="100%" src={require('./deploy.mp4').default} />
+
+Your server connects you to people on any other Matrix server, and Freepod keeps it up to date with the latest security fixes.
+
+## Signing in
+
+Sign in with Freepod is ticked by default when you deploy Matrix. Select **Open** on the app's row and sign in with your Freepod account. The first person to sign in becomes the server's administrator, so sign in yourself before you add anyone else.
+
+Your Freepod handle becomes your Matrix address, such as `@alice` on your server. Element on the web and Element X on your phone both sign in through Freepod.
+
+## Adding people
+
+You choose who can use your server from the app's **Access** list on the Freepod dashboard, not inside Matrix. Add someone's email address, and Freepod emails them a link. They sign in with a Freepod account that uses that address, and their Matrix account is created the first time they do.
+
+![The Access dialog for a Matrix server on the Freepod dashboard](./access.png)
+
+The same Access list works for the other apps that use Sign in with Freepod, including [Immich](app:/apps/immich), [Nextcloud with Euro-Office](app:/apps/nextcloud), and [BookStack](app:/apps/bookstack). You add and remove people in one place instead of differently in each app.
+
+## Existing servers
+
+The choice is made once, when you deploy. Servers created before this keep their own accounts and registration token, and a server can't switch either way later.
