@@ -1,5 +1,13 @@
 # Tasks
 
+## Rollout order
+
+Dev is cut over and verified completely before prod changes (design, *Migration Plan*). Prod runs `api:master`/`ui:master`, which every merge to master republishes and every prod pod restart pulls, so the order in which work reaches master is what keeps prod unaffected:
+
+- **Stage A, merged to master early, inert on both environments:** groups 1, 2, 4 (4.1–4.5), 5, 9, and tasks 6.1 and 6.4. Group 3 merges once 1.5 is live, because its API image reaches prod at the next restart.
+- **Stage B, on the change's branch only, verified on dev:** tasks 6.2, 6.3, 6.5, 10.1, 10.2 and 10.4, the cutover wiring of 7.1, and checks 7.1–7.6. Dev runs the API and UI from images built from the branch (`api_image`/`ui_image` overrides in the `default` workspace) and App Studio from an image built from the branch. The CLI is not published. `prod` is applied only from master during this stage.
+- **Stage C, prod cutover, soon after stage B passes:** 10.3 (publish the CLI), merge the branch, 7.7. Then group 8.
+
 ## 1. Edge preparation, inert (tf/app, dev then prod)
 
 - [ ] 1.1 Move the `apex-headers` Middleware from `tf/app/login` into `tf/app/caelus` (same name and namespace semantics) and repoint its references. Verify `terraform plan` shows a move or recreate with no route losing the middleware, and that `curl -sI https://dev.freepod.eu/` still carries `X-Frame-Options: SAMEORIGIN`
@@ -23,7 +31,7 @@
 
 ## 3. API identity contract (api/)
 
-- [ ] 3.1 Before rolling any API image from this group to an environment, confirm `strip-identity` is first in the live middleware chain of `caelus-ingress`, `caelus-webhooks-ingress` and `caelus-registry-token-ingress` (`kubectl get ingress -o yaml`) in that environment. Verify by recording the annotation values in the PR description
+- [ ] 3.1 Before merging this group to master (its API image reaches prod's `api:master` at the next restart) and before rolling it to dev, confirm `strip-identity` is first in the live middleware chain of `caelus-ingress`, `caelus-webhooks-ingress` and `caelus-registry-token-ingress` (`kubectl get ingress -o yaml`) in **both** environments. Verify by recording the annotation values in the PR description
 - [ ] 3.2 `deps.py`: read `X-Freepod-User`/`X-Freepod-Email`, falling back to the `X-Auth-Request-*` pair only when `X-Freepod-Email` is absent and never mixing the sets. Accept the `X-Freepod-*` identity only with `X-Freepod-Credential` of `session` or `bearer`, keep the kind on the request for dependencies, and read the `X-Auth-Request-*` fallback as `session`. Add `get_caller_name` (`urllib.parse.unquote`, not `unquote_plus`; capped at 200 characters; `None` when absent). Verify unit tests for each set, for identity without or with an unknown credential kind (anonymous), for mixed sets (new set wins whole), for `%2B` versus a literal `+`, and for UTF-8 names
 - [ ] 3.3 Switch `api/tests/conftest.py`'s header helper and the test modules that spell the old names to `X-Freepod-*`, keeping one test module for the transition fallback. Verify the full `api/` suite passes (`-n 8`)
 - [ ] 3.4 Add the public-path drift test (D9): walk the route table, find routes with no `get_current_user`/`require_*` dependency outside `/api/webhooks` and `/api/registry/token`, and assert each is matched by the public-path fixture that `tf/app` reads. Verify that removing a pattern from the fixture makes it fail
@@ -33,14 +41,14 @@
 
 - [ ] 4.1 Pass `APP_AUTH_API_AUDIENCE` (`freepod-prod` / `freepod-dev` by workspace) and `APP_AUTH_PLATFORM_GROUP` (`freepod-dev` in `default` only). Verify `terraform plan` in both workspaces shows only the env additions
 - [ ] 4.2 Add the platform-auth middleware definition (D8: `?p=` from `local.platform_public_paths`, `authResponseHeaders` = `Cookie` + `identityHeaders` + `X-Freepod-Credential` + `X-Freepod-Scope` + `Authorization`, `trustForwardHeader` unset, `authRequestHeaders` unset) and the `local.platform_public_paths` list converted from `skip_auth_routes` (method dropped, `/oauth2` and registry-token entries removed). Keep the fixture from 3.4 in sync. Verify a `terraform plan` snapshot of the rendered address decodes to the expected list
-- [ ] 4.3 Build and publish a new app-auth image with a bumped version (never re-push a tag) and roll it to dev with the new configuration. Verify the pod is Ready and `curl https://login.dev.freepod.eu/healthz` answers `ok`
+- [ ] 4.3 Build and publish a new app-auth image with a bumped version (never re-push a tag) and roll it to dev with the new configuration, then to prod with an apply from master; it is inert on the apex until 7.1 and 7.7 route it. Verify the pod is Ready and `curl https://login.dev.freepod.eu/healthz` (and the prod equivalent) answers `ok`, and that a tenant sign-in still completes in both environments
 - [ ] 4.4 Check node pod capacity (max-pods per node in the current topology) and, if there is room, raise app-auth to 2 replicas with a PodDisruptionBudget (`minAvailable: 1`). Otherwise record in the PR that it stays at 1. Verify `kubectl get pdb,deploy -n login-dev`
 - [ ] 4.5 Update `tf/app/README.md` for app-auth's new role on the apex. Verify `terraform validate`
 
 ## 5. Keycloak (tf/deps/keycloak-config)
 
 - [ ] 5.1 Add the `groups` default scope to `freepod-apps-dev` only, and update the `scopes.tf` comment on the app-auth scope set to explain the dev difference. Verify with `kcadm get clients/<id>/default-client-scopes` that dev lists `groups` and prod does not, and that a fresh dev sign-in's ID token carries `groups` (via a broker debug test, or by decoding in a unit test fixture captured from dev)
-- [ ] 5.2 Apply 5.1 in `tf/deps`. Verify a dev app sign-in and a prod app sign-in both still complete
+- [ ] 5.2 Merge group 5 to master on its own and apply `tf/deps` from master. `tf/deps` is one state without workspaces, so an apply from the branch would be reverted by the next apply from master, and dev would then refuse every sign-in (a missing `groups` claim counts as not a member). Verify the plan changes only `freepod-apps-dev`'s default scopes, and a dev app sign-in and a prod app sign-in both still complete
 - [ ] 5.3 Assert that no Freepod client (`freepod-apps-*`, `freepod-cli-*`) has a pairwise subject mapper. Verify with `kcadm` and record the output in the PR
 - [ ] 5.4 Pin *Only the audience scopes put an API audience into a token*: every realm client keeps `full_scope_allowed = false` in `clients.tf`, with a comment saying the edge's audience check depends on it, and `freepod-prod`/`freepod-dev` define no client roles. Verify with `kcadm get clients` (fullScopeAllowed false everywhere) and `kcadm get clients/<id>/roles` (empty for both), and by decoding a dev `freepod-apps-dev` access token from a broker sign-in: its `aud` names neither API audience
 
@@ -54,13 +62,13 @@
 
 ## 7. Cutover and verification (dev, then prod)
 
-- [ ] 7.1 Dev: after 10.3 (CLI published, App Studio image built), one `terraform apply` switching `caelus-ingress` to `strip-identity, platform-auth, apex-headers`, adding the `/.freepod/auth` path, rolling the UI image from group 6 and the API image from 10.4. Verify `kubectl get ingress caelus-ingress -n <ns> -o yaml` shows the chain, and `curl -sI https://dev.freepod.eu/.freepod/auth/login` answers `302` to `login.dev.freepod.eu/start`
+- [ ] 7.1 Dev, from the branch: after 10.1, 10.2 and 10.4, build the API and UI images and an App Studio image (with a bumped version) from the branch, set the `default` workspace's `api_image`/`ui_image` overrides to them, and move App Studio's dev template to that image. The CLI stays unpublished. Then one `terraform apply` in `default` switching `caelus-ingress` to `strip-identity, platform-auth, apex-headers`, adding the `/.freepod/auth` path, rolling the UI image from group 6 and the API image from 10.4 through those overrides. Verify `kubectl get ingress caelus-ingress -n <ns> -o yaml` shows the chain, and `curl -sI https://dev.freepod.eu/.freepod/auth/login` answers `302` to `login.dev.freepod.eu/start`
 - [ ] 7.2 Dev browser checks: anonymous landing; sign in; deep-link `rd`; sign out with Keycloak confirmation → landing; sign in as a second user; delete the session cookie and trigger an API call → one silent re-sign-in; a platform session past 12 hours (temporarily shortened TTL on dev) → one silent re-sign-in; non-member of `freepod-dev` → refusal page. Verify each with a screenshot in `var/`
-- [ ] 7.3 Dev CLI checks with the new CLI: `freepod --env dev whoami` with the existing stored credential (no re-login); a forced refresh; `curl -H 'Authorization: Bearer garbage'` → `401` with `WWW-Authenticate: Bearer realm="freepod", error="invalid_token"` and a plain-text body; no credential → `401` without an error code; a non-member's token → `403` with `error="insufficient_scope"` and the CLI's group message; the previous CLI release → `426` with upgrade instructions. Verify by pasting the outputs into the PR
+- [ ] 7.3 Dev CLI checks with the new CLI installed from the branch (`uv tool install ./cli`): `freepod --env dev whoami` with the existing stored credential (no re-login); a forced refresh; `curl -H 'Authorization: Bearer garbage'` → `401` with `WWW-Authenticate: Bearer realm="freepod", error="invalid_token"` and a plain-text body; no credential → `401` without an error code; a non-member's token → `403` with `error="insufficient_scope"` and the CLI's group message; the previous CLI release → `426` with upgrade instructions. Verify by pasting the outputs into the PR
 - [ ] 7.4 Dev integration checks: App Studio agent can call the API; tenant image pull through the registry token; Mollie test webhook; anonymous `GET /api/products` with spoofed `X-Freepod-Email`/`-User` of an admin → anonymous listing; cross-origin `POST` with a session cookie → `401`; `/api/static/../me` anonymous → `401`. Verify each response is recorded in the PR
 - [ ] 7.5 Dev revocation check: Keycloak admin "Sign out" for the test user → their dashboard API calls get `401` within 10 s. Verify with timestamps
 - [ ] 7.6 Dev: disable a test user in Keycloak without signing them out, and observe whether their platform session ends (back-channel) within 10 s. Verify the result is recorded in the runbook entry of 8.3 and the design's Open Questions answer
-- [ ] 7.7 Prod, soon after dev passes (the new CLI meets oauth2-proxy's old codes on prod until then): repeat 1.5 (if not done), 4.3 and 7.1, then 7.2 (non-member check replaced by "any account is admitted"), 7.3 (with `--env prod`) and 7.4 (no Mollie webhook test). Verify the same evidence is recorded for prod
+- [ ] 7.7 Prod, soon after dev passes: 10.3 (publish the CLI), move prod's App Studio template to the 7.1 image, merge the branch, and apply `prod` from master (the cutover wiring of 7.1; CI's new `api:master`/`ui:master` images). Remove the dev image overrides so dev follows `:latest` again. Then 7.2 (non-member check replaced by "any account is admitted"), 7.3 (with `--env prod`) and 7.4 (no Mollie webhook test). Verify the same evidence is recorded for prod
 
 ## 8. Removal and documentation
 
@@ -78,8 +86,8 @@
 
 - [ ] 10.1 `cli/src/freepod/api.py`: decide refusals by the `WWW-Authenticate` challenge per *cli-authentication* (D15): `401` + `invalid_token` → refresh once and retry; `401` without an error code → stop with the sign-in command; `403` + `insufficient_scope` → stop with the group message, no re-login; `403` with JSON → the API's permission error. Same in the streaming path. No handling of the old inverted codes. Verify unit tests for each case, including a second `invalid_token` after refreshing → stop
 - [ ] 10.2 Update the CLI's docs and the `cli-authentication` wording it quotes (README/DEVELOPMENT, docs portal pages on authentication errors), and bump the CLI version. Verify `pytest` in `cli/` passes and `grep -rn "403 from the edge\|invert" cli/ ui/docs` finds nothing stale
-- [ ] 10.3 Publish the release (PyPI and the Homebrew tap) and build App Studio's image with it. Verify `freepod --version` from a fresh install and inside a new studio
-- [ ] 10.4 API: raise `MIN_CLIENT_VERSION` in `api/app/client_version_gate.py` to the 10.3 release, in the API image rolled by 7.1. Move existing studios to the App Studio template from 10.3. Verify the gate's tests and a request with the previous version's `User-Agent` → `426`
+- [ ] 10.3 At the prod cutover (7.7), not earlier: publish the release (PyPI and the Homebrew tap). Published before prod is cut over, it would meet oauth2-proxy's non-JSON `403` for an expired token, which the new CLI does not refresh on, so an upgraded prod user would fail every five minutes. App Studio's image needs no publish: it installs the CLI from the repository's source and is built in 7.1. Verify `freepod --version` from a fresh install and inside a new prod studio
+- [ ] 10.4 API, on the branch only: raise `MIN_CLIENT_VERSION` in `api/app/client_version_gate.py` to the 10.3 release, in the API image rolled by 7.1. Merged to master before 7.7, it would answer `426` to every prod CLI while the new release is unpublished. Move existing studios to the App Studio template from 10.3. Verify the gate's tests and a request with the previous version's `User-Agent` → `426`
 
 ## Workflow follow-up
 

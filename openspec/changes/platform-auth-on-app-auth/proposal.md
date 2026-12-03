@@ -81,7 +81,7 @@ The platform has two authentication stacks. The dashboard and API sit behind oau
   - `tf/app/main.tf` and `variables.tf`;
   - `tf/app/app-auth/`: new environment variables;
   - `tf/deps/keycloak-config/`: `clients.tf`, `scopes.tf`.
-- **CLI (`cli/src/freepod/api.py`):** reads the RFC 6750 challenge instead of the old 401/403 inversion. Released together with the cutover, with the API's minimum client version (`api/app/client_version_gate.py`) raised to that release; App Studio's image carries the new CLI. The token audience is unchanged, so stored credentials keep working; users only upgrade the CLI.
+- **CLI (`cli/src/freepod/api.py`):** reads the RFC 6750 challenge instead of the old 401/403 inversion. Published at the prod cutover (dev is tested with a build from the branch), with the API's minimum client version (`api/app/client_version_gate.py`) raised to that release; App Studio's image carries the new CLI. The token audience is unchanged, so stored credentials keep working; users only upgrade the CLI.
 - **Operations:** taking a user's access away becomes Keycloak's "Sign out" of all of that user's sessions. app-auth, still one replica, now fronts the dashboard and the API as well as tenant apps.
 - **Docs:**
   - `api/README.md`: public endpoints;

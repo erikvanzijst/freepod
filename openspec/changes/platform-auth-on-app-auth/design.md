@@ -336,7 +336,7 @@ ServeHTTP(req):
 - **End state:** `get_current_user` / `get_optional_user` read `X-Freepod-User` (subject) and `X-Freepod-Email`, and accept them only with an `X-Freepod-Credential` of `session` or `bearer`; anything else is no identity. The credential kind is kept on the request (for example `request.state.credential`), where any dependency can read it. Nothing branches on it yet. A new `get_caller_name` dependency returns `urllib.parse.unquote(X-Freepod-Name)`. It must be `unquote`, **not** `unquote_plus`, because `PathEscape` leaves `+` literal. The result is truncated to 200 characters, and `None` is returned if the header is absent. `X-Freepod-Username` is not read: the API has the record and its handle. *caller-identity-resolution* is unchanged; only the header names change.
 - **Transition (removed in phase 3):** read `X-Freepod-*` when `X-Freepod-Email` is present, else `X-Auth-Request-*`. Never mix one header from each set. The `X-Auth-Request-*` set carries no credential kind; it is read as `session`, since oauth2-proxy is what sets it until the cutover.
   - **This is safe only once `strip-identity` is live on every API route.** Before that, the oauth2-proxy middleware does not strip `X-Freepod-*`, and a client could send `X-Freepod-Email: <victim>` to a protected route. oauth2-proxy would authenticate the client as itself, and the API would prefer the spoofed header.
-  - Hence migration step 1 (strip-identity) precedes step 3 (API), and task 3.1 checks for `strip-identity` in the live middleware chain before the API image is rolled.
+  - Hence migration step 1 (strip-identity) precedes step 4 (API), and task 3.1 checks for `strip-identity` in the live middleware chain before the API image is rolled.
 - **Local development:** `useAuthEmail` stores and sends `X-Freepod-Email`. A stale localStorage entry with the old name just yields the email dialog again. Tests: `api/tests/conftest.py` builds the headers in one helper (`auth_headers`); it switches to the new names, and the 11 test modules that spell the old names are updated.
 
 ### D11: The SPA
@@ -385,7 +385,7 @@ app-auth-broker *One login host per environment* said only the broker talks to t
   - `403` with `error="insufficient_scope"` → stop, name the group, no re-login (today's 401 message);
   - `403` with a JSON `detail` → the API's refusal, unchanged.
 - **No transition logic.** The new CLI understands only the new contract, and everything ships in one go. Freepod has few CLI users, and they upgrade when asked.
-- **Same release as the cutover.** The CLI is published (PyPI, then the Homebrew tap) before the cutover apply. The API image rolled at the cutover raises `MIN_CLIENT_VERSION` (`api/app/client_version_gate.py`) to that release. App Studio's image is rebuilt with it, and studios are moved to that template.
+- **Published at the prod cutover.** Dev is tested with the CLI built from the change's branch. App Studio's image installs the CLI from the repository's source, so a dev studio needs no published release either. The CLI is published (PyPI, then the Homebrew tap) just before the prod cutover apply, not earlier: the current CLI refreshes only on the edge's non-JSON `403`, the new one only on `401` with `invalid_token`, so a prod user who upgraded while oauth2-proxy still answers would fail once their five-minute access token expired. The API image rolled at each cutover raises `MIN_CLIENT_VERSION` (`api/app/client_version_gate.py`) to that release, and studios are moved to the App Studio template that carries it.
 - **What an old CLI sees afterwards:** with a valid token, the API's `426` and its upgrade instructions. With an expired one, the edge's `401` stops it before the API, and it says to sign in. After signing in it gets the `426`. That one detour is accepted.
 
 ### D16: Room for scoped API tokens
@@ -483,7 +483,14 @@ How each related spec holds after the change. Modified specs carry deltas in thi
 
 ## Migration Plan
 
-Phases run on **dev first**, verified, then prod. Each tf step names its workspace (`default` = dev, `prod`). The CLI is released once, just before the dev cutover (D15); prod's cutover follows dev's verification without a long gap, because until then the new CLI meets oauth2-proxy's old codes on prod.
+Phases run on **dev first**, verified, then prod. Each tf step names its workspace (`default` = dev, `prod`). Dev can be cut over and verified completely without changing prod, provided the work reaches master in an order that keeps prod unaffected:
+
+- **Master is prod's image source.** Prod runs `api:master` and `ui:master` with `imagePullPolicy: Always`, and every merge to master republishes those tags. A merged API or UI change therefore reaches prod at its next pod restart, whether or not anyone applies `prod`. Only changes that are harmless under oauth2-proxy are merged before the prod cutover. Dev runs the rest from images built from the change's branch (the `api_image`/`ui_image` overrides in the `default` workspace).
+- **tf/deps is one state.** It has no workspaces and is applied from whatever checkout runs it. A Keycloak change applied from a branch is reverted by the next apply from master, so the Keycloak changes are merged first and applied from master. They are all harmless to prod (5.1 touches only `freepod-apps-dev`; 5.3 and 5.4 change nothing).
+- **tf/app is shared code.** `prod` is applied only from master while the cutover wiring lives on the branch.
+- **The CLI is published once, at the prod cutover** (D15). Until then dev is tested with the CLI built from the branch.
+
+The phases below follow that order: everything in phase 0 merges to master and is inert on both environments; phase 1 runs on dev from the branch; phase 2 publishes the CLI, merges the branch and cuts prod over.
 
 **Phase 0: inert preparation (no behavior change)**
 
@@ -501,12 +508,12 @@ Phases run on **dev first**, verified, then prod. Each tf step names its workspa
    - `APP_AUTH_PLATFORM_URL` made required.
 
    Rolled with 2 replicas + PDB. Inert: no apex route reaches the verifier yet. The broker accepts `host=<apex>`, but the resulting callback lands on the UI, which ignores it.
-4. **API image:** reads both header sets and the credential kind (D10). Only after step 1 is confirmed live.
+4. **API image:** reads both header sets and the credential kind (D10). Merged only after step 1 is confirmed live in **both** environments, because the merge reaches prod's `api:master` at its next restart.
 5. **UI image:** sets the signed-in marker (D11). URLs unchanged.
 
-**Phase 1: cutover, per environment**
+**Phase 1: dev cutover, from the branch**
 
-6. Publish the new CLI (PyPI, Homebrew tap) and App Studio's image with it. Then one `terraform apply` that:
+6. Build the API and UI images and an App Studio image from the branch (the CLI is not published). Point the dev workspace's image overrides and App Studio's dev template at them. Then one `terraform apply` in `default`, from the branch, that:
    - switches `caelus-ingress` to `strip-identity, platform-auth, apex-headers`;
    - adds the `/.freepod/auth` path;
    - rolls the UI image with the new sign-in and sign-out URLs and 401 recovery;
@@ -529,14 +536,18 @@ Phases run on **dev first**, verified, then prod. Each tf step names its workspa
    - `/api/static/../me` anonymous → `401`;
    - Keycloak "sign out" of a user → dashboard `401` within 10 s.
 
-**Phase 2: prod cutover.** Repeat 6–7 in `prod`.
+**Phase 2: prod cutover, soon after dev is verified**
+
+8. Publish the new CLI (PyPI, then the Homebrew tap). Point prod's App Studio template at the image from step 6.
+9. Merge the branch. CI republishes `api:master`/`ui:master`; the `prod` apply from master (step 6's changes) rolls them. Remove the dev image overrides so dev follows `:latest` again.
+10. Repeat the verification checklist (7) in `prod`.
 
 **Phase 3: removal, after both environments have run a few days**
 
-8. tf/app: delete `tf/app/login`, the oauth2-proxy variables and their tfvars entries.
-9. tf/deps: `freepod-prod`/`freepod-dev` become audience-only (D12); rotate their secrets; update the `scopes.tf` and `clients.tf` comments.
-10. API: drop the `X-Auth-Request-*` fallback.
-11. Docs: `api/README.md`, `tf/*/README.md`, `daemons/app-auth/README.md`, `AGENTS.md`.
+11. tf/app: delete `tf/app/login`, the oauth2-proxy variables and their tfvars entries.
+12. tf/deps: `freepod-prod`/`freepod-dev` become audience-only (D12); rotate their secrets; update the `scopes.tf` and `clients.tf` comments.
+13. API: drop the `X-Auth-Request-*` fallback.
+14. Docs: `api/README.md`, `tf/*/README.md`, `daemons/app-auth/README.md`, `AGENTS.md`.
 
 **Rollback:**
 - *Phase 0:* revert the individual step; each is inert.
