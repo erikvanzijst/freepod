@@ -117,11 +117,15 @@ whose `upstream` block detects new releases.
   page per release, with a separate section for Enterprise add-ons. The source
   is `docs/release-notes/` in `opf/openproject`.
 - **Reference deployment:** `docker-compose.yml` and `.env.example` in
-  `opf/openproject-docker-compose` (the process layout, the hocuspocus tag and
-  environment, and **the `POSTGRES_VERSION` that `postgres.image.tag`
-  tracks**), and `charts/openproject` in `opf/helm-charts` (probes, the worker
-  probe port, security context). The Helm chart's bundled Bitnami PostgreSQL
-  lags; follow the compose.
+  `opf/openproject-docker-compose`, on a branch per major (`stable/17`,
+  `stable/18`; diff the current and target major's branches) — the process
+  layout, the hocuspocus tag and environment, and **the database image and
+  `POSTGRES_VERSION` that `postgres.image.repository` and
+  `postgres.image.tag` track** — and `charts/openproject` in `opf/helm-charts`
+  (probes, the worker probe port, security context). Since 18.0.0 the Helm
+  chart bundles `openproject/postgres`, PostgreSQL with pgvector, like the
+  compose; before that its Bitnami PostgreSQL lagged, so follow the compose
+  for the database.
 - **Runtime image:** `docker/prod/Dockerfile` in `opf/openproject` (the `slim`
   stage: uid, port, `APP_DATA_PATH`) and the process scripts beside it
   (`web`, `worker`, `seeder`, `migrate`).
