@@ -47,9 +47,9 @@ Dev is cut over and verified completely before prod changes (design, *Migration 
 
 ## 5. Keycloak (tf/deps/keycloak-config)
 
-- [ ] 5.1 Add the `groups` default scope to `freepod-apps-dev` only, and update the `scopes.tf` comment on the app-auth scope set to explain the dev difference. Verify with `kcadm get clients/<id>/default-client-scopes` that dev lists `groups` and prod does not, and that a fresh dev sign-in's ID token carries `groups` (via a broker debug test, or by decoding in a unit test fixture captured from dev)
+- [x] 5.1 Add the `groups` default scope to `freepod-apps-dev` only, and update the `scopes.tf` comment on the app-auth scope set to explain the dev difference. Verify with `kcadm get clients/<id>/default-client-scopes` that dev lists `groups` and prod does not, and that a fresh dev sign-in's ID token carries `groups` (via a broker debug test, or by decoding in a unit test fixture captured from dev)
 - [ ] 5.2 Merge group 5 to master on its own and apply `tf/deps` from master. `tf/deps` is one state without workspaces, so an apply from the branch would be reverted by the next apply from master, and dev would then refuse every sign-in (a missing `groups` claim counts as not a member). Verify the plan changes only `freepod-apps-dev`'s default scopes, and a dev app sign-in and a prod app sign-in both still complete
-- [ ] 5.3 Assert that no Freepod client (`freepod-apps-*`, `freepod-cli-*`) has a pairwise subject mapper. Verify with `kcadm` and record the output in the PR
+- [x] 5.3 Assert that no Freepod client (`freepod-apps-*`, `freepod-cli-*`) has a pairwise subject mapper. Verify with `kcadm` and record the output in the PR
 - [ ] 5.4 Pin *Only the audience scopes put an API audience into a token*: every realm client keeps `full_scope_allowed = false` in `clients.tf`, with a comment saying the edge's audience check depends on it, and `freepod-prod`/`freepod-dev` define no client roles. Verify with `kcadm get clients` (fullScopeAllowed false everywhere) and `kcadm get clients/<id>/roles` (empty for both), and by decoding a dev `freepod-apps-dev` access token from a broker sign-in: its `aud` names neither API audience
 
 ## 6. UI (ui/)

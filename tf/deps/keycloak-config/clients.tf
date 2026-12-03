@@ -3,6 +3,12 @@
 # Both are declared as plain resources rather than one resource parameterized by
 # terraform.workspace: tf/deps is the singleton root module and has no
 # workspaces. tf/app *selects* which of these to use for its workspace.
+#
+# Every client keeps full_scope_allowed = false, and freepod-prod / freepod-dev
+# define no client roles. The platform edge accepts a bearer token on its `aud`
+# alone, and Keycloak also adds a client to `aud` when a token carries that
+# client's roles; these two settings leave the CLI clients' audience scopes as
+# the only way an API audience gets into a token (keycloak-user-realm).
 
 resource "keycloak_openid_client" "freepod_prod" {
   realm_id    = keycloak_realm.freepod.id
