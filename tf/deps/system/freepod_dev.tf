@@ -1,5 +1,5 @@
-# freepod.dev is a vanity domain that, for now, only redirects to the developer
-# landing page. Its DNS is on deSEC rather than Cloudflare, so the DNS-01 issuer
+# freepod.dev (and www.freepod.dev) is a vanity domain that permanently
+# redirects to the developer landing page. Its DNS is on deSEC rather than Cloudflare, so the DNS-01 issuer
 # behind the platform wildcard cannot cover it; HTTP-01 works because :80 already
 # reaches this Traefik (the solver out-ranks redirect_https.tf's catch-all).
 resource "kubernetes_manifest" "freepod_dev_certificate" {
@@ -16,7 +16,7 @@ resource "kubernetes_manifest" "freepod_dev_certificate" {
         name = "letsencrypt-http"
         kind = "ClusterIssuer"
       }
-      dnsNames = ["freepod.dev"]
+      dnsNames = ["freepod.dev", "www.freepod.dev"]
 
       privateKey = {
         algorithm      = "ECDSA"
@@ -39,8 +39,7 @@ resource "kubernetes_manifest" "freepod_dev_redirect_middleware" {
       redirectRegex = {
         regex       = "^.*$"
         replacement = "https://freepod.eu/dev"
-        # Temporary (302) so browsers don't cache it once freepod.dev gets content.
-        permanent = false
+        permanent   = true
       }
     }
   }
@@ -60,7 +59,7 @@ resource "kubernetes_manifest" "freepod_dev_security_txt_middleware" {
       redirectRegex = {
         regex       = "^.*$"
         replacement = "https://freepod.eu/.well-known/security.txt"
-        permanent   = false
+        permanent   = true
       }
     }
   }
@@ -79,7 +78,7 @@ resource "kubernetes_manifest" "freepod_dev_route" {
     spec = {
       entryPoints = ["websecure"]
       routes = [{
-        match = "Host(`freepod.dev`)"
+        match = "Host(`freepod.dev`) || Host(`www.freepod.dev`)"
         kind  = "Rule"
         middlewares = [{
           name = kubernetes_manifest.freepod_dev_redirect_middleware.manifest.metadata.name
@@ -90,7 +89,7 @@ resource "kubernetes_manifest" "freepod_dev_route" {
           port = 80
         }]
         }, {
-        match = "Host(`freepod.dev`) && Path(`/.well-known/security.txt`)"
+        match = "(Host(`freepod.dev`) || Host(`www.freepod.dev`)) && Path(`/.well-known/security.txt`)"
         kind  = "Rule"
         middlewares = [{
           name = kubernetes_manifest.freepod_dev_security_txt_middleware.manifest.metadata.name
