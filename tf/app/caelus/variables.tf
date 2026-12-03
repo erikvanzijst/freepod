@@ -9,7 +9,7 @@ variable "environment" {
 }
 
 variable "ns_login" {
-  description = "The login namespace (oauth2-proxy, app-auth)"
+  description = "The login namespace, where app-auth runs"
   type        = string
 }
 

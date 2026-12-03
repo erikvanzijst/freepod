@@ -80,35 +80,14 @@ variable "platform_domains" {
 #
 # These are maps rather than scalars because Terraform auto-loads
 # `*.auto.tfvars` for EVERY workspace, so a single scalar cannot hold two
-# per-environment values. Each environment now has its own Keycloak client
-# (`freepod-prod` / `freepod-dev`, declared in tf/deps/keycloak-config), so a
-# session minted for dev is not interchangeable with one minted for prod.
+# per-environment values. Each environment has its own Keycloak clients
+# (declared in tf/deps/keycloak-config), so a session minted for dev is not
+# interchangeable with one minted for prod.
 #
 # The keys must be workspace names. **The dev workspace is named `default`, not
 # `dev`** — see `local.is_prod_workspace`. A `dev` key would silently never
 # match, so the validations below reject that mistake up front rather than
 # failing later with an obscure index error.
-
-variable "oauth2_proxy_client_ids" {
-  description = "Keycloak client ID per Terraform workspace, e.g. { default = \"freepod-dev\", prod = \"freepod-prod\" }. Read from tf/deps outputs."
-  type        = map(string)
-
-  validation {
-    condition     = alltrue([for k in ["default", "prod"] : contains(keys(var.oauth2_proxy_client_ids), k)])
-    error_message = "oauth2_proxy_client_ids must have both a \"default\" (dev) and a \"prod\" key. The dev workspace is named `default`, not `dev`."
-  }
-}
-
-variable "oauth2_proxy_client_secrets" {
-  description = "Keycloak client secret per Terraform workspace. Read with `terraform output -raw freepod_{dev,prod}_client_secret` in tf/deps."
-  type        = map(string)
-  sensitive   = true
-
-  validation {
-    condition     = alltrue([for k in ["default", "prod"] : contains(keys(var.oauth2_proxy_client_secrets), k)])
-    error_message = "oauth2_proxy_client_secrets must have both a \"default\" (dev) and a \"prod\" key. The dev workspace is named `default`, not `dev`."
-  }
-}
 
 variable "app_auth_client_ids" {
   description = "Keycloak client ID of the app-authentication broker per Terraform workspace, e.g. { default = \"freepod-apps-dev\", prod = \"freepod-apps-prod\" }. Read from tf/deps outputs."
@@ -129,12 +108,6 @@ variable "app_auth_client_secrets" {
     condition     = alltrue([for k in ["default", "prod"] : contains(keys(var.app_auth_client_secrets), k)])
     error_message = "app_auth_client_secrets must have both a \"default\" (dev) and a \"prod\" key. The dev workspace is named `default`, not `dev`."
   }
-}
-
-variable "oauth2_proxy_cookie_secret" {
-  description = "Cookie secret for oauth2-proxy (32 bytes, base64 encoded)"
-  type        = string
-  sensitive   = true
 }
 
 variable "smtp_password" {

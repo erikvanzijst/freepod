@@ -1,5 +1,5 @@
 variable "namespace" {
-  description = "Namespace app-auth runs in: this environment's login namespace, beside oauth2-proxy."
+  description = "Namespace app-auth runs in: this environment's login namespace."
   type        = string
 }
 

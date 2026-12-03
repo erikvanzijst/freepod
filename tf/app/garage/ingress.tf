@@ -2,8 +2,8 @@
 # authn/authz and has no use for X-Auth-Email headers.
 #
 # Garage authenticates with AWS SigV4 — either an `Authorization` header or
-# a presigned URL whose signature lives in the query string. There is no
-# session cookie, so oauth2-proxy returns 401 before Garage is ever reached.
+# a presigned URL whose signature lives in the query string. A platform-edge
+# verifier would refuse both before Garage is ever reached.
 #
 # There is also no `buffering` middleware and no `maxRequestBodyBytes`, here or
 # anywhere else in the Traefik path. Large uploads must stream straight through:

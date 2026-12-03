@@ -118,20 +118,18 @@ Create `secrets.auto.tfvars` (gitignored):
 db_password   = "replace-with-a-strong-password"
 smtp_password = "replace-with-smtp-password"
 
-oauth2_proxy_client_ids = {
-  default = "freepod-dev"
-  prod    = "freepod-prod"
+app_auth_client_ids = {
+  default = "freepod-apps-dev"
+  prod    = "freepod-apps-prod"
 }
 
 # Read these from tf/deps, which owns the clients:
-#   terraform -chdir=../deps output -raw freepod_dev_client_secret
-#   terraform -chdir=../deps output -raw freepod_prod_client_secret
-oauth2_proxy_client_secrets = {
-  default = "replace-with-freepod-dev-client-secret"
-  prod    = "replace-with-freepod-prod-client-secret"
+#   terraform -chdir=../deps output -raw freepod_apps_dev_client_secret
+#   terraform -chdir=../deps output -raw freepod_apps_prod_client_secret
+app_auth_client_secrets = {
+  default = "replace-with-freepod-apps-dev-client-secret"
+  prod    = "replace-with-freepod-apps-prod-client-secret"
 }
-
-oauth2_proxy_cookie_secret = "replace-with-oauth2-cookie-secret"
 ```
 
 ```hcl

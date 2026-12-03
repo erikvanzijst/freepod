@@ -123,8 +123,7 @@ Rationale:
 Each project has its own `secrets.auto.tfvars` (gitignored):
 
 - `tf/app/secrets.auto.tfvars`: `db_password`, `smtp_password`,
-  `oauth2_proxy_client_ids`, `oauth2_proxy_client_secrets`,
-  `oauth2_proxy_cookie_secret`,
+  `app_auth_client_ids`, `app_auth_client_secrets`,
   `legacy_tenant_redirects` — the retired tenant hostnames that redirect to
   their replacements, kept out of the repository because they name tenants'
   applications; and the tenant registry's keys,
@@ -133,19 +132,19 @@ Each project has its own `secrets.auto.tfvars` (gitignored):
 - `tf/deps/secrets.auto.tfvars`: `keycloak_admin_password`, `smtp_*`,
   `cloudflare_*`, `desec_api_token`, `grafana_admin_password`
 
-`oauth2_proxy_client_ids` and `oauth2_proxy_client_secrets` are **maps keyed
+`app_auth_client_ids` and `app_auth_client_secrets` are **maps keyed
 by workspace name**, not scalars — Terraform auto-loads `*.auto.tfvars` for
 every workspace, so a scalar cannot express two per-environment values:
 
 ```hcl
-oauth2_proxy_client_ids = {
-  default = "freepod-dev"   # NOTE: the dev workspace is named `default`
-  prod    = "freepod-prod"
+app_auth_client_ids = {
+  default = "freepod-apps-dev"   # NOTE: the dev workspace is named `default`
+  prod    = "freepod-apps-prod"
 }
 ```
 
-Read the secrets with `terraform output -raw freepod_dev_client_secret` (and
-`…_prod_…`) in `tf/deps`. Grafana's OIDC client ID and secret need no tfvar at
+Read the secrets with `terraform output -raw freepod_apps_dev_client_secret`
+(and `…_prod_…`) in `tf/deps`. Grafana's OIDC client ID and secret need no tfvar at
 all: `tf/deps` wires them straight from the Terraform-managed client.
 
 ### Tenant registry keys
