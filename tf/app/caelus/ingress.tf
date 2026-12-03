@@ -281,3 +281,49 @@ resource "kubernetes_ingress_v1" "caelus_ui" {
     }
   }
 }
+
+# www.<domain> permanently redirects to the apex, path and query kept.
+resource "kubernetes_manifest" "redirect_www" {
+  manifest = {
+    apiVersion = "traefik.io/v1alpha1"
+    kind       = "Middleware"
+    metadata = {
+      name      = "redirect-www"
+      namespace = var.namespace
+    }
+    spec = {
+      redirectRegex = {
+        regex       = "^https://www\\.${replace(var.domain, ".", "\\.")}(.*)"
+        replacement = "https://${var.domain}$${1}"
+        permanent   = true
+      }
+    }
+  }
+}
+
+resource "kubernetes_manifest" "www_route" {
+  manifest = {
+    apiVersion = "traefik.io/v1alpha1"
+    kind       = "IngressRoute"
+    metadata = {
+      name      = "www-redirect"
+      namespace = var.namespace
+    }
+    spec = {
+      entryPoints = ["websecure"]
+      routes = [{
+        match = "Host(`www.${var.domain}`)"
+        kind  = "Rule"
+        middlewares = [{
+          name = kubernetes_manifest.redirect_www.manifest.metadata.name
+        }]
+        # Never reached: the redirect answers first.
+        services = [{
+          name = kubernetes_service.ui.metadata[0].name
+          port = 80
+        }]
+      }]
+      tls = {}
+    }
+  }
+}
