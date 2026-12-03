@@ -39,11 +39,11 @@ Dev is cut over and verified completely before prod changes (design, *Migration 
 
 ## 4. app-auth deployment (tf/app/app-auth)
 
-- [ ] 4.1 Pass `APP_AUTH_API_AUDIENCE` (`freepod-prod` / `freepod-dev` by workspace) and `APP_AUTH_PLATFORM_GROUP` (`freepod-dev` in `default` only). Verify `terraform plan` in both workspaces shows only the env additions
-- [ ] 4.2 Add the platform-auth middleware definition (D8: `?p=` from `local.platform_public_paths`, `authResponseHeaders` = `Cookie` + `identityHeaders` + `X-Freepod-Credential` + `X-Freepod-Scope` + `Authorization`, `trustForwardHeader` unset, `authRequestHeaders` unset) and the `local.platform_public_paths` list converted from `skip_auth_routes` (method dropped, `/oauth2` and registry-token entries removed). Keep the fixture from 3.4 in sync. Verify a `terraform plan` snapshot of the rendered address decodes to the expected list
+- [x] 4.1 Pass `APP_AUTH_API_AUDIENCE` (`freepod-prod` / `freepod-dev` by workspace) and `APP_AUTH_PLATFORM_GROUP` (`freepod-dev` in `default` only). Verify `terraform plan` in both workspaces shows only the env additions
+- [x] 4.2 Add the platform-auth middleware definition (D8: `?p=` from `local.platform_public_paths`, `authResponseHeaders` = `Cookie` + `identityHeaders` + `X-Freepod-Credential` + `X-Freepod-Scope` + `Authorization`, `trustForwardHeader` unset, `authRequestHeaders` unset) and the `local.platform_public_paths` list converted from `skip_auth_routes` (method dropped, `/oauth2` and registry-token entries removed). Keep the fixture from 3.4 in sync. Verify a `terraform plan` snapshot of the rendered address decodes to the expected list
 - [ ] 4.3 Build and publish a new app-auth image with a bumped version (never re-push a tag) and roll it to dev with the new configuration, then to prod with an apply from master; it is inert on the apex until 7.1 and 7.7 route it. Verify the pod is Ready and `curl https://login.dev.freepod.eu/healthz` (and the prod equivalent) answers `ok`, and that a tenant sign-in still completes in both environments
-- [ ] 4.4 Check node pod capacity (max-pods per node in the current topology) and, if there is room, raise app-auth to 2 replicas with a PodDisruptionBudget (`minAvailable: 1`). Otherwise record in the PR that it stays at 1. Verify `kubectl get pdb,deploy -n login-dev`
-- [ ] 4.5 Update `tf/app/README.md` for app-auth's new role on the apex. Verify `terraform validate`
+- [x] 4.4 Check node pod capacity (max-pods per node in the current topology) and, if there is room, raise app-auth to 2 replicas with a PodDisruptionBudget (`minAvailable: 1`). Otherwise record in the PR that it stays at 1. Verify `kubectl get pdb,deploy -n login-dev`
+- [x] 4.5 Update `tf/app/README.md` for app-auth's new role on the apex. Verify `terraform validate`
 
 ## 5. Keycloak (tf/deps/keycloak-config)
 
