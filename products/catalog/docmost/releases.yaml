@@ -1,3 +1,15 @@
+- version: "0.98.1"
+  notes: |-
+    Links unfurl as you paste them, bases get relations, and deleted spaces
+    land in a trash bin.
+
+    - Link previews: paste a link and it opens as a card or mention
+    - Bases can relate rows to rows in another base
+    - Diagram version history: restore earlier versions of Draw.io and
+      Excalidraw diagrams
+    - Deleted spaces move to a space trash that workspace admins can restore
+    - Search filter for verified pages only
+    - New blocks: pages by label, and recently updated pages
 - version: "0.98.0"
   notes: |-
     Give pages a cover, give people a profile, and make each space feel like
