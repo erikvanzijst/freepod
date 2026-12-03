@@ -64,6 +64,24 @@ export function renderAppStaticPage(app: AppStaticSource, guide: boolean): strin
   return lines.filter(Boolean).join('\n')
 }
 
+/** The app gallery's content for clients that don't run JavaScript: every app, with what it replaces. */
+export function renderAppsStaticPage(apps: AppStaticSource[]): string {
+  return [
+    '<main class="static-page">',
+    '<h1>Apps on Freepod</h1>',
+    '<p>Private, open-source alternatives to the cloud services you use every day. Each app runs as your own private instance, hosted in the EU, with no ads or tracking, and Freepod installs, runs and updates it for you.</p>',
+    '<ul>',
+    ...apps.map((app) => {
+      const details = [app.tagline && escape(app.tagline), app.replaces && `Replaces ${escape(app.replaces)}.`]
+      const text = details.filter(Boolean).join(' ')
+      return `<li>${link(`${SITE_URL}/apps/${app.slug}`, app.name)}${text ? `: ${text}` : ''}</li>`
+    }),
+    '</ul>',
+    `<p>Create a Freepod account at ${link(`${SITE_URL}/`, 'freepod.eu')} to launch any of them. See ${link(`${SITE_URL}/docs/apps`, 'Using apps')} in the docs.</p>`,
+    '</main>',
+  ].join('\n')
+}
+
 const STATIC_PAGE = /<main class="static-page">[\s\S]*?<\/main>/
 
 /** `html` with its static page replaced by `page`. */

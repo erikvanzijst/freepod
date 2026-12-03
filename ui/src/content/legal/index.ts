@@ -2,6 +2,7 @@ import termsOfService from './terms-of-service.md?raw'
 import acceptableUse from './acceptable-use-policy.md?raw'
 import dataProcessing from './data-processing-agreement.md?raw'
 import privacyPolicy from './privacy-policy.md?raw'
+import { LEGAL_TITLES } from './files'
 
 export interface LegalDoc {
   /** URL slug under /legal/:slug */
@@ -49,25 +50,25 @@ function versionOf(slug: string, markdown: string): string {
 export const LEGAL_DOCS: Record<string, LegalDoc> = {
   terms: {
     slug: 'terms',
-    title: 'Terms of Service',
+    title: LEGAL_TITLES.terms,
     version: versionOf('terms', termsOfService),
     content: termsOfService,
   },
   privacy: {
     slug: 'privacy',
-    title: 'Privacy Policy',
+    title: LEGAL_TITLES.privacy,
     version: versionOf('privacy', privacyPolicy),
     content: privacyPolicy,
   },
   aup: {
     slug: 'aup',
-    title: 'Acceptable Use Policy',
+    title: LEGAL_TITLES.aup,
     version: versionOf('aup', acceptableUse),
     content: acceptableUse,
   },
   dpa: {
     slug: 'dpa',
-    title: 'Data Processing Agreement',
+    title: LEGAL_TITLES.dpa,
     version: versionOf('dpa', dataProcessing),
     content: dataProcessing,
   },

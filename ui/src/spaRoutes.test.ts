@@ -22,12 +22,11 @@ function spaPaths(): string[] {
   return paths
 }
 
-/** Whether nginx answers `path` from a location that serves the SPA with 200. */
+/** Whether nginx answers `path` from a location that serves a page with 200. */
 function servedWith200(path: string): boolean {
-  if (path === '/' || /^\/dev\/?$/.test(path) || /^\/apps\/[a-z0-9-]+\/?$/.test(path)) return true
-  const spaRoutes = nginxConf.match(/location ~ (\^\/\(\?:apps.*\)\$) \{/)?.[1]
-  if (!spaRoutes) throw new Error('nginx.conf lost the SPA routes location')
-  return new RegExp(spaRoutes).test(path)
+  const locations = [...nginxConf.matchAll(/location ~ (\^\S+\$) \{/g)].map((m) => new RegExp(m[1]))
+  if (locations.length === 0) throw new Error('nginx.conf has no regex locations')
+  return path === '/' || locations.some((location) => location.test(path))
 }
 
 describe('nginx.conf', () => {

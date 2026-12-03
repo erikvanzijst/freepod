@@ -9,3 +9,11 @@ export const LEGAL_FILES = {
   aup: 'acceptable-use-policy.md',
   dpa: 'data-processing-agreement.md',
 } as const
+
+/** Each legal document's title, keyed by URL slug. */
+export const LEGAL_TITLES: Record<keyof typeof LEGAL_FILES, string> = {
+  terms: 'Terms of Service',
+  privacy: 'Privacy Policy',
+  aup: 'Acceptable Use Policy',
+  dpa: 'Data Processing Agreement',
+}

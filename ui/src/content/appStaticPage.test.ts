@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import indexHtml from '../../index.html?raw'
-import { renderAppStaticPage, replaceStaticPage } from './appStaticPage'
+import { renderAppsStaticPage, renderAppStaticPage, replaceStaticPage } from './appStaticPage'
 
 const app = {
   slug: 'demo',
@@ -51,5 +51,16 @@ describe('replaceStaticPage', () => {
 
   it('fails without a static page', () => {
     expect(() => replaceStaticPage('<html></html>', 'x')).toThrow(/static-page/)
+  })
+})
+
+describe('renderAppsStaticPage', () => {
+  it('lists every app with what it replaces', () => {
+    const page = renderAppsStaticPage([app, { slug: 'bare', name: 'Bare' }])
+    expect(page).toContain('<h1>Apps on Freepod</h1>')
+    expect(page).toContain(
+      '<li><a href="https://freepod.eu/apps/demo">Demo &amp; Co</a>: A demo. Replaces Google Drive · Dropbox.</li>',
+    )
+    expect(page).toContain('<li><a href="https://freepod.eu/apps/bare">Bare</a></li>')
   })
 })

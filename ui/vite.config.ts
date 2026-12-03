@@ -2,10 +2,10 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
-import { LEGAL_FILES } from './src/content/legal/files'
-import { appPageMeta, PAGE_META, renderPageMeta, SITE_URL } from './src/content/pageMeta'
+import { LEGAL_FILES, LEGAL_TITLES } from './src/content/legal/files'
+import { appPageMeta, legalPageMeta, PAGE_META, renderPageMeta, SITE_URL } from './src/content/pageMeta'
 import { readCatalogApps, renderAppCard } from './og/apps'
-import { renderAppStaticPage, replaceStaticPage } from './src/content/appStaticPage'
+import { renderAppsStaticPage, renderAppStaticPage, replaceStaticPage } from './src/content/appStaticPage'
 
 /** Publishes each legal document's markdown source at /legal/<slug>.md. */
 function legalMarkdown(): Plugin {
@@ -54,10 +54,11 @@ function securityTxt(): Plugin {
 /**
  * Renders each page's title and link-preview tags into its own HTML file:
  * `/` into index.html, and a copy of the built index.html per other page
- * (dev.html) and per catalog app (app-<slug>.html, with a card image rendered
- * from the catalog), which nginx serves for that path. Crawlers don't run JS,
- * so an app's page also carries the listing's text in place of the general
- * static page.
+ * (dev.html, apps.html, legal-<slug>.html) and per catalog app
+ * (app-<slug>.html, with a card image rendered from the catalog), which nginx
+ * serves for that path. Crawlers don't run JS,
+ * so the gallery and each app's page also carry the catalog's text in place of
+ * the general static page.
  */
 function pageMeta(): Plugin {
   const placeholder = '<!--page-meta-->'
@@ -74,10 +75,13 @@ function pageMeta(): Plugin {
       if (!index || index.type !== 'asset') throw new Error('page-meta: no index.html in the bundle')
       const html = String(index.source)
       if (!html.includes(home.trimStart())) throw new Error('page-meta: built index.html lost its tags')
-      const pages = Object.values(PAGE_META)
-        .filter((meta) => meta.file !== 'index.html')
-        .map((meta) => ({ meta, body: html }))
-      for (const app of readCatalogApps()) {
+      const apps = readCatalogApps()
+      const pages = [
+        { meta: PAGE_META.dev, body: html },
+        { meta: PAGE_META.apps, body: replaceStaticPage(html, renderAppsStaticPage(apps)) },
+        ...Object.entries(LEGAL_TITLES).map(([slug, title]) => ({ meta: legalPageMeta(slug, title), body: html })),
+      ]
+      for (const app of apps) {
         // Hashed like any asset, so nginx can cache it as immutable.
         const card = this.emitFile({ type: 'asset', name: `og-${app.slug}.png`, source: await renderAppCard(app) })
         pages.push({
@@ -104,7 +108,6 @@ function sitemap(): Plugin {
     generateBundle() {
       const paths = [
         ...Object.values(PAGE_META).map((meta) => meta.path),
-        '/apps',
         ...readCatalogApps().map((app) => `/apps/${app.slug}`),
         ...Object.keys(LEGAL_FILES).map((slug) => `/legal/${slug}`),
       ]

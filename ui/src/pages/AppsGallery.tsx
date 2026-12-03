@@ -9,6 +9,7 @@ import useStartSignup from '../components/landing/useStartSignup'
 import { InstallFlow } from '../components/InstallFlow'
 import { useGallery, useGalleryInstall } from '../components/appsgallery/useGallery'
 import { RowsLayout } from '../components/appsgallery/RowsLayout'
+import { PAGE_META } from '../content/pageMeta'
 
 const navLinks = [
   { label: 'Apps', href: '/apps' },
@@ -26,7 +27,7 @@ export function AppsGallery() {
 
   useEffect(() => {
     const previous = document.title
-    document.title = 'Apps · Freepod'
+    document.title = PAGE_META.apps.title
     return () => {
       document.title = previous
     }

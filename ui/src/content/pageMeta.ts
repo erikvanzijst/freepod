@@ -23,11 +23,24 @@ export interface PageMeta {
    * `og/generate.sh`, or a build asset for an app page (`og/apps.ts`).
    */
   image: string
+  /** schema.org objects, each rendered as a JSON-LD script. */
+  jsonLd?: object[]
 }
 
 export const SITE_URL = 'https://freepod.eu'
+const REPO_URL = 'https://github.com/erikvanzijst/freepod'
 
-export const PAGE_META: Record<'home' | 'dev', PageMeta> = {
+const ORGANIZATION = {
+  '@type': 'Organization',
+  '@id': `${SITE_URL}/#organization`,
+  name: 'Freepod',
+  url: `${SITE_URL}/`,
+  logo: `${SITE_URL}/caelus.svg`,
+  email: 'support@freepod.eu',
+  sameAs: [REPO_URL],
+}
+
+export const PAGE_META: Record<'home' | 'dev' | 'apps', PageMeta> = {
   home: {
     path: '/',
     file: 'index.html',
@@ -37,6 +50,10 @@ export const PAGE_META: Record<'home' | 'dev', PageMeta> = {
     summary:
       'Private alternatives for your photos, files, passwords and chats, each in a pod of your own. Hosted in the EU.',
     image: 'og-image-v2.png',
+    jsonLd: [
+      { '@context': 'https://schema.org', ...ORGANIZATION },
+      { '@context': 'https://schema.org', '@type': 'WebSite', name: 'Freepod', url: `${SITE_URL}/` },
+    ],
   },
   dev: {
     path: '/dev',
@@ -48,6 +65,27 @@ export const PAGE_META: Record<'home' | 'dev', PageMeta> = {
       'Ship your own apps with one command, by hand or with your coding agent. Any stack, Postgres, object storage and sign-in included. Hosted in Europe.',
     image: 'og-image-dev-v2.png',
   },
+  apps: {
+    path: '/apps',
+    file: 'apps.html',
+    title: 'Apps on Freepod — Private alternatives to Google Photos, Dropbox, Slack and more',
+    description:
+      'Open-source alternatives to Google Photos, Google Drive, Dropbox, 1Password, Slack, Notion and Jira, each running as your own private instance, hosted in the EU with no ads or tracking.',
+    summary: 'Private, open-source alternatives to the cloud services you use every day. Hosted in the EU.',
+    image: 'og-image-v2.png',
+  },
+}
+
+/** A legal document's page at `/legal/<slug>`, served from `legal-<slug>.html`. */
+export function legalPageMeta(slug: string, title: string): PageMeta {
+  return {
+    path: `/legal/${slug}`,
+    file: `legal-${slug}.html`,
+    title: `${title} · Freepod`,
+    description: `Freepod's ${title}.`,
+    summary: `Freepod's ${title}.`,
+    image: PAGE_META.home.image,
+  }
 }
 
 /** The fields of a catalog app that its page's link preview shows. */
@@ -57,6 +95,8 @@ export interface AppMetaSource {
   tagline?: string
   /** The description's first paragraph. */
   lead?: string
+  category?: string
+  license?: string
 }
 
 /**
@@ -73,6 +113,20 @@ export function appPageMeta(app: AppMetaSource, image: string): PageMeta {
     description: app.lead ?? summary,
     summary,
     image,
+    jsonLd: [
+      {
+        '@context': 'https://schema.org',
+        '@type': 'SoftwareApplication',
+        name: app.name,
+        url: `${SITE_URL}/apps/${app.slug}`,
+        description: app.lead ?? summary,
+        image: `${SITE_URL}/${image}`,
+        applicationCategory: app.category,
+        operatingSystem: 'Web',
+        license: app.license,
+        provider: { '@id': ORGANIZATION['@id'], '@type': 'Organization', name: 'Freepod' },
+      },
+    ],
   }
 }
 
@@ -88,6 +142,7 @@ export function renderPageMeta(meta: PageMeta): string {
   return [
     `<title>${title}</title>`,
     `<meta name="description" content="${escape(meta.description)}" />`,
+    `<link rel="canonical" href="${url}" />`,
     '',
     '<!-- Open Graph (Facebook, LinkedIn, Slack, Discord, iMessage, WhatsApp) -->',
     '<meta property="og:type" content="website" />',
@@ -107,6 +162,10 @@ export function renderPageMeta(meta: PageMeta): string {
     `<meta name="twitter:description" content="${summary}" />`,
     `<meta name="twitter:image" content="${image}" />`,
     `<meta name="twitter:image:alt" content="${title}" />`,
+    ...(meta.jsonLd ?? []).map(
+      // "<" escaped so no value can close the script element.
+      (data) => `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`,
+    ),
   ]
     .map((line) => (line ? `    ${line}` : ''))
     .join('\n')
