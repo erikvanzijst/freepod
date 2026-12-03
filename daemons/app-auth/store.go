@@ -89,6 +89,8 @@ type headerApp struct {
 	// Listed is `auth.access: listed`, or any access the platform does not
 	// recognize (D2).
 	Listed bool
+	// Platform is the platform's own host, which has no deployment record.
+	Platform bool
 }
 
 // accessEntry is one person on a deployment's access list. Subject is empty

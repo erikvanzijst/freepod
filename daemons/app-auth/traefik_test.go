@@ -113,6 +113,7 @@ type edge struct {
 	st     *memStore
 	hits   chan http.Header
 	client *http.Client
+	realm  *realm
 }
 
 func startEdge(t *testing.T, public ...string) *edge {
@@ -122,6 +123,10 @@ func startEdge(t *testing.T, public ...string) *edge {
 	v, st, _ := newTestVerifier(t)
 	v.now = time.Now
 	st.now = time.Now
+	rlm := newRealm(t)
+	bv := newBearerVerifier(rlm.srv.URL+"/realms/freepod", "freepod-dev", "", time.Now, quiet)
+	bv.issuer = testIssuer
+	v.platform = &platform{host: devApex, bearer: bv}
 	verifySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/verify" {
 			http.NotFound(w, r)
@@ -146,12 +151,22 @@ func startEdge(t *testing.T, public ...string) *edge {
 	if len(public) > 0 {
 		address += "?p=" + publicParam(public...)
 	}
+	platformStrip := map[string]string{credentialHeader: "", "X-Freepod-Scope": ""}
+	for h := range strip {
+		platformStrip[h] = ""
+	}
 	cfg := map[string]any{"http": map[string]any{
 		"routers": map[string]any{
+			"platform": map[string]any{"rule": "Host(`" + devApex + "`)", "service": "app", "entryPoints": []string{"web"}, "middlewares": []string{"platform-strip", "platform-auth"}},
 			"auth":  map[string]any{"rule": "Host(`" + authHost + "`)", "service": "app", "entryPoints": []string{"web"}, "middlewares": []string{"strip", "auth"}},
 			"plain": map[string]any{"rule": "Host(`" + plainHost + "`)", "service": "app", "entryPoints": []string{"web"}, "middlewares": []string{"strip"}},
 		},
 		"middlewares": map[string]any{
+			"platform-strip": map[string]any{"headers": map[string]any{"customRequestHeaders": platformStrip}},
+			"platform-auth": map[string]any{"forwardAuth": map[string]any{
+				"address":             verifySrv.URL + "/verify?p=" + publicParam("^/api/products$"),
+				"authResponseHeaders": append(append([]string{"Cookie"}, identityHeaders...), credentialHeader, "X-Freepod-Scope", "Authorization"),
+			}},
 			"strip": map[string]any{"headers": map[string]any{"customRequestHeaders": strip}},
 			"auth": map[string]any{"forwardAuth": map[string]any{
 				"address":             address,
@@ -179,7 +194,7 @@ func startEdge(t *testing.T, public ...string) *edge {
 	}
 	t.Cleanup(func() { cancel(); cmd.Wait() })
 
-	e := &edge{url: fmt.Sprintf("http://127.0.0.1:%d", port), v: v, st: st, hits: hits,
+	e := &edge{url: fmt.Sprintf("http://127.0.0.1:%d", port), v: v, st: st, hits: hits, realm: rlm,
 		client: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	deadline := time.Now().Add(15 * time.Second)
 	for {
@@ -373,6 +388,60 @@ func TestBehindTraefik(t *testing.T) {
 			if got.Get(h) != "" {
 				t.Errorf("spoofed %s reached an app without authentication", h)
 			}
+		}
+	})
+}
+
+func TestPlatformBehindTraefik(t *testing.T) {
+	if testing.Short() {
+		t.Skip("starts Traefik")
+	}
+	e := startEdge(t)
+	forged := withHeaders(http.Header{credentialHeader: {"session"}, "X-Freepod-Scope": {"admin"}}, spoofed)
+
+	t.Run("bearer: the token and forged headers never reach the API", func(t *testing.T) {
+		tok := e.realm.sign("k1", cliClaims(time.Now()))
+		resp, err := e.do(devApex, "GET", "/api/me", withHeaders(http.Header{"Authorization": {"Bearer " + tok}}, forged))
+		if err != nil || resp.StatusCode != 200 {
+			t.Fatalf("%v %v", resp, err)
+		}
+		got := e.upstream()
+		if got.Get("X-Freepod-User") != "b0b" || len(got.Values("X-Freepod-User")) != 1 || got.Get(credentialHeader) != "bearer" {
+			t.Fatalf("API received user %q credential %q", got.Values("X-Freepod-User"), got.Values(credentialHeader))
+		}
+		for _, h := range []string{"Authorization", "X-Freepod-Scope", "X-Freepod-Jwt", "X-Freepod-Username"} {
+			if len(got.Values(h)) != 0 {
+				t.Errorf("%s reached the API", h)
+			}
+		}
+	})
+
+	t.Run("session: Authorization absent, credential is the verifier's", func(t *testing.T) {
+		sess := e.v.sessionFor(t, alice, devApex)
+		resp, _ := e.do(devApex, "GET", "/api/me", withHeaders(http.Header{"Cookie": {sessionCookie + "=" + sess}}, forged))
+		got := e.upstream()
+		if resp.StatusCode != 200 || got.Get("X-Freepod-User") != "3f2a" || got.Get(credentialHeader) != "session" || len(got.Values("X-Freepod-Scope")) != 0 {
+			t.Fatalf("%d %v", resp.StatusCode, got)
+		}
+	})
+
+	t.Run("anonymous public read: nothing forged survives", func(t *testing.T) {
+		resp, _ := e.do(devApex, "GET", "/api/products", forged)
+		got := e.upstream()
+		if resp.StatusCode != 200 || got == nil {
+			t.Fatalf("status %d", resp.StatusCode)
+		}
+		for h := range forged {
+			if got.Get(h) != "" {
+				t.Errorf("forged %s reached the API", h)
+			}
+		}
+	})
+
+	t.Run("refusal: RFC 6750 challenge reaches the client", func(t *testing.T) {
+		resp, _ := e.do(devApex, "GET", "/api/me", http.Header{"Authorization": {"Bearer garbage"}})
+		if resp.StatusCode != 401 || resp.Header.Get("WWW-Authenticate") != `Bearer realm="freepod", error="invalid_token"` || e.upstream() != nil {
+			t.Fatalf("%d %q", resp.StatusCode, resp.Header.Get("WWW-Authenticate"))
 		}
 	})
 }

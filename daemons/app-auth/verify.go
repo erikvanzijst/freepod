@@ -43,6 +43,7 @@ type verifier struct {
 	patterns *patternCache
 	access   *accessCache
 	ended    *endedCache
+	platform *platform
 }
 
 // ServeHTTP answers Traefik's forward-auth request. Traefik describes the
@@ -69,6 +70,10 @@ func (v *verifier) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	if strings.HasPrefix(target.Path, reservedPrefix) {
 		v.reserved(w, r, host, target)
+		return
+	}
+	if v.platform.is(host) {
+		v.servePlatform(w, r, host, method, target)
 		return
 	}
 
@@ -197,15 +202,16 @@ func (v *verifier) callback(w http.ResponseWriter, r *http.Request, host, code s
 		fail("no matching login cookie")
 		return
 	}
+	ttl := v.sessionTTL(host)
 	value, err := v.keys.seal("session", session{
 		Sub: rec.Subject, Email: rec.Email, Name: rec.Name, Handle: rec.Handle, Host: host, KeycloakSID: rec.KeycloakSID,
-	}, sessionTTL, v.now())
+	}, ttl, v.now())
 	if err != nil {
 		v.log.Error("sealing session", "err", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	setCookie(w, sessionCookie, value, int(sessionTTL.Seconds()))
+	setCookie(w, sessionCookie, value, int(ttl.Seconds()))
 	redirect(w, "https://"+host+safeReturnPath(rec.ReturnPath))
 }
 

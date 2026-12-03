@@ -53,7 +53,7 @@ var alice = session{Sub: "3f2a", Email: "alice@example.com", Name: "Alice Ångst
 func (v *verifier) sessionFor(t *testing.T, s session, host string) string {
 	t.Helper()
 	s.Host = host
-	tok, err := v.keys.seal("session", s, sessionTTL, v.now())
+	tok, err := v.keys.seal("session", s, v.sessionTTL(host), v.now())
 	if err != nil {
 		t.Fatal(err)
 	}
