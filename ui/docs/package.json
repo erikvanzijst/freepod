@@ -7,8 +7,10 @@
   },
   "scripts": {
     "start": "docusaurus start",
-    "build": "docusaurus build",
+    "start:news": "docusaurus start --config docusaurus.news.config.ts",
+    "build": "docusaurus build && docusaurus build --config docusaurus.news.config.ts --out-dir build-news",
     "serve": "docusaurus serve",
+    "serve:news": "docusaurus serve --config docusaurus.news.config.ts --dir build-news",
     "clear": "docusaurus clear",
     "typecheck": "tsc",
     "cli:reference": "uv run --project ../../cli python scripts/cli_reference.py",

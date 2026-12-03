@@ -35,6 +35,7 @@ ENV GIT_COMMIT=${GIT_COMMIT}
 
 COPY --from=builder /app/dist /usr/share/nginx/html
 COPY --from=docs /docs/build /usr/share/nginx/html/docs
+COPY --from=docs /docs/build-news /usr/share/nginx/news
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
 EXPOSE 80

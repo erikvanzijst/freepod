@@ -255,19 +255,24 @@ resource "kubernetes_ingress_v1" "caelus_ui" {
   }
 
   spec {
-    rule {
-      host = var.domain
+    # news.<domain> is the news site, served by the same nginx (ui/nginx.conf).
+    dynamic "rule" {
+      for_each = [var.domain, "news.${var.domain}"]
 
-      http {
-        path {
-          path      = "/"
-          path_type = "Prefix"
+      content {
+        host = rule.value
 
-          backend {
-            service {
-              name = kubernetes_service.ui.metadata[0].name
-              port {
-                number = 80
+        http {
+          path {
+            path      = "/"
+            path_type = "Prefix"
+
+            backend {
+              service {
+                name = kubernetes_service.ui.metadata[0].name
+                port {
+                  number = 80
+                }
               }
             }
           }

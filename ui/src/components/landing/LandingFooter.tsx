@@ -20,6 +20,7 @@ const columns = [
     heading: 'Company',
     links: [
       { label: 'About', href: '/#why' },
+      { label: 'News', href: '/docs/news' },
       { label: 'Contact', href: `mailto:${SUPPORT_EMAIL}` },
     ],
   },

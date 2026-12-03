@@ -11,6 +11,7 @@ const columns = [
     links: [
       { label: 'Developers', href: '/dev' },
       { label: 'Docs', href: '/docs/' },
+      { label: 'News', href: '/docs/news' },
     ],
   },
   {

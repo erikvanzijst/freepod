@@ -4,7 +4,7 @@ date: 2026-12-02T10:32:41Z
 authors: erik
 ---
 
-Deployments that use [Sign in with Freepod](/developers/authentication) now receive the signed-in visitor's handle in a new `X-Freepod-Username` header, next to `X-Freepod-User`, `X-Freepod-Email` and `X-Freepod-Name`.
+Deployments that use [Sign in with Freepod](app:/docs/developers/authentication) now receive the signed-in visitor's handle in a new `X-Freepod-Username` header, next to `X-Freepod-User`, `X-Freepod-Email` and `X-Freepod-Name`.
 
 <!-- truncate -->
 
@@ -23,4 +23,4 @@ What to know:
 
 Apps that sign people in through Freepod with OpenID Connect get the same handle as the `preferred_username` claim. The consent screen lists it, so people see that the app receives it.
 
-See [Identity headers](/developers/authentication#identity-headers) for the full list.
+See [Identity headers](app:/docs/developers/authentication#identity-headers) for the full list.
