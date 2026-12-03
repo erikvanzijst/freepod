@@ -120,8 +120,23 @@ def test_the_file_session_pod_claims_only_the_assets_volume(tmp_path):
 def test_postgres_keeps_its_cluster_beneath_the_volume_root(tmp_path):
     """storage-chart-contract: initdb runs in a subdirectory, clear of lost+found."""
     [db] = [d for d in _render(tmp_path, {}) if d["kind"] == "StatefulSet" and d["metadata"]["name"].endswith("-postgres")]
-    pod = db["spec"]["template"]["spec"]
-    assert "initContainers" not in pod
-    [postgres] = pod["containers"]
+    [postgres] = db["spec"]["template"]["spec"]["containers"]
     assert postgres["volumeMounts"] == [{"name": "data", "mountPath": "/var/lib/postgresql"}]
     assert not any(e["name"] == "PGDATA" for e in postgres.get("env", []))
+
+
+def test_postgres_upgrades_a_17_cluster_before_it_starts(tmp_path):
+    """A 0.2.x volume holds a PostgreSQL 17 cluster at its root, which 18 refuses."""
+    docs = _render(tmp_path, {})
+    [db] = [d for d in docs if d["kind"] == "StatefulSet" and d["metadata"]["name"].endswith("-postgres")]
+    pod = db["spec"]["template"]["spec"]
+    [upgrade] = pod["initContainers"]
+    assert upgrade["image"].startswith("docker.io/tianon/postgres-upgrade@sha256:")
+    assert upgrade["command"] == ["bash", "/scripts/pg-upgrade-17-to-18.sh"]
+    assert {"name": "data", "mountPath": "/var/lib/postgresql"} in upgrade["volumeMounts"]
+    assert _env(upgrade)["POSTGRES_USER"]["valueFrom"]["secretKeyRef"] == {"name": "t-db", "key": "POSTGRES_USER"}
+
+    [script_volume] = [v for v in pod["volumes"] if v["name"] == "upgrade-script"]
+    [config] = [d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"] == script_volume["configMap"]["name"]]
+    script = config["data"]["pg-upgrade-17-to-18.sh"]
+    assert script == (CHART / "files" / "pg-upgrade-17-to-18.sh").read_text().rstrip("\n")

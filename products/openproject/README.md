@@ -12,7 +12,7 @@ directly; its only dependency is Freepod's own `ssh-sidecar` library chart
 |-----------|-----------|
 | OpenProject web (Puma) and background worker (GoodJob) | Deployment `<release>-openproject`: containers `web` and `worker` (+ SSH sidecar), init containers `wait-for-postgres` and `seeder`; Service `:8080` |
 | hocuspocus (real-time editing of Documents) | Deployment `<release>-hocuspocus`, Service `:1234`, routed at `/hocuspocus` |
-| PostgreSQL | StatefulSet `<release>-postgres` + PVC `postgres-data` + Service `:5432` |
+| PostgreSQL | StatefulSet `<release>-postgres` (init container `upgrade`) + PVC `postgres-data` + Service `:5432` |
 | memcached (Rails cache) | Deployment `<release>-memcached`, Service `:11211`, no volume |
 | Files | PVC `assets` (plan-sized) at `/var/openproject/assets` |
 | Credentials | Secret `<release>-db` (database, `SECRET_KEY_BASE`, hocuspocus secret), Secret `<release>-admin` (first-start owner password, standalone installs only) |
@@ -23,7 +23,11 @@ The images are upstream's own: `openproject/openproject:<version>-slim`, which
 runs as uid 1000, and `openproject/hocuspocus:<version>`, released under the
 same version, so `hocuspocus.image.tag` follows `image.tag` unless pinned.
 PostgreSQL is bundled at the major version upstream's compose runs for new
-installations.
+installations. Its cluster lives in `18/docker` beneath the volume root. Chart
+0.2.x kept a PostgreSQL 17 cluster at the root itself, which the 18 image
+refuses; the `upgrade` init container (`files/pg-upgrade-17-to-18.sh`, run in
+`tianon/postgres-upgrade`) moves it there with `pg_upgrade --link` before the
+server starts, and is a no-op on any other volume.
 
 Deviations from upstream's chart and compose, each forced by the platform:
 
@@ -148,4 +152,5 @@ Pitfalls:
 - **`OPENPROJECT_ADDITIONAL__HOST__NAMES` must include the web Service's
   name.** hocuspocus calls OpenProject over the Service, and OpenProject
   answers a host it does not know with 404.
-- **A PostgreSQL major bump is a dump and restore**, not a tag change.
+- **A PostgreSQL major bump is a data migration**, not a tag change: the
+  next one replaces the `upgrade` init container with an 18-to-19 one.
