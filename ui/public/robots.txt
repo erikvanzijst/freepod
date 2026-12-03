@@ -1,2 +1,6 @@
 User-agent: *
 Allow: /
+
+Sitemap: https://freepod.eu/sitemap.xml
+Sitemap: https://freepod.eu/docs/sitemap.xml
+Sitemap: https://news.freepod.eu/sitemap.xml
