@@ -197,10 +197,11 @@ resource "kubernetes_ingress_v1" "caelus" {
 
     annotations = {
       "traefik.ingress.kubernetes.io/router.entrypoints" = "websecure"
-      # Public API reads are let through by oauth2-proxy's skip_auth_routes
-      # (tf/app/login). Anonymous calls get a 401, which the SPA answers with
-      # the landing page.
-      "traefik.ingress.kubernetes.io/router.middlewares" = "${local.strip_identity_middleware},${var.ns_login}-forward-auth@kubernetescrd,${local.apex_headers_middleware}"
+      # Public API reads are let through by platform-public-paths.json.
+      # Anonymous calls elsewhere get a 401, which the SPA answers with the
+      # landing page. The verifier answers /.freepod/auth itself, so that
+      # path's backend is never reached.
+      "traefik.ingress.kubernetes.io/router.middlewares" = "${local.strip_identity_middleware},${var.namespace}-${kubernetes_manifest.platform_auth.manifest.metadata.name}@kubernetescrd,${local.apex_headers_middleware}"
     }
   }
 
@@ -211,6 +212,19 @@ resource "kubernetes_ingress_v1" "caelus" {
       http {
         path {
           path      = "/api"
+          path_type = "Prefix"
+
+          backend {
+            service {
+              name = kubernetes_service.api.metadata[0].name
+              port {
+                number = 8000
+              }
+            }
+          }
+        }
+        path {
+          path      = "/.freepod/auth"
           path_type = "Prefix"
 
           backend {
