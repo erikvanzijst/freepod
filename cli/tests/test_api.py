@@ -1,8 +1,7 @@
 """The API client and the status-code contract.
 
-Every row of design Appendix A gets a test, because the table inverts the
-conventional reading of 401 and 403 and a plausible-looking "fix" to any one
-row breaks a different one.
+Every row of the table in `freepod.api` gets a test: the client decides by the
+edge's Bearer challenge, and a plausible-looking "fix" to one row breaks another.
 """
 
 from __future__ import annotations
@@ -13,7 +12,16 @@ import pytest
 from freepod import AuthenticationError, FreepodError, PermissionError_
 from freepod.config import ENVIRONMENTS
 
-from conftest import StubSession, json_response, sequence, text_response
+from conftest import (
+    StubSession,
+    edge_refusal,
+    expired,
+    json_response,
+    no_credential,
+    outside_group,
+    sequence,
+    text_response,
+)
 
 
 # --------------------------------------------------------------------------
@@ -55,61 +63,13 @@ def test_me_rejects_a_response_without_an_id(make_api):
 
 
 # --------------------------------------------------------------------------
-# Appendix A, row 1: 401 from the edge
-# --------------------------------------------------------------------------
-
-
-def test_a_401_stops_and_does_not_reauthenticate(make_api):
-    api, recorder, session = make_api(sequence(text_response(401, "Unauthorized\n")))
-
-    with pytest.raises(AuthenticationError):
-        api.get("/api/me")
-
-    assert session.refreshes == 0, "a 401 must never trigger a refresh"
-    assert session.logins == 0, "re-authenticating succeeds and changes nothing"
-    assert recorder.calls == 1
-
-
-def test_the_401_message_names_the_group_requirement_on_dev(make_api, dev_env):
-    api, _, _ = make_api(sequence(text_response(401)), environment=dev_env)
-
-    with pytest.raises(AuthenticationError) as raised:
-        api.get("/api/me")
-
-    message = str(raised.value)
-    assert "freepod-dev" in message
-    assert "change nothing" in message
-
-
-def test_the_401_message_on_prod_points_at_login(make_api):
-    api, _, _ = make_api(sequence(text_response(401)))
-
-    with pytest.raises(AuthenticationError) as raised:
-        api.get("/api/me")
-
-    message = str(raised.value)
-    assert "freepod login" in message
-    # Prod gates on no group, so naming one here would be a false lead.
-    assert "freepod-dev" not in message
-
-
-def test_a_401_exits_three(make_api):
-    from freepod import EXIT_NOT_AUTHENTICATED
-
-    api, _, _ = make_api(sequence(text_response(401)))
-    with pytest.raises(AuthenticationError) as raised:
-        api.get("/api/me")
-    assert raised.value.exit_code == EXIT_NOT_AUTHENTICATED
-
-
-# --------------------------------------------------------------------------
-# Appendix A, row 2: 403 from the edge (non-JSON body)
+# 401 with error="invalid_token": refresh once and retry
 # --------------------------------------------------------------------------
 
 
 def test_an_expired_access_token_is_recovered_silently(make_api):
     api, recorder, session = make_api(
-        sequence(text_response(403), json_response(200, {"id": 7, "email": "e@example.com"}))
+        sequence(expired(), json_response(200, {"id": 7, "email": "e@example.com"}))
     )
 
     assert api.me()["id"] == 7
@@ -123,9 +83,7 @@ def test_an_expired_access_token_is_recovered_silently(make_api):
 
 def test_a_rejected_refresh_falls_back_to_a_full_login(make_api):
     session = StubSession(refresh_succeeds=False)
-    api, recorder, _ = make_api(
-        sequence(text_response(403), json_response(200, {"id": 7})), session=session
-    )
+    api, recorder, _ = make_api(sequence(expired(), json_response(200, {"id": 7})), session=session)
 
     assert api.me()["id"] == 7
 
@@ -134,29 +92,116 @@ def test_a_rejected_refresh_falls_back_to_a_full_login(make_api):
     assert recorder.auth_headers()[1] == "Bearer login-token-1"
 
 
-def test_an_edge_403_without_a_content_type_still_refreshes(make_api):
-    """oauth2-proxy's refusal is a bare `http.Error`; do not rely on headers."""
-    api, _, session = make_api(
-        sequence(
-            httpx.Response(403, content=b"Forbidden\n"),
-            json_response(200, {"id": 7}),
-        )
-    )
-    assert api.me()["id"] == 7
+def test_a_second_invalid_token_after_refreshing_stops(make_api):
+    """The rule that keeps a token the edge never accepts from becoming a login loop."""
+    api, recorder, session = make_api(sequence(expired()))
+
+    with pytest.raises(AuthenticationError) as raised:
+        api.get("/api/me")
+
     assert session.refreshes == 1
+    assert recorder.calls == 2, "one original attempt, one retry, then stop"
+    assert "even after refreshing" in str(raised.value)
+    assert "freepod login" in str(raised.value)
 
 
-def test_a_403_whose_json_is_not_an_error_document_refreshes(make_api):
-    """A JSON body without `detail` is not the API's refusal shape."""
-    api, _, session = make_api(
-        sequence(json_response(403, ["not", "a", "detail"]), json_response(200, {"id": 7}))
-    )
+def test_a_never_accepted_token_does_not_loop_on_logins(make_api):
+    session = StubSession(refresh_succeeds=False)
+    api, recorder, _ = make_api(sequence(expired()), session=session)
+
+    with pytest.raises(AuthenticationError):
+        api.get("/api/me")
+
+    assert session.logins == 1
+    assert recorder.calls == 2
+
+
+@pytest.mark.parametrize(
+    "challenge",
+    [
+        'Bearer realm="freepod", error="invalid_token"',
+        'Bearer error="invalid_token", realm="freepod"',
+        'bearer realm="freepod",error="invalid_token"',
+    ],
+)
+def test_the_challenge_is_parsed_by_parameter_not_position(make_api, challenge):
+    refusal = httpx.Response(401, content=b"", headers={"WWW-Authenticate": challenge})
+    api, _, session = make_api(sequence(refusal, json_response(200, {"id": 7})))
     assert api.me()["id"] == 7
     assert session.refreshes == 1
 
 
 # --------------------------------------------------------------------------
-# Appendix A, row 3: 403 from the API (JSON `detail`)
+# 401 without an error code: no credential, stop and name the login command
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "refusal",
+    [no_credential(), text_response(401, "Unauthorized\n")],
+    ids=["bare-challenge", "no-challenge"],
+)
+def test_a_401_without_an_error_code_stops_and_does_not_reauthenticate(make_api, refusal):
+    api, recorder, session = make_api(sequence(refusal))
+
+    with pytest.raises(AuthenticationError) as raised:
+        api.get("/api/me")
+
+    assert "freepod login" in str(raised.value)
+    assert session.refreshes == 0
+    assert session.logins == 0
+    assert recorder.calls == 1
+
+
+def test_another_error_code_on_a_401_is_not_a_refresh(make_api):
+    api, recorder, session = make_api(sequence(edge_refusal(401, "invalid_request")))
+
+    with pytest.raises(AuthenticationError):
+        api.get("/api/me")
+
+    assert session.refreshes == 0
+    assert recorder.calls == 1
+
+
+def test_a_401_exits_three(make_api):
+    from freepod import EXIT_NOT_AUTHENTICATED
+
+    api, _, _ = make_api(sequence(no_credential()))
+    with pytest.raises(AuthenticationError) as raised:
+        api.get("/api/me")
+    assert raised.value.exit_code == EXIT_NOT_AUTHENTICATED
+
+
+# --------------------------------------------------------------------------
+# 403 with error="insufficient_scope": outside the environment's group
+# --------------------------------------------------------------------------
+
+
+def test_outside_the_group_stops_without_reauthenticating(make_api, dev_env):
+    api, recorder, session = make_api(sequence(outside_group()), environment=dev_env)
+
+    with pytest.raises(AuthenticationError) as raised:
+        api.get("/api/me")
+
+    message = str(raised.value)
+    assert "freepod-dev" in message
+    assert "change nothing" in message
+    assert session.refreshes == 0
+    assert session.logins == 0
+    assert recorder.calls == 1
+
+
+def test_outside_the_group_on_prod_reports_the_edge_explanation(make_api):
+    api, _, _ = make_api(sequence(outside_group()))
+
+    with pytest.raises(AuthenticationError) as raised:
+        api.get("/api/me")
+
+    assert "members of freepod-dev" in str(raised.value)
+
+
+# --------------------------------------------------------------------------
+# 403 from the API (JSON `detail`): a permission error
 # --------------------------------------------------------------------------
 
 
@@ -183,8 +228,19 @@ def test_an_api_403_is_not_an_authentication_error(make_api):
     assert not isinstance(raised.value, AuthenticationError)
 
 
+def test_a_403_without_a_challenge_is_never_a_refresh(make_api):
+    """oauth2-proxy refused an expired token this way; the client no longer reads it as one."""
+    api, recorder, session = make_api(sequence(text_response(403)))
+
+    with pytest.raises(PermissionError_):
+        api.get("/api/me")
+
+    assert session.refreshes == 0
+    assert recorder.calls == 1
+
+
 # --------------------------------------------------------------------------
-# Appendix A, row 4: 404 "Not authenticated"
+# 404 "Not authenticated"
 # --------------------------------------------------------------------------
 
 
@@ -209,31 +265,8 @@ def test_an_ordinary_404_is_returned_to_the_caller(make_api):
 
 
 # --------------------------------------------------------------------------
-# The bounded-refresh rule (task 4.3)
+# Replaying a request after a refresh
 # --------------------------------------------------------------------------
-
-
-def test_an_endpoint_that_always_403s_refreshes_exactly_once(make_api):
-    """The rule that keeps a permanent 403 from becoming a login loop."""
-    api, recorder, session = make_api(sequence(text_response(403)))
-
-    with pytest.raises(PermissionError_) as raised:
-        api.get("/api/me")
-
-    assert session.refreshes == 1
-    assert recorder.calls == 2, "one original attempt, one retry, then stop"
-    assert "even after refreshing" in str(raised.value)
-
-
-def test_an_always_403_endpoint_does_not_loop_on_logins(make_api):
-    session = StubSession(refresh_succeeds=False)
-    api, recorder, _ = make_api(sequence(text_response(403)), session=session)
-
-    with pytest.raises(PermissionError_):
-        api.get("/api/me")
-
-    assert session.logins == 1
-    assert recorder.calls == 2
 
 
 def test_a_refresh_replays_the_request_byte_for_byte(make_api):
@@ -246,7 +279,7 @@ def test_a_refresh_replays_the_request_byte_for_byte(make_api):
     retry loop.
     """
     api, recorder, session = make_api(
-        sequence(text_response(403), httpx.Response(206, content=b"more log output"))
+        sequence(expired(), httpx.Response(206, content=b"more log output"))
     )
     caller_headers = {"Range": "bytes=1024-"}
 
@@ -263,7 +296,7 @@ def test_a_refresh_replays_the_request_byte_for_byte(make_api):
     # must carry the *refreshed* credential. A merge that injected auth into the
     # caller's dict and then deferred to it would keep Range identical while
     # replaying the token that was just refused — and the bounded-refresh rule
-    # would report that second 403 as a permission error.
+    # would report that second refusal as an authentication error.
     assert recorder.auth_headers() == ["Bearer token-1", "Bearer token-2"]
 
     # Caller-supplied headers are read, never written.
@@ -288,7 +321,7 @@ def test_caller_headers_do_not_leak_between_requests(make_api):
 
 def test_a_refresh_replays_an_unsafe_body_unchanged(make_api):
     api, recorder, _ = make_api(
-        sequence(text_response(403), json_response(201, {"id": "b1"}))
+        sequence(expired(), json_response(201, {"id": "b1"}))
     )
 
     api.post("/api/builds", json={"artifact_id": "abc"})
@@ -301,9 +334,9 @@ def test_the_refresh_budget_is_per_request_not_per_client(make_api):
     """A second request gets its own refresh; the bound is not a lifetime one."""
     api, _, session = make_api(
         sequence(
-            text_response(403),
+            expired(),
             json_response(200, {"id": 7}),
-            text_response(403),
+            expired(),
             json_response(200, {"id": 7}),
         )
     )
@@ -390,11 +423,11 @@ def test_a_4xx_on_a_read_is_not_retried(make_api):
 
 
 def test_a_skipped_route_answers_normally_whatever_the_token_is(make_api):
-    """`/api/products` is on the edge's skip_auth_routes list.
+    """`/api/products` is a public path at the edge.
 
     It is answered anonymously however good or bad the credential is, so no
-    part of the status-code contract ever fires there. That asymmetry is
-    exactly why design D15 requires `GET /api/me` before any public read.
+    part of the status-code contract ever fires there. That is why `GET /api/me`
+    comes before any public read.
     """
     session = StubSession(access_token="expired-and-malformed")
     api, recorder, _ = make_api(sequence(json_response(200, [{"slug": "custom"}])), session=session)
@@ -427,3 +460,50 @@ def test_environments_are_isolated_by_construction():
     """No client can be built that talks to one environment with the other's id."""
     assert ENVIRONMENTS["dev"].api_base != ENVIRONMENTS["prod"].api_base
     assert ENVIRONMENTS["dev"].client_id != ENVIRONMENTS["prod"].client_id
+
+
+# --------------------------------------------------------------------------
+# The streaming path decides the same way
+# --------------------------------------------------------------------------
+
+
+def test_a_stream_refreshes_once_on_invalid_token(make_api):
+    api, recorder, session = make_api(sequence(expired(), httpx.Response(200, content=b"log line\n")))
+
+    with api.stream("GET", "/api/builds/42/log") as response:
+        assert response.read() == b"log line\n"
+
+    assert session.refreshes == 1
+    assert recorder.auth_headers() == ["Bearer token-1", "Bearer token-2"]
+
+
+def test_a_stream_stops_on_a_second_invalid_token(make_api):
+    api, recorder, session = make_api(sequence(expired()))
+
+    with pytest.raises(AuthenticationError, match="even after refreshing"):
+        with api.stream("GET", "/api/builds/42/log"):
+            pass
+
+    assert session.refreshes == 1
+    assert recorder.calls == 2
+
+
+@pytest.mark.parametrize(
+    ("refusal", "error"),
+    [
+        (no_credential(), AuthenticationError),
+        (outside_group(), AuthenticationError),
+        (json_response(403, {"detail": "Not yours"}), PermissionError_),
+    ],
+    ids=["no-credential", "outside-group", "api-403"],
+)
+def test_a_stream_stops_on_other_refusals(make_api, refusal, error):
+    api, recorder, session = make_api(sequence(refusal))
+
+    with pytest.raises(error):
+        with api.stream("GET", "/api/builds/42/log"):
+            pass
+
+    assert session.refreshes == 0
+    assert session.logins == 0
+    assert recorder.calls == 1

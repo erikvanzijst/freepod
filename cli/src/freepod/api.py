@@ -1,29 +1,28 @@
 """The HTTP client for the Freepod API, and the status-code contract it obeys.
 
-The platform's authentication statuses invert the conventional reading, for
-reasons recorded in design Appendix A. The short version:
+The platform edge refuses as RFC 6750 §3 describes, with a
+`WWW-Authenticate: Bearer` challenge whose `error` says what went wrong:
 
-| Status                                 | Answered by | Client action                      |
-|----------------------------------------|-------------|------------------------------------|
-| 401                                    | edge        | stop and explain; do not re-auth   |
-| 403, non-JSON body                     | edge        | refresh once and retry             |
-| 403, JSON `detail`                     | API         | stop — a permission error          |
-| 404, `{"detail": "Not authenticated"}` | API         | report a platform condition        |
+| Status | Challenge / body                  | Answered by | Client action                     |
+|--------|-----------------------------------|-------------|-----------------------------------|
+| 401    | `error="invalid_token"`           | edge        | refresh once and retry            |
+| 401    | no error code                     | edge        | stop: no credential, sign in      |
+| 403    | `error="insufficient_scope"`      | edge        | stop: not in the environment's group; re-authenticating changes nothing |
+| 403    | JSON `detail`                     | API         | stop: a permission error          |
+| 404    | `{"detail": "Not authenticated"}` | API         | report a platform condition       |
 
-The two 403 rows are why the rule cannot simply be "403 means refresh": the API
-issues its own 403s from `require_self` / `require_admin`, and an unbounded
-refresh rule would refresh, fail, re-login, and loop on a request that no
-credential can satisfy. Hence: **refresh at most once per request**.
+A refresh happens **at most once per request**: a token the edge still refuses
+after refreshing is reported, never retried, so no status becomes a login loop.
 
-One asymmetry worth knowing while reading this module: most of the reads the
-client performs later — products, plans, hostnames, domains — are on the edge's
-`skip_auth_routes` list and are answered anonymously whatever credential the
-request carried. They cannot return 401 or 403, so none of the machinery below
-ever fires on them. That is exactly why `GET /api/me` must come first.
+Public reads (products, plans) are answered whatever the credential: an
+invalid token there is treated as no token. They cannot return 401 or 403, so
+none of the machinery below fires on them. That is why `GET /api/me` comes
+first.
 """
 
 from __future__ import annotations
 
+import re
 import time
 from contextlib import contextmanager
 from typing import Any, Iterator, Optional
@@ -43,6 +42,18 @@ MAX_ATTEMPTS = 3
 
 #: First backoff interval; doubles per attempt.
 BACKOFF_BASE_SECONDS = 0.5
+
+
+_CHALLENGE_ERROR = re.compile(r'(?:^|,)\s*error="([^"]*)"')
+
+
+def _challenge_error(response: httpx.Response) -> Optional[str]:
+    """The `error` of the response's Bearer challenge, or None."""
+    scheme, _, params = response.headers.get("WWW-Authenticate", "").strip().partition(" ")
+    if scheme.lower() != "bearer":
+        return None
+    match = _CHALLENGE_ERROR.search(params)
+    return match.group(1) if match else None
 
 
 def _json_code(response: httpx.Response) -> Optional[str]:
@@ -125,40 +136,10 @@ class ApiClient:
 
         while True:
             response = self._send(method, url, **kwargs)
-            status = response.status_code
-
-            if status == 401:
-                # Either no credential reached the edge, or — on dev only — a
-                # perfectly valid one belongs to a non-member of the gating
-                # group. Re-authenticating succeeds and changes nothing, so
-                # this never triggers a login.
-                raise AuthenticationError(self._unauthenticated_message(url))
-
-            if status == 403:
-                detail = _json_detail(response)
-                if detail is not None:
-                    # The API answered: authenticated, but not permitted here.
-                    raise PermissionError_(f"403 from {url} — {detail}")
-                if refreshed:
-                    # Bounded refresh: a second 403 is reported, never retried.
-                    raise PermissionError_(
-                        f"403 from {url} even after refreshing — the token is still not "
-                        f"verifiable. Run `{login_command(self.env.name)}` to "
-                        f"sign in again."
-                    )
+            if self._refused(response, url, refreshed):
                 refreshed = True
                 self._renew()
                 continue
-
-            if status == 404 and _json_detail(response) == "Not authenticated":
-                # Only reachable on a route the edge skips. A bug report, not a
-                # login prompt.
-                raise FreepodError(
-                    f"404 'Not authenticated' from {url} — no identity reached the API. "
-                    "This is an unexpected platform condition, not a credential problem; "
-                    "please report it."
-                )
-
             return response
 
     @contextmanager
@@ -177,11 +158,10 @@ class ApiClient:
         is already in memory, while this yields one whose body is still
         arriving and must be consumed inside the `with`.
 
-        The contract itself is *not* reimplemented -- 401, the two flavors of
-        403, and the platform's odd 404 are decided by the same rules, and a
-        refresh still happens at most once. What differs is the mechanics: the
-        stream has to be opened to see the status at all, so a refusal means
-        closing it, refreshing, and opening a second one.
+        The contract itself is *not* reimplemented: `_refused` decides for
+        both, and a refresh still happens at most once. What differs is the
+        mechanics: the stream has to be opened to see the status at all, so a
+        refusal means closing it, refreshing, and opening a second one.
 
         Retries are deliberately absent. `_send`'s three attempts exist for
         idempotent *short* requests; replaying a long-lived stream would
@@ -203,38 +183,17 @@ class ApiClient:
                 raise FreepodError(f"cannot reach {url}: {exc}") from None
 
             with opened as response:
-                status = response.status_code
-                if status >= 400:
-                    # The body decides between the two 403s and identifies the
-                    # platform's 404, and on a streaming response it has to be
-                    # pulled in explicitly before it can be read.
+                if response.status_code >= 400:
+                    # The body names the API's refusals and the edge's group;
+                    # on a streaming response it has to be pulled in explicitly
+                    # before it can be read.
                     response.read()
-
-                if status == 401:
-                    raise AuthenticationError(self._unauthenticated_message(url))
-
-                if status == 403:
-                    detail = _json_detail(response)
-                    if detail is not None:
-                        raise PermissionError_(f"403 from {url} — {detail}")
-                    if refreshed:
-                        raise PermissionError_(
-                            f"403 from {url} even after refreshing — the token is still "
-                            f"not verifiable. Run `{login_command(self.env.name)}` "
-                            f"to sign in again."
-                        )
+                if self._refused(response, url, refreshed):
                     refreshed = True
                     self._renew()
                     # Leaves the `with`, closing this stream before the retry
                     # opens another.
                     continue
-
-                if status == 404 and _json_detail(response) == "Not authenticated":
-                    raise FreepodError(
-                        f"404 'Not authenticated' from {url} — no identity reached the "
-                        f"API. This is an unexpected platform condition, not a "
-                        f"credential problem; please report it."
-                    )
 
                 yield response
                 return
@@ -296,7 +255,7 @@ class ApiClient:
 
     # -- public reads -----------------------------------------------------
     #
-    # Everything below is on the edge's `skip_auth_routes` list and is answered
+    # Everything below is a public path at the edge and is answered
     # anonymously. Call `me()` before any of them, or a credential problem
     # surfaces later as an unrelated-looking failure.
 
@@ -379,7 +338,8 @@ class ApiClient:
             time.sleep(delay)
 
     def _renew(self) -> None:
-        """Recover from an edge 403 — the token is expired or unverifiable.
+        """Recover from an edge 401 `invalid_token` — the token is expired or
+        unverifiable.
 
         A refused refresh falls back to a full login rather than failing
         outright, which is what makes an idle-expired offline session recover
@@ -391,19 +351,55 @@ class ApiClient:
         self.session.login()
         self.session.credential_source = "fresh login (after failed refresh)"
 
-    def _unauthenticated_message(self, url: str) -> str:
-        if self.env.requires_group:
-            return (
-                f"401 from {url} — no credential, or your account lacks access to "
-                f"'{self.env.name}'.\n"
-                f"  {self.env.api_base} requires membership of the "
-                f"'{self.env.requires_group}' Keycloak group.\n"
-                f"  Re-authenticating will succeed and change nothing — check the "
-                f"group membership first."
+    def _refused(self, response: httpx.Response, url: str, refreshed: bool) -> bool:
+        """Apply the status-code contract to one response.
+
+        Returns True when the token should be refreshed and the request
+        retried, False when the response goes back to the caller, and raises
+        for every other refusal.
+        """
+        status = response.status_code
+        if status == 401:
+            if _challenge_error(response) != "invalid_token":
+                raise AuthenticationError(
+                    f"401 from {url} — no credential reached the platform.\n"
+                    f"  Run `{login_command(self.env.name)}` to sign in."
+                )
+            if refreshed:
+                raise AuthenticationError(
+                    f"401 from {url} even after refreshing — the token is still not "
+                    f"accepted. Run `{login_command(self.env.name)}` to sign in again."
+                )
+            return True
+
+        if status == 403:
+            if _challenge_error(response) == "insufficient_scope":
+                raise AuthenticationError(self._outside_group_message(url, response))
+            detail = _json_detail(response)
+            if detail is None:
+                detail = response.text.strip()[:300] or "Forbidden"
+            raise PermissionError_(f"403 from {url} — {detail}")
+
+        if status == 404 and _json_detail(response) == "Not authenticated":
+            raise FreepodError(
+                f"404 'Not authenticated' from {url} — no identity reached the API. "
+                "This is an unexpected platform condition, not a credential problem; "
+                "please report it."
             )
+        return False
+
+    def _outside_group_message(self, url: str, response: httpx.Response) -> str:
+        group = self.env.requires_group
+        requirement = (
+            f"membership of the '{group}' Keycloak group"
+            if group
+            else (response.text.strip()[:300] or "a group your account is not in")
+        )
         return (
-            f"401 from {url} — no credential reached the API.\n"
-            f"  Run `{login_command(self.env.name)}` to sign in."
+            f"403 from {url} — your account has no access to '{self.env.name}'.\n"
+            f"  {self.env.api_base} requires {requirement}.\n"
+            f"  Re-authenticating will succeed and change nothing — check the "
+            f"group membership first."
         )
 
     @staticmethod
