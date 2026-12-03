@@ -1,6 +1,5 @@
 """The edge→API identity contract: the ``X-Freepod-*`` set with its credential
-kind, and the ``X-Auth-Request-*`` set accepted while oauth2-proxy still fronts
-an environment (platform-auth-on-app-auth D10)."""
+kind."""
 
 from __future__ import annotations
 
@@ -48,28 +47,9 @@ def test_identity_without_a_known_credential_kind_is_anonymous(credential):
     assert _caller_headers(request(headers)) is None
 
 
-def test_old_set_reads_as_a_session():
-    assert _caller_headers(request(OLD)) == ("bob@example.com", "b0b", "session")
-
-
-def test_old_set_ignores_a_credential_header():
-    assert _caller_headers(request({**OLD, "X-Freepod-Credential": "bearer"})) == (
-        "bob@example.com",
-        "b0b",
-        "session",
-    )
-
-
-def test_new_set_wins_whole():
-    assert _caller_headers(request({**OLD, "X-Freepod-Email": "alice@example.com", "X-Freepod-Credential": "bearer"})) == (
-        "alice@example.com",
-        None,
-        "bearer",
-    )
-
-
-def test_new_set_with_a_bad_credential_does_not_fall_back():
-    assert _caller_headers(request({**OLD, "X-Freepod-Email": "alice@example.com"})) is None
+def test_old_set_is_anonymous():
+    assert _caller_headers(request(OLD)) is None
+    assert _caller_headers(request({**OLD, "X-Freepod-Credential": "session"})) is None
 
 
 def test_no_identity():
@@ -100,8 +80,7 @@ def test_caller_name_absent():
     assert get_caller_name(request({"X-Freepod-Name": "Mallory"})) is None
 
 
-def test_old_header_alone_identifies_through_the_api(client):
-    """The fallback, end to end: an X-Auth-Request-* request reaches the caller."""
+def test_old_header_alone_is_unauthenticated_through_the_api(client):
     resp = client.get(
         "/api/me",
         headers={
@@ -112,8 +91,7 @@ def test_old_header_alone_identifies_through_the_api(client):
             "X-Auth-Request-User": "kc-fallback",
         },
     )
-    assert resp.status_code == 200
-    assert resp.json()["email"] == "fallback@example.com"
+    assert resp.status_code == 404
 
 
 def test_identity_without_credential_is_anonymous_through_the_api(client):

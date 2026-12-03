@@ -67,25 +67,13 @@ MAX_NAME_LENGTH = 200
 
 def _caller_headers(request: Request) -> tuple[str, str | None, str] | None:
     """The caller's email, subject and credential kind as the edge sent them.
-
-    The ``X-Freepod-*`` set counts only with a credential kind the edge
-    names. The ``X-Auth-Request-*`` set is read only when no
-    ``X-Freepod-Email`` is present, as a session, and the two sets are never
-    mixed (platform-auth-on-app-auth D10).
-    """
+    An identity counts only with a credential kind the edge names."""
     h = request.headers
     email = (h.get("x-freepod-email") or "").strip()
-    if email:
-        credential = h.get("x-freepod-credential", "")
-        if credential not in CREDENTIAL_KINDS:
-            return None
-        subject = h.get("x-freepod-user")
-    else:
-        email = (h.get("x-auth-request-email") or "").strip()
-        if not email:
-            return None
-        credential = "session"
-        subject = h.get("x-auth-request-user")
+    credential = h.get("x-freepod-credential", "")
+    if not email or credential not in CREDENTIAL_KINDS:
+        return None
+    subject = h.get("x-freepod-user")
     return email.lower(), (subject or "").strip() or None, credential
 
 
@@ -130,7 +118,7 @@ def get_caller_name(request: Request) -> str | None:
     """The caller's display name from ``X-Freepod-Name``, which the edge
     percent-encodes as UTF-8 (``+`` stays literal, so not ``unquote_plus``)."""
     raw = request.headers.get("x-freepod-name")
-    if raw is None or not (request.headers.get("x-freepod-email") or "").strip() or _caller_headers(request) is None:
+    if raw is None or _caller_headers(request) is None:
         return None
     return unquote(raw, errors="replace")[:MAX_NAME_LENGTH]
 

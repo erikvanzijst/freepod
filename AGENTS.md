@@ -336,10 +336,12 @@ This repository is a monorepo with:
   [feedback-widget](openspec/specs/feedback-widget/spec.md),
   [admin-feedback-panel](openspec/specs/admin-feedback-panel/spec.md) ·
   Rationale: [add-feedback](openspec/changes/archive/2026-11-26-add-feedback/design.md)
-- Authentication: all API endpoints require the `X-Auth-Request-Email` header
-  (injected by oauth2-proxy in production, set by the frontend in local dev);
-  the caller resolves to the user record bound to the Keycloak subject in
-  `X-Auth-Request-User`, and an unbound record holding the email is adopted.
+- Authentication: the API reads the caller from `X-Freepod-Email`,
+  `X-Freepod-User` (Keycloak subject) and `X-Freepod-Credential`
+  (`session` or `bearer`), which the platform edge (app-auth's verifier) sets
+  in production and the frontend sets in local dev; the caller resolves to the
+  user record bound to the subject, and an unbound record holding the email is
+  adopted.
   `GET /api/me` is the session initialization endpoint. The CLI uses
   `CAELUS_USER_EMAIL` with an optional `--as-user` override. Spec:
   [auth-header-integration](openspec/specs/auth-header-integration/spec.md),
