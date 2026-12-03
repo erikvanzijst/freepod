@@ -33,7 +33,7 @@ NOT_CONNECTED = "this account is not connected to GitHub. Run `freepod git conne
 
 def connect_url(env: Environment) -> str:
     """Signs the browser in to Freepod first, then the Settings page starts GitHub's."""
-    return f"{env.api_base}/oauth2/start?rd={quote(CONNECT_PATH, safe='')}"
+    return f"{env.api_base}/.freepod/auth/login?rd={quote(CONNECT_PATH, safe='')}"
 
 
 def _refusal(response: Any) -> FreepodError:

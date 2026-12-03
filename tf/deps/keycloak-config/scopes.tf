@@ -191,9 +191,12 @@ resource "keycloak_openid_client_optional_scopes" "freepod_dev" {
 }
 
 # The broker needs identity only: who (sub), their verified email and a display
-# name. No groups, no roles, no audiences -- nothing that would describe the user
-# beyond what the consent page lists, and no optional scopes either, so an
-# `offline_access` refresh token can never be requested.
+# name. No roles, no audiences -- nothing that would describe the user beyond
+# what the consent page lists, and no optional scopes either, so an
+# `offline_access` refresh token can never be requested. Development adds
+# `groups`, which the broker reads to admit only freepod-dev members to
+# dev.freepod.eu. The broker discards the ID token, and apps never receive the
+# claim: header apps get a fixed header set, OIDC apps tokens app-auth mints.
 locals {
   app_auth_client_scopes = ["acr", "basic", "email", "profile"]
 }
@@ -207,7 +210,7 @@ resource "keycloak_openid_client_default_scopes" "freepod_apps_prod" {
 resource "keycloak_openid_client_default_scopes" "freepod_apps_dev" {
   realm_id       = keycloak_realm.freepod.id
   client_id      = keycloak_openid_client.freepod_apps_dev.id
-  default_scopes = local.app_auth_client_scopes
+  default_scopes = concat(local.app_auth_client_scopes, [keycloak_openid_client_scope.groups.name])
 }
 
 resource "keycloak_openid_client_optional_scopes" "freepod_apps_prod" {

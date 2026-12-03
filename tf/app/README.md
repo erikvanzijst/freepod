@@ -175,54 +175,39 @@ registry_pull_hmac_keys = {
 
 ### Authentication
 
-oauth2-proxy authenticates against the **`freepod` realm** (not `master`),
-using the per-environment client selected above. The clients themselves are
-declared in `tf/deps/keycloak-config/`; this root module only *selects* which
-one the current workspace uses. It declares no Keycloak resources.
+app-auth (`app-auth/`) authenticates the platform host as well as tenant apps,
+against the **`freepod` realm** (not `master`) through the per-environment
+`freepod-apps-*` client selected above. The clients themselves are declared in
+`tf/deps/keycloak-config/`; this root module only *selects* which one the
+current workspace uses. It declares no Keycloak resources. **Apply `tf/deps`
+first.**
 
-The non-prod workspace additionally sets `allowed_groups = ["freepod-dev"]`
-on oauth2-proxy, so `dev.freepod.eu` is restricted to members of that Keycloak
-group. Prod sets no group restriction. Membership is administered in Keycloak
-and needs no apply here.
+On the apex, `caelus/ingress.tf` routes `/api` and `/.freepod/auth` through
+`strip-identity` (client-supplied identity headers removed), then
+`platform-auth` (app-auth's verifier as forward-auth), then `apex-headers`.
+`/api/webhooks` and `/api/registry/token` skip forward-auth: their callers
+authenticate in the request. Anonymous callers reach only the paths in
+`caelus/platform-public-paths.json`, which `api/tests/test_public_paths.py`
+holds against the API's route table.
 
-Both clients require PKCE `S256`, so oauth2-proxy runs with
-`--code-challenge-method=S256`. **These are a matched pair.** Remove one and
-every login fails with `invalid_request: Missing parameter:
-code_challenge_method` — and oauth2-proxy will still start and pass its
-readiness probe, so the pod looks healthy while authentication is broken.
+- **Browsers** sign in through the broker on `login.<domain>` into a 12-hour
+  session on the apex.
+- **Non-browser clients** (the CLI) present a Keycloak access token as
+  `Authorization: Bearer`. app-auth verifies it against the realm's keys and
+  requires the environment's API audience (`freepod-prod` / `freepod-dev`, the
+  `api_audience` passed to `app-auth/`), which only the CLI clients' audience
+  scopes put into a token.
+- **Development** passes `platform_group = "freepod-dev"`, so `dev.freepod.eu`
+  admits only members of that Keycloak group, at sign-in and on every bearer
+  request. Prod sets no group. Membership is administered in Keycloak and needs
+  no apply here; removing someone takes effect at their next sign-in, within 12
+  hours, or at once after "Sign out" of their Keycloak sessions.
 
-**Apply `tf/deps` first.** oauth2-proxy resolves OIDC discovery at startup and
-fails its readiness probe if the realm or clients are missing, so this module
-must never be applied against a realm that does not yet exist.
-
-### Bearer tokens for external API clients
-
-oauth2-proxy also accepts a verified JWT bearer token in place of its session
-cookie (`--skip-jwt-bearer-tokens`), so non-browser clients can authenticate
-with a Keycloak access token. Three settings make this work, and they are
-interdependent:
-
-1. `--skip-jwt-bearer-tokens=true` — verify the token and build a session from
-   its claims, after which `--set-xauthrequest` emits `X-Auth-Request-Email`
-   exactly as for a cookie session. The API needs no changes.
-2. `--bearer-token-login-fallback=false` — refuse an unverifiable token with
-   `403` instead of a login redirect, so `401` (no credential) and `403` (bad
-   credential) are distinguishable by a non-browser client.
-3. `authRequestHeaders` on the `forward-auth` middleware must include
-   `Authorization`. **Without it Traefik drops the token before oauth2-proxy
-   sees it and the other two settings do nothing** — every API request looks
-   anonymous no matter how the Keycloak clients are configured.
-
-There is deliberately **no `--oidc-extra-audience`**. oauth2-proxy always
-accepts its own client ID as an audience, and the `freepod-api-*` scopes in
-`tf/deps` inject exactly that. If a token ever fails audience verification, fix
-the mapper — do not widen the allowance to `account`, which every token in the
-realm carries and which would make any realm token a valid Freepod credential.
-
-`authResponseHeaders` lists `Authorization` and acts as a **sanitizer**: Traefik
-overwrites each listed header with the auth response's value and removes it when
-the auth response sets none, so the client's raw bearer token never reaches the
-API. Removing it from that list would forward the client's header untouched.
+`platform-auth` must keep `trustForwardHeader` unset (the verifier binds
+sessions to Traefik's own `X-Forwarded-Host`) and must list `Authorization`
+and `X-Freepod-Scope` in `authResponseHeaders`: the verifier never sets them,
+so Traefik deletes the client's copies before the API. See
+`daemons/app-auth/README.md`.
 
 ## Deploy
 
@@ -300,7 +285,7 @@ build pods, and from nowhere outside the cluster.
 
 - **Every request authenticates.** The registry trusts tokens signed by keys in
   `registry_jwks`, and names the API's `/api/registry/token` as its realm,
-  which oauth2-proxy lets through (`login/main.tf`).
+  which has its own Ingress without forward-auth (`caelus/ingress.tf`).
 - **It serves its own certificate**, issued by cert-manager over DNS-01, and
   reads it only at startup. A daily CronJob restarts it, which loads a renewed
   certificate and — through an init container, because collection must not

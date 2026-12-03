@@ -17,8 +17,108 @@ resource "kubernetes_manifest" "strip_cookie" {
   }
 }
 
-# Webhook endpoints bypass oauth2-proxy entirely — Mollie (and future
-# providers) POST here without auth cookies, so no forward-auth middleware.
+# Response headers for every route on the apex.
+resource "kubernetes_manifest" "apex_headers" {
+  manifest = {
+    apiVersion = "traefik.io/v1alpha1"
+    kind       = "Middleware"
+    metadata = {
+      name      = "apex-headers"
+      namespace = var.namespace
+    }
+    spec = {
+      headers = {
+        customFrameOptionsValue = "SAMEORIGIN"
+        contentSecurityPolicy   = "frame-ancestors 'self'"
+        contentTypeNosniff      = true
+      }
+    }
+  }
+}
+
+# First on every route to the API, so the only identity the API sees is the one
+# forward-auth set.
+resource "kubernetes_manifest" "strip_identity" {
+  manifest = {
+    apiVersion = "traefik.io/v1alpha1"
+    kind       = "Middleware"
+    metadata = {
+      name      = "strip-identity"
+      namespace = var.namespace
+    }
+    spec = {
+      headers = {
+        customRequestHeaders = { for h in local.identity_headers : h => "" }
+      }
+    }
+  }
+}
+
+locals {
+  identity_headers = [
+    "X-Freepod-User",
+    "X-Freepod-Email",
+    "X-Freepod-Name",
+    "X-Freepod-Username",
+    "X-Freepod-Jwt",
+    "X-Freepod-Credential",
+    "X-Freepod-Scope",
+    "Remote-User",
+    "X-Forwarded-User",
+    "X-Forwarded-Email",
+    "X-Forwarded-Preferred-Username",
+    "X-Auth-Request-User",
+    "X-Auth-Request-Email",
+  ]
+  # The API paths anonymous callers may reach, base64url (no padding) of their
+  # JSON array, as the verifier reads its `p` parameter.
+  # tests/test_public_paths.py holds the file against the API's route table.
+  platform_public_paths = jsondecode(file("${path.module}/platform-public-paths.json"))
+  platform_public_param = replace(replace(replace(base64encode(jsonencode(local.platform_public_paths)), "=", ""), "+", "-"), "/", "_")
+
+  apex_headers_middleware   = "${var.namespace}-${kubernetes_manifest.apex_headers.manifest.metadata.name}@kubernetescrd"
+  strip_identity_middleware = "${var.namespace}-${kubernetes_manifest.strip_identity.manifest.metadata.name}@kubernetescrd"
+}
+
+# app-auth's verifier as forward-auth for the platform host (dashboard and API).
+# authResponseHeaders lists every header the verifier may set, plus
+# Authorization and X-Freepod-Scope, which it never sets, so Traefik deletes
+# the client's copies on the way to the API. trustForwardHeader stays unset: the
+# verifier binds sessions to X-Forwarded-Host and must get Traefik's own.
+# authRequestHeaders stays unset too, so the verifier sees every header it reads
+# (Cookie, Authorization, Accept, Sec-Fetch-*, Origin).
+resource "kubernetes_manifest" "platform_auth" {
+  manifest = {
+    apiVersion = "traefik.io/v1alpha1"
+    kind       = "Middleware"
+    metadata = {
+      name      = "platform-auth"
+      namespace = var.namespace
+    }
+    spec = {
+      forwardAuth = {
+        address = "${var.app_auth_verify_url}?p=${local.platform_public_param}"
+        authResponseHeaders = [
+          "Cookie",
+          "X-Freepod-User",
+          "X-Freepod-Email",
+          "X-Freepod-Name",
+          "X-Freepod-Jwt",
+          "Remote-User",
+          "X-Forwarded-User",
+          "X-Forwarded-Email",
+          "X-Freepod-Username",
+          "X-Forwarded-Preferred-Username",
+          "X-Freepod-Credential",
+          "X-Freepod-Scope",
+          "Authorization",
+        ]
+      }
+    }
+  }
+}
+
+# Callers such as Mollie authenticate in the request itself, so no forward-auth.
 resource "kubernetes_ingress_v1" "webhooks" {
   metadata {
     name      = "caelus-webhooks-ingress"
@@ -26,7 +126,7 @@ resource "kubernetes_ingress_v1" "webhooks" {
 
     annotations = {
       "traefik.ingress.kubernetes.io/router.entrypoints" = "websecure"
-      "traefik.ingress.kubernetes.io/router.middlewares" = var.apex_headers_middleware
+      "traefik.ingress.kubernetes.io/router.middlewares" = "${local.strip_identity_middleware},${local.apex_headers_middleware}"
     }
   }
 
@@ -53,6 +153,43 @@ resource "kubernetes_ingress_v1" "webhooks" {
   }
 }
 
+# The tenant registry's token realm. The node's container runtime sends its
+# Basic credential, which must reach the API intact, and has no session, so
+# this exact path bypasses authentication.
+resource "kubernetes_ingress_v1" "registry_token" {
+  metadata {
+    name      = "caelus-registry-token-ingress"
+    namespace = var.namespace
+
+    annotations = {
+      "traefik.ingress.kubernetes.io/router.entrypoints" = "websecure"
+      "traefik.ingress.kubernetes.io/router.middlewares" = "${local.strip_identity_middleware},${local.apex_headers_middleware}"
+    }
+  }
+
+  spec {
+    rule {
+      host = var.domain
+
+      http {
+        path {
+          path      = "/api/registry/token"
+          path_type = "Exact"
+
+          backend {
+            service {
+              name = kubernetes_service.api.metadata[0].name
+              port {
+                number = 8000
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 resource "kubernetes_ingress_v1" "caelus" {
   metadata {
     name      = "caelus-ingress"
@@ -60,21 +197,12 @@ resource "kubernetes_ingress_v1" "caelus" {
 
     annotations = {
       "traefik.ingress.kubernetes.io/router.entrypoints" = "websecure"
-      # forward-auth injects the trusted X-Auth-Request-Email and returns 401
-      # for anonymous requests. We intentionally do NOT attach oauth-errors
-      # here anymore: anonymous API calls should surface as a clean 401 that
-      # the SPA handles (by showing the public landing page), not an HTML
-      # redirect to Keycloak. Login is initiated explicitly by the SPA via
-      # /oauth2/start.
-      "traefik.ingress.kubernetes.io/router.middlewares" = "${var.ns_login}-forward-auth@kubernetescrd,${var.apex_headers_middleware}"
+      # Public API reads are let through by platform-public-paths.json.
+      # Anonymous calls elsewhere get a 401, which the SPA answers with the
+      # landing page. The verifier answers /.freepod/auth itself, so that
+      # path's backend is never reached.
+      "traefik.ingress.kubernetes.io/router.middlewares" = "${local.strip_identity_middleware},${var.namespace}-${kubernetes_manifest.platform_auth.manifest.metadata.name}@kubernetescrd,${local.apex_headers_middleware}"
     }
-    # NOTE: this ingress covers only /api. The UI (/) is served
-    # anonymously by the separate `caelus-ui-ingress` below so the public
-    # landing page can load before login. /oauth2/* on this host is served
-    # unauthenticated by the higher-priority `oauth2-endpoints` IngressRoute
-    # (tf/app/login/main.tf). Genuinely-public API GET reads are allowed
-    # through forward-auth by oauth2-proxy `skip_auth_routes` (also defined in
-    # tf/app/login/main.tf).
   }
 
   spec {
@@ -95,19 +223,26 @@ resource "kubernetes_ingress_v1" "caelus" {
             }
           }
         }
+        path {
+          path      = "/.freepod/auth"
+          path_type = "Prefix"
+
+          backend {
+            service {
+              name = kubernetes_service.api.metadata[0].name
+              port {
+                number = 8000
+              }
+            }
+          }
+        }
       }
     }
   }
 }
 
-# The UI (SPA) is served anonymously — no forward-auth middleware — so the
-# public landing page can load before login. The bundle carries no secrets;
-# the security boundary lives at the API (forward-auth + per-endpoint
-# Depends). The SPA decides landing-vs-dashboard by calling GET /api/me.
-#
-# This is a lower-priority `/` router than the `/api` prefix on
-# caelus-ingress and the `/oauth2` IngressRoute, so those more-specific paths
-# still win; everything else (the SPA and its assets) falls through to here.
+# The SPA is served anonymously, so the landing page loads before sign-in. It
+# decides between landing page and dashboard from GET /api/me.
 resource "kubernetes_ingress_v1" "caelus_ui" {
   metadata {
     name      = "caelus-ui-ingress"
@@ -115,7 +250,7 @@ resource "kubernetes_ingress_v1" "caelus_ui" {
 
     annotations = {
       "traefik.ingress.kubernetes.io/router.entrypoints" = "websecure"
-      "traefik.ingress.kubernetes.io/router.middlewares" = "${var.apex_headers_middleware},${var.namespace}-${kubernetes_manifest.strip_cookie.manifest.metadata.name}@kubernetescrd"
+      "traefik.ingress.kubernetes.io/router.middlewares" = "${local.apex_headers_middleware},${var.namespace}-${kubernetes_manifest.strip_cookie.manifest.metadata.name}@kubernetescrd"
     }
   }
 

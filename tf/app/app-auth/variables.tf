@@ -39,3 +39,14 @@ variable "oidc_client_secret" {
   type        = string
   sensitive   = true
 }
+
+variable "api_audience" {
+  description = "Audience a bearer token must name on the platform host: the environment's API audience client (freepod-prod / freepod-dev)."
+  type        = string
+}
+
+variable "platform_group" {
+  description = "Keycloak group a user must be in to sign in to the platform host; empty admits every account."
+  type        = string
+  default     = ""
+}

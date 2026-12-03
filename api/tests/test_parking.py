@@ -47,7 +47,7 @@ def _client(peer=PEER, asgi=app) -> TestClient:
 def test_forged_identity_headers_get_the_parking_response(domain, reached):
     resp = _client().get(
         "/api/users/me",
-        headers={"X-Auth-Request-Email": "admin@example.com", "X-Auth-Request-User": "someone"},
+        headers={"X-Freepod-Email": "admin@example.com", "X-Freepod-User": "someone"},
     )
     assert resp.status_code == 503
     assert resp.text == f"{TENANT} is stopped.\n"
@@ -119,7 +119,7 @@ def test_a_forwarded_loopback_address_from_another_peer_is_parked(domain, reache
     asgi = ProxyHeadersMiddleware(app, trusted_hosts="127.0.0.1")
     resp = _client(asgi=asgi).get(
         "/api/users/me",
-        headers={"X-Forwarded-For": "127.0.0.1", "X-Auth-Request-Email": "admin@example.com"},
+        headers={"X-Forwarded-For": "127.0.0.1", "X-Freepod-Email": "admin@example.com"},
     )
     assert resp.status_code == 503
     assert reached == []

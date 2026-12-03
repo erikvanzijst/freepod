@@ -78,8 +78,13 @@ module "app_auth" {
   tenant_domain = local.tenant_domain
   image         = var.app_auth_image
 
-  oidc_issuer        = "https://keycloak.freepod.eu/realms/freepod"
-  oidc_client_id     = var.app_auth_client_ids[terraform.workspace]
+  oidc_issuer    = "https://keycloak.freepod.eu/realms/freepod"
+  oidc_client_id = var.app_auth_client_ids[terraform.workspace]
+
+  # Bearer tokens name this audience (tf/deps freepod-prod / freepod-dev), and
+  # dev is gated on Keycloak group membership, as the realm is shared.
+  api_audience       = local.is_prod_workspace ? "freepod-prod" : "freepod-dev"
+  platform_group     = local.is_prod_workspace ? "" : "freepod-dev"
   oidc_client_secret = var.app_auth_client_secrets[terraform.workspace]
 
   database_url = format(
@@ -127,19 +132,18 @@ module "office" {
 }
 
 module "caelus" {
-  source                  = "./caelus"
-  namespace               = kubernetes_namespace.caelus.metadata[0].name
-  environment             = local.environment
-  domain                  = local.domain
-  api_image               = local.api_image
-  ui_image                = local.ui_image
-  rbac_name               = "caelus-api-${kubernetes_namespace.caelus.metadata[0].name}"
-  ns_login                = kubernetes_namespace.login.metadata[0].name
-  apex_headers_middleware = module.oauth2-proxy.apex_headers_middleware
-  db_password             = var.db_password
-  tenant_domain           = local.tenant_domain
-  platform_domains        = var.platform_domains
-  reserved_handles        = var.reserved_handles
+  source           = "./caelus"
+  namespace        = kubernetes_namespace.caelus.metadata[0].name
+  environment      = local.environment
+  domain           = local.domain
+  api_image        = local.api_image
+  ui_image         = local.ui_image
+  rbac_name        = "caelus-api-${kubernetes_namespace.caelus.metadata[0].name}"
+  ns_login         = kubernetes_namespace.login.metadata[0].name
+  db_password      = var.db_password
+  tenant_domain    = local.tenant_domain
+  platform_domains = var.platform_domains
+  reserved_handles = var.reserved_handles
 
   legacy_tenant_redirects = lookup(var.legacy_tenant_redirects, terraform.workspace, [])
   mollie_api_key          = var.mollie_api_key

@@ -557,3 +557,4 @@ The phases below follow that order: everything in phase 0 merges to master and i
 ## Open Questions
 
 - Does Keycloak 26 send back-channel logouts when a user is disabled, without an explicit sign-out? This decides only the runbook wording (R1). The design and specs are the same either way.
+  **Answered (dev, 2026-12-03):** no. A disabled user kept their Keycloak session and their platform session kept answering `200` for the whole 21 s observed; their CLI refresh token was refused at once. An admin "Sign out" ended the platform session in 1.35 s. The runbook therefore signs a user out before disabling them.

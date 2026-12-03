@@ -1,11 +1,11 @@
 variable "namespace" {
   description = "Namespace to deploy into"
-  type = string
+  type        = string
 }
 
 variable "domain" {
   description = "The base domain name of Caelus (e.g. app.deprutser.be)"
-  type = string
+  type        = string
 }
 
 variable "keycloak_admin_password" {

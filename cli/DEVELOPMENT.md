@@ -317,12 +317,13 @@ already-issued access token stays valid for up to its remaining 300 seconds.
 
 ## The API status-code contract
 
-The platform's authentication statuses invert the conventional reading: `403`
-is the signal to refresh or re-authenticate, `401` is not. Which side answered
-is identified by **body shape**, not `Content-Type` — the edge's refusals are a
-bare `http.Error` with a plain-text body and no reliable content type, while
-every refusal the API itself issues is a FastAPI JSON document carrying
-`detail`.
+The platform edge refuses as RFC 6750 §3 describes, with a
+`WWW-Authenticate: Bearer` challenge, and the client decides by its `error`:
+`401` with `invalid_token` refreshes and retries once; `401` without an error
+code stops and names the login command; `403` with `insufficient_scope` stops
+without re-authenticating, since the account lacks the environment's group. A
+`403` the API issues itself is a JSON document carrying `detail`, a permission
+error. The table is in `freepod/api.py`.
 
 Retries: safe methods only (`GET`, `HEAD`, `OPTIONS`), `MAX_ATTEMPTS = 3`
 including the first, backoff starting at 0.5s and doubling. Anything that could

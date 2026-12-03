@@ -59,6 +59,6 @@ def test_ssh_edge_empty_host_key_when_unconfigured(client, edge_settings):
 def test_ssh_edge_is_public(client, edge_settings):
     """No session required: the response is public key material."""
     edge_settings()
-    resp = client.get("/api/ssh", headers={"X-Auth-Request-Email": ""})
+    resp = client.get("/api/ssh", headers={"X-Freepod-Email": ""})
     assert resp.status_code == 200
     assert resp.json()["host_key"] == {"ssh-ed25519": EDGE_BLOB}

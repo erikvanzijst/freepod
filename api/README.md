@@ -45,32 +45,31 @@ deployment lifecycle operations. Both call the same service layer.
 
 ## Authentication
 
-Most API endpoints require the `X-Auth-Request-Email` header and return `404`
-when it is absent. In production, Traefik routes requests through oauth2-proxy,
-which injects it after Keycloak authentication (the `freepod` realm, one
-session client per environment, dev additionally group-gated), together with
-`X-Auth-Request-User`, the Keycloak subject; in local development the frontend
-sets both, deriving the subject from the email. The backend trusts the headers
-unconditionally. `get_current_user` (`app/deps.py`) resolves the caller to the
-user record bound to the subject (`user.keycloak_subject`); failing that, it
-adopts a record that has no subject yet and holds the email, binding the
-subject to it; failing that, it creates a record with both. A bound record is
-never reached by email, a changed email is updated on the record in place, and
-a request that would leave two live records holding one address is refused with
-`409`. `GET /api/me` is the session initialization endpoint. Non-browser
-clients present a Keycloak access token as `Authorization: Bearer`; the edge
-verifies it and injects the same headers from its claims, so the API cannot
-tell a token request from a browser one — and on `dev.freepod.eu` a `401` can
-mean "not in the `freepod-dev` group" as much as "no credential".
+Most API endpoints require a caller and return `404` when there is none. In
+production the platform edge, app-auth's verifier, authenticates the browser's
+session or a Keycloak access token presented as `Authorization: Bearer` (the
+CLI's), and sends the caller as `X-Freepod-User` (the Keycloak subject),
+`X-Freepod-Email`, `X-Freepod-Name` and `X-Freepod-Credential` (`session` or
+`bearer`). Anonymous requests to protected paths never reach the API: the edge
+answers `401` (or redirects a browser navigation to sign in), and on
+`dev.freepod.eu` a token of a user outside `freepod-dev` gets `403`. In local
+development the frontend sends the email and credential headers itself. The
+backend trusts the headers unconditionally, and takes the identity only
+together with a credential kind. `get_current_user` (`app/deps.py`) resolves
+the caller to the user record bound to the subject (`user.keycloak_subject`);
+failing that, it adopts a record that has no subject yet and holds the email,
+binding the subject to it; failing that, it creates a record with both. A
+bound record is never reached by email, a changed email is updated on the
+record in place, and a request that would leave two live records holding one
+address is refused with `409`. `GET /api/me` is the session initialization
+endpoint.
 
 A request with an email and no subject resolves by email alone and binds
 nothing. That path exists for tests and local development only: the edge always
-sends a subject on the routes it authenticates, and the routes it skips must not
-identify a caller from either header (see the footgun below).
+sends a subject with an identity.
 
-Spec: [auth-header-integration](../openspec/specs/auth-header-integration/spec.md),
+Spec: [platform-authentication](../openspec/specs/platform-authentication/spec.md),
 [caller-identity-resolution](../openspec/specs/caller-identity-resolution/spec.md),
-[oauth2-proxy-deployment](../openspec/specs/oauth2-proxy-deployment/spec.md),
 [keycloak-deployment](../openspec/specs/keycloak-deployment/spec.md),
 [keycloak-user-realm](../openspec/specs/keycloak-user-realm/spec.md),
 [oauth2-token-auth](../openspec/specs/oauth2-token-auth/spec.md),
@@ -78,20 +77,20 @@ Spec: [auth-header-integration](../openspec/specs/auth-header-integration/spec.m
 [user-endpoint-authorization](../openspec/specs/user-endpoint-authorization/spec.md),
 [product-endpoint-authorization](../openspec/specs/product-endpoint-authorization/spec.md) ·
 Rationale:
-[add-keycloak-oauth2-proxy](../openspec/changes/archive/2026-03-10-add-keycloak-oauth2-proxy/design.md),
-[add-oauth2-token-auth](../openspec/changes/archive/2026-08-10-add-oauth2-token-auth/design.md)
+[add-oauth2-token-auth](../openspec/changes/archive/2026-08-10-add-oauth2-token-auth/design.md),
+[platform-auth-on-app-auth](../openspec/changes/platform-auth-on-app-auth/design.md)
 
-### Public endpoints and the production `skip-auth` footgun
+### Public endpoints
 
 Several read-only endpoints are intentionally anonymous (no
-`get_current_user` dependency) so the public landing page can work
-before/without per-request auth:
+`get_current_user` dependency) so the public landing page works without a
+session:
 
 - Products & templates: `GET /api/products`, `GET /api/products/{id}`,
   `GET /api/products/{id}/templates`,
   `GET /api/products/{id}/templates/{tid}`,
   `GET /api/products/{id}/icon`, `GET /api/products/{id}/listing`,
-  `GET /api/products/{id}/releases`
+  `GET /api/products/{id}/releases`, `GET /api/products/{slug}/project-schema`
 - Plans: `GET /api/products/{id}/plans`, `GET /api/plans/{id}`,
   `GET /api/plans/{id}/templates`
 - CNAME target: `GET /api/cname-target`
@@ -100,62 +99,24 @@ before/without per-request auth:
   `GET /api/openapi.json`
 - Static files: `GET /api/static/*` (including product icons)
 
-`POST /api/webhooks/*` is public in the app and deliberately *absent* from
-`skip_auth_routes`: it reaches FastAPI through its own ingress
-(`tf/app/caelus/ingress.tf`), which never passes through the forward-auth
-middleware. Mollie POSTs there with no session, so the route bypasses the edge
-gate rather than being excused from it.
+In production the platform edge (app-auth's verifier as Traefik forward-auth)
+refuses anonymous requests before they reach FastAPI, except on the paths in
+[`tf/app/caelus/platform-public-paths.json`](../tf/app/caelus/platform-public-paths.json),
+which apply to every method. A signed-in caller's request to a public path
+still carries its identity, and an anonymous one carries none, because every
+route to the API strips client-supplied identity headers first.
+`tests/test_public_paths.py` fails when that list and the route table
+disagree, so a public endpoint added or removed here updates the file in the
+same change.
 
-`GET /api/me` is a related special case: it *does* run
-`get_current_user`, returning the user when the header is present and
-`404` when anonymous — that `404` is the signal the SPA uses to show the
-landing page instead of the dashboard.
+`/api/webhooks/*` and `/api/registry/token` have their own Ingresses without
+forward-auth: their callers authenticate in the request itself.
 
-The authoritative public list is the union of "no `get_current_user` in
-the route" (this codebase) and oauth2-proxy's `skip_auth_routes`
-(`tf/app/login/main.tf`). Those two **must** match — see the footgun
-below.
-
-In production there are **two authentication layers in series**:
-
-1. **Edge** (Traefik forward-auth → oauth2-proxy): rejects anonymous
-   requests *before they reach FastAPI* and injects a trusted
-   `X-Auth-Request-Email`.
-2. **App** (`Depends(get_current_user)`): authorizes using that header.
-
-Because the edge gate runs first, marking an endpoint public in the
-FastAPI code is **not sufficient** to make it anonymously reachable in
-production — the edge would still block it. The genuinely-public routes
-are therefore *also* listed in oauth2-proxy's `skip_auth_routes` (see
-`tf/app/login/main.tf`).
-
-**⚠️ Footgun:** `skip_auth_routes` bypasses oauth2-proxy entirely for
-matching requests, which has two dangerous consequences:
-
-- **No trusted identity, no sanitization.** oauth2-proxy does not inject
-  `X-Auth-Request-Email` or `X-Auth-Request-User` on skipped routes, *and* it
-  does not strip client-supplied ones. Never read either for authorization on
-  any endpoint matched by a skip rule — a caller could spoof them.
-- **Bearer tokens are ignored, not rejected.** The same bypass applies to
-  `Authorization: Bearer`: a skipped route neither verifies the token nor
-  derives an identity from it, so the request is anonymous no matter how
-  valid the token is. A skipped route therefore cannot be made to behave
-  differently for an authenticated client, and group gating on
-  `dev.freepod.eu` does not apply to it either.
-- **Two lists that must stay in sync.** Whether an endpoint is public is
-  decided in *two* places — the FastAPI dependency (app layer) and the
-  `skip_auth_routes` regexes (edge layer, in Terraform) — and they can
-  drift:
-  - Adding `Depends(get_current_user)` to a route still in the skip list
-    makes it permanently anonymous in prod (the API `404`s every call).
-  - Adding a new sensitive route under an overly-broad skip regex (e.g.
-    `^/api/static/.*`, or a loose `^/api/products`) makes it anonymously
-    reachable *and* identity-spoofable.
-
-Keep skip regexes **anchored and narrow** (e.g. `GET=^/api/products$`,
-`GET=^/api/products/[0-9]+/plans$`) and treat any change to which
-endpoints are public as one that must be mirrored in **both** the API
-code and `tf/app/login/main.tf`.
+The edge sends the caller as `X-Freepod-User` (Keycloak subject),
+`X-Freepod-Email`, `X-Freepod-Name` (percent-encoded) and
+`X-Freepod-Credential` (`session` or `bearer`); `app/deps.py` accepts the
+identity only with a credential kind. Spec:
+[platform-authentication](../openspec/specs/platform-authentication/spec.md).
 
 ### CLI authentication
 

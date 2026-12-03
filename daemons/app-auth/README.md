@@ -1,4 +1,4 @@
-# app-auth — "Sign in with Freepod" for tenant apps
+# app-auth — "Sign in with Freepod" for tenant apps and the platform
 
 A deployment whose chart renders the app-auth middlewares and that has
 `auth.enabled` (a user value, or a system value of its template) gets verified
@@ -47,6 +47,24 @@ list, which the API edits. It has three roles:
   the app a logout token for that `sid`. The API sends the logout tokens
   that end every session of someone an owner removes.
 
+**The platform host** (`APP_AUTH_PLATFORM_URL`'s host: `freepod.eu`,
+`dev.freepod.eu`) is the dashboard and its API, behind the verifier like an app
+but known from configuration, never from the database. The broker signs
+browsers in to it without consent, access list or branding, and when
+`APP_AUTH_PLATFORM_GROUP` is set (development: `freepod-dev`) only for members
+of that group, read from the ID token's `groups` claim. Its sessions last 12
+hours, so every renewal re-runs Keycloak's checks and the group gate. There,
+and only there, the verifier also accepts a Keycloak access token in
+`Authorization: Bearer` (the CLI's): RS256, signed by a key from the realm's
+JWKS, the realm's issuer, `aud` naming `APP_AUTH_API_AUDIENCE`, `typ: Bearer`, a
+verified email and the group. A bearer token decides the request alone.
+Refusals follow RFC 6750: `401` with `error="invalid_token"`, `403` with
+`error="insufficient_scope"` for the group, `401` without an error code for no
+credential, and `503` while the keys have never been fetched. Unknown key IDs
+refetch the keys at most every 30 seconds. Every identified request also
+carries `X-Freepod-Credential: session` or `bearer`. Public paths must be in
+canonical form (no dot or empty segments, no encoded `/`, `\` or `.`).
+
 **Logout** (`/.freepod/auth/logout?rd=…`) clears the app host's session, then
 goes through the broker's `/logout` to Keycloak's end-session endpoint, so the
 next sign-in asks for credentials and can pick another account. Keycloak
@@ -73,14 +91,16 @@ Spec: [app-auth-verifier](../../openspec/specs/app-auth-verifier/spec.md),
 [app-studio-access](../../openspec/specs/app-studio-access/spec.md),
 [app-oidc-provider](../../openspec/specs/app-oidc-provider/spec.md),
 [app-oidc-chart-contract](../../openspec/specs/app-oidc-chart-contract/spec.md),
-[app-sign-out](../../openspec/specs/app-sign-out/spec.md) ·
+[app-sign-out](../../openspec/specs/app-sign-out/spec.md),
+[platform-authentication](../../openspec/specs/platform-authentication/spec.md) ·
 Rationale: [app-authentication](../../openspec/changes/archive/2026-09-28-app-authentication/design.md),
 [app-auth-owner-and-preview](../../openspec/changes/archive/2026-10-16-app-auth-owner-and-preview/design.md),
-[app-oidc-provider](../../openspec/changes/archive/2026-10-26-app-oidc-provider/design.md)
+[app-oidc-provider](../../openspec/changes/archive/2026-10-26-app-oidc-provider/design.md),
+[platform-auth-on-app-auth](../../openspec/changes/platform-auth-on-app-auth/design.md)
 
 ## Coupling
 
-This service is coupled to four things outside its directory, deliberately and
+This service is coupled to five things outside its directory, deliberately and
 each with a test that fails when one side moves:
 
 1. **The charts' middlewares** (`templates/app-auth.yaml` in the `custom` and
@@ -103,6 +123,11 @@ each with a test that fails when one side moves:
    derived from this broker's Keycloak client secret (`brand.go`).
    `brand_test.go` and the provider's `VectorCheck`, run by the Keycloak image
    build, pin the same vectors.
+5. **The platform's middlewares** (`tf/app/caelus/ingress.tf`): `strip-identity`
+   first on every API route, and `platform-auth` listing `identityHeaders` plus
+   `X-Freepod-Credential`, `X-Freepod-Scope` and `Authorization` in
+   `authResponseHeaders`, with `trustForwardHeader` unset. `traefik_test.go`
+   runs the same configuration.
 
 ## Keys
 

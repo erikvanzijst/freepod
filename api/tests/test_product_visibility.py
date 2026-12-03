@@ -24,7 +24,7 @@ from tests.conftest import (
 
 # An empty auth header is what an unauthenticated visitor sends; it overrides
 # the admin header the `client` fixture applies by default.
-ANONYMOUS = {"X-Auth-Request-Email": ""}
+ANONYMOUS = {"X-Freepod-Email": ""}
 
 CLI_USER_EMAIL = "cli-test@example.com"
 

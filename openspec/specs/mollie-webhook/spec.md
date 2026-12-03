@@ -5,7 +5,7 @@
 Define the POST /api/webhooks/mollie endpoint, first and recurring payment
 handling, idempotency guarantees, and webhook lookup chains.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Webhook endpoint receives Mollie payment notifications
 

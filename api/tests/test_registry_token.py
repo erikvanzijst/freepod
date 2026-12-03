@@ -118,7 +118,7 @@ def test_the_header_exchange_issues_a_token(client, owner, signing_key):
 
 
 def test_no_session_identity_is_needed(client, owner, signing_key):
-    client.headers.pop("X-Auth-Request-Email", None)
+    client.headers.pop("X-Freepod-Email", None)
     assert _access(_form(client, owner, scope=f"repository:u/{owner}:pull"), signing_key)
 
 

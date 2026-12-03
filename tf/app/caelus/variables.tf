@@ -9,12 +9,7 @@ variable "environment" {
 }
 
 variable "ns_login" {
-  description = "The namespace oauth2-login is deployed into"
-  type        = string
-}
-
-variable "apex_headers_middleware" {
-  description = "Traefik reference to the Middleware that sets the apex's response headers (tf/app/login)."
+  description = "The login namespace (oauth2-proxy, app-auth)"
   type        = string
 }
 

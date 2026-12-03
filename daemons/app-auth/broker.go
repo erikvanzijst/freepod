@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/subtle"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -77,6 +78,9 @@ type identity struct {
 	// KeycloakSID is the Keycloak session the user signed in with, which
 	// every app session issued from this sign-in names (app-sign-out).
 	KeycloakSID string
+	// Groups is the ID token's `groups` claim as sent, read only for the
+	// platform host's group gate and never passed on.
+	Groups json.RawMessage
 }
 
 // authParams are what a sign-in passes on to Keycloak: an OIDC client's
@@ -119,6 +123,10 @@ type broker struct {
 	// platformURL is where product icons are served from (/api/static/);
 	// empty leaves icons off the sign-in page.
 	platformURL string
+	// platformHost is the platform's own host, served without a deployment
+	// record; platformGroup, when set, is the group its users must be in.
+	platformHost  string
+	platformGroup string
 	// oidc is the OpenID Provider; nil leaves its routes out.
 	oidc *provider
 	// logoutClient sends apps their logout tokens; signOuts tracks the
@@ -173,7 +181,7 @@ func (b *broker) start(w http.ResponseWriter, r *http.Request) {
 		b.internal(w, "sealing flow", err)
 		return
 	}
-	target, err := b.auth.authURL(f.State, f.OIDCNonce, f.Verifier, authParams{brand: b.brand(ctx, app.ID, host)})
+	target, err := b.auth.authURL(f.State, f.OIDCNonce, f.Verifier, authParams{brand: b.appBrand(ctx, app, host)})
 	if err != nil {
 		b.log.Error("identity provider unavailable", "err", err)
 		b.errorPage(w, http.StatusServiceUnavailable, "Sign-in is temporarily unavailable", "Something on our side isn't answering. Please try again in a moment.")
@@ -222,7 +230,14 @@ func (b *broker) callback(w http.ResponseWriter, r *http.Request) {
 	}
 
 	app, ok := b.eligible(ctx, w, f.Host)
-	if !ok || !b.admits(ctx, w, app, f.Host, id) || !b.withHandle(ctx, w, &id) {
+	if !ok {
+		return
+	}
+	if app.Platform {
+		b.platformCallback(ctx, w, app, f, id)
+		return
+	}
+	if !b.admits(ctx, w, app, f.Host, id) || !b.withHandle(ctx, w, &id) {
 		return
 	}
 	consented, err := b.consented(ctx, app.ID, id.Sub, claimsFor(id))
@@ -292,6 +307,10 @@ func (b *broker) consent(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if app.Platform {
+		b.errorPage(w, http.StatusBadRequest, "This page expired", "Nothing was shared. Go back to the app and sign in again.")
+		return
+	}
 	// The app at this hostname may have been replaced while the page was open;
 	// consent given to one deployment is never recorded against another.
 	if app.ID != pc.DeploymentID {
@@ -350,7 +369,7 @@ func (b *broker) logout(w http.ResponseWriter, r *http.Request) {
 		b.internal(w, "sealing logout state", err)
 		return
 	}
-	target, err := b.auth.endSessionURL(state, b.loginURL+"/signed-out", b.brand(ctx, app.ID, host))
+	target, err := b.auth.endSessionURL(state, b.loginURL+"/signed-out", b.appBrand(ctx, app, host))
 	if err != nil {
 		b.log.Error("identity provider unavailable", "err", err)
 		b.errorPage(w, http.StatusServiceUnavailable, "Sign-out is temporarily unavailable", "Something on our side isn't answering. Please try again in a moment.")
@@ -384,6 +403,9 @@ func (b *broker) signedOut(w http.ResponseWriter, r *http.Request) {
 // an auth-enabled deployment, answers the browser itself -- never with a
 // redirect, so the broker cannot be used to bounce anyone anywhere.
 func (b *broker) eligible(ctx context.Context, w http.ResponseWriter, host string) (headerApp, bool) {
+	if b.platformHost != "" && host == b.platformHost {
+		return headerApp{Platform: true}, true
+	}
 	app, ok, err := resolveHeaderApp(ctx, b.store, host, b.tenantDomain)
 	if err != nil {
 		b.internal(w, "checking eligibility", err)
@@ -394,6 +416,33 @@ func (b *broker) eligible(ctx context.Context, w http.ResponseWriter, host strin
 		return headerApp{}, false
 	}
 	return app, true
+}
+
+// platformCallback finishes a sign-in to the platform host: the group gate
+// where one is configured, then a code. The platform is the first party, so
+// there is no consent page and no access list.
+func (b *broker) platformCallback(ctx context.Context, w http.ResponseWriter, app headerApp, f flow, id identity) {
+	if b.platformGroup != "" && !memberOf(id.Groups, b.platformGroup) {
+		b.log.Info("platform sign-in refused", "reason", "group", "sub", id.Sub)
+		renderPage(w, http.StatusForbidden, page{chrome: b.chrome, Title: f.Host + " is for the Freepod team",
+			Message:  "You're signed in as " + id.Email + ", which is not a member of " + b.platformGroup + ". Sign out to use another account.",
+			Link:     b.loginURL + "/logout?" + url.Values{"host": {f.Host}, "rd": {"/"}}.Encode(),
+			LinkText: "Sign out"})
+		return
+	}
+	if !b.withHandle(ctx, w, &id) {
+		return
+	}
+	b.issueCode(ctx, w, app, f.Host, f.RD, f.NonceHash, id)
+}
+
+// appBrand is what Keycloak shows for a sign-in: nothing for the platform,
+// whose own pages are Keycloak's default.
+func (b *broker) appBrand(ctx context.Context, app headerApp, host string) appBrand {
+	if app.Platform {
+		return appBrand{}
+	}
+	return b.brand(ctx, app.ID, host)
 }
 
 // resolveHeaderApp finds the header app at host. A preview hostname with no
@@ -575,7 +624,8 @@ func (a *oidcAuth) endSessionURL(state, postLogoutRedirect string, brand appBran
 }
 
 // exchange trades the code for tokens, verifies the ID token, and keeps only
-// the three claims the consent page names, and the session they came from.
+// the three claims the consent page names, the session they came from, and the
+// groups the platform's group gate reads.
 // The tokens themselves go out of scope here: nothing stores them, and nothing
 // sends them anywhere.
 func (a *oidcAuth) exchange(ctx context.Context, code, verifier, nonce string) (identity, error) {
@@ -599,12 +649,13 @@ func (a *oidcAuth) exchange(ctx context.Context, code, verifier, nonce string) (
 		return identity{}, errors.New("id_token nonce mismatch")
 	}
 	var claims struct {
-		Email             string `json:"email"`
-		EmailVerified     bool   `json:"email_verified"`
-		Name              string `json:"name"`
-		PreferredUsername string `json:"preferred_username"`
-		AuthTime          int64  `json:"auth_time"`
-		SID               string `json:"sid"`
+		Email             string          `json:"email"`
+		EmailVerified     bool            `json:"email_verified"`
+		Name              string          `json:"name"`
+		PreferredUsername string          `json:"preferred_username"`
+		AuthTime          int64           `json:"auth_time"`
+		SID               string          `json:"sid"`
+		Groups            json.RawMessage `json:"groups"`
 	}
 	if err := idt.Claims(&claims); err != nil {
 		return identity{}, err
@@ -623,7 +674,7 @@ func (a *oidcAuth) exchange(ctx context.Context, code, verifier, nonce string) (
 	if claims.AuthTime > 0 {
 		authTime = time.Unix(claims.AuthTime, 0)
 	}
-	return identity{Sub: idt.Subject, Email: claims.Email, Name: name, AuthTime: authTime, KeycloakSID: claims.SID}, nil
+	return identity{Sub: idt.Subject, Email: claims.Email, Name: name, AuthTime: authTime, KeycloakSID: claims.SID, Groups: claims.Groups}, nil
 }
 
 // previewPrefix marks the live preview of an app:

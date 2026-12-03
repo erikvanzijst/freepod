@@ -93,17 +93,34 @@ def json_response(status: int, payload) -> httpx.Response:
 
 
 def text_response(status: int, body: str = "Forbidden\n") -> httpx.Response:
-    """A response the *edge* would produce.
-
-    oauth2-proxy refuses with a bare `http.Error`: a plain-text body and no
-    JSON anywhere. That difference is the only thing distinguishing an edge
-    403 from the API's own.
-    """
+    """A plain-text response with no challenge: neither the API's nor the edge's refusal shape."""
     return httpx.Response(
         status,
         content=body.encode("utf-8"),
         headers={"Content-Type": "text/plain; charset=utf-8"},
     )
+
+
+def edge_refusal(status: int, error: str | None = None, body: str = "Sign-in required.\n") -> httpx.Response:
+    """A refusal from the platform edge: an RFC 6750 Bearer challenge and a plain-text body."""
+    challenge = 'Bearer realm="freepod"' + (f', error="{error}"' if error else "")
+    return httpx.Response(
+        status,
+        content=body.encode("utf-8"),
+        headers={"Content-Type": "text/plain; charset=utf-8", "WWW-Authenticate": challenge},
+    )
+
+
+def expired() -> httpx.Response:
+    return edge_refusal(401, "invalid_token", "The access token is not valid.\n")
+
+
+def no_credential() -> httpx.Response:
+    return edge_refusal(401)
+
+
+def outside_group() -> httpx.Response:
+    return edge_refusal(403, "insufficient_scope", "This environment is for members of freepod-dev.\n")
 
 
 def sequence(*responses: httpx.Response) -> Callable[[httpx.Request], httpx.Response]:

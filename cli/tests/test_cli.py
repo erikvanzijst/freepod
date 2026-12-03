@@ -8,7 +8,7 @@ from freepod import EXIT_NOT_AUTHENTICATED, EXIT_OK, EXIT_USAGE
 from freepod.auth import load_refresh_token, store_refresh_token
 from freepod.cli import main
 
-from conftest import json_response, sequence, text_response
+from conftest import json_response, no_credential, sequence
 
 
 ME = {"id": 7, "email": "erik@example.com", "is_admin": False}
@@ -299,7 +299,7 @@ def test_the_env_option_is_hidden_but_still_accepted(capsys):
 
 
 def test_whoami_surfaces_a_401_as_not_authenticated(stub_api, cached_credential, capsys):
-    stub_api(sequence(text_response(401)))
+    stub_api(sequence(no_credential()))
 
     assert main(["whoami"]) == EXIT_NOT_AUTHENTICATED
     assert "401" in capsys.readouterr().err

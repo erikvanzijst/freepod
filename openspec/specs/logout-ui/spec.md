@@ -1,4 +1,10 @@
-## ADDED Requirements
+# logout-ui Specification
+
+## Purpose
+
+How a signed-in user signs out of the dashboard, behind the platform edge and in local development.
+
+## Requirements
 
 ### Requirement: Email chip is a dropdown menu trigger
 The email display in the AppBar top-right corner SHALL be a clickable element

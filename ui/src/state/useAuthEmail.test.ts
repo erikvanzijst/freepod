@@ -7,12 +7,12 @@ const KEY = 'caelus.auth.headers'
 afterEach(() => window.localStorage.clear())
 
 describe('useAuthHeaders', () => {
-  it('sends the email alone, so the API resolves the caller by email', () => {
+  it('sends the email alone, as a session, so the API resolves the caller by email', () => {
     const { result } = renderHook(() => useAuthHeaders())
 
     act(() => result.current.setEmail('Alice@Example.com'))
 
-    expect(getStoredAuthHeaders()).toEqual({ 'X-Auth-Request-Email': 'Alice@Example.com' })
+    expect(getStoredAuthHeaders()).toEqual({ 'X-Freepod-Email': 'Alice@Example.com', 'X-Freepod-Credential': 'session' })
   })
 
   it('forgets the email when it is cleared', () => {
@@ -27,9 +27,15 @@ describe('useAuthHeaders', () => {
   it('drops a subject stored by an earlier version', () => {
     window.localStorage.setItem(
       KEY,
-      JSON.stringify({ 'X-Auth-Request-Email': 'bob@example.com', 'X-Auth-Request-User': 'dev:bob@example.com' }),
+      JSON.stringify({ 'X-Freepod-Email': 'bob@example.com', 'X-Freepod-User': 'dev:bob@example.com' }),
     )
 
-    expect(getStoredAuthHeaders()).toEqual({ 'X-Auth-Request-Email': 'bob@example.com' })
+    expect(getStoredAuthHeaders()).toEqual({ 'X-Freepod-Email': 'bob@example.com', 'X-Freepod-Credential': 'session' })
+  })
+
+  it('treats a stored entry under the old header name as no email', () => {
+    window.localStorage.setItem(KEY, JSON.stringify({ 'X-Auth-Request-Email': 'bob@example.com' }))
+
+    expect(getStoredAuthHeaders()).toEqual({})
   })
 })

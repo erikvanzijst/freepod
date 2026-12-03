@@ -232,7 +232,7 @@ def test_optional_identity_resolves_alike_with_or_without_a_subject(client, db_s
         assert resp.status_code == 200
         return sorted(p["name"] for p in resp.json())
 
-    anonymous = names({"X-Auth-Request-Email": "", "X-Auth-Request-User": ""})
+    anonymous = names({"X-Freepod-Email": "", "X-Freepod-User": ""})
     assert anonymous == ["visible"]
     assert names(auth_header(ALICE)) == anonymous
     assert names(subjectless_header(ALICE)) == anonymous

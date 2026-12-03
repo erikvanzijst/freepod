@@ -1,4 +1,5 @@
-# app-auth: "Sign in with Freepod" for tenant apps. One process, two listeners:
+# app-auth: "Sign in with Freepod" for tenant apps and the platform host. One
+# process, two listeners:
 #
 #   :8080  the verifier, reached only in-cluster by Traefik's forward-auth from
 #          every auth-enabled custom deployment (chart: app-auth middleware);
@@ -66,8 +67,11 @@ resource "kubernetes_deployment" "app_auth" {
     labels    = local.labels
   }
 
+  # Two replicas, since app-auth fronts the platform as well as tenant apps.
+  # A pod's state is caches it rebuilds; codes, consent and ended sessions are
+  # in the database.
   spec {
-    replicas = 1
+    replicas = 2
 
     selector {
       match_labels = local.labels
@@ -117,10 +121,24 @@ resource "kubernetes_deployment" "app_auth" {
             value = var.tenant_domain
           }
 
-          # Where product icons are served, for Keycloak's app-branded sign-in page.
+          # The platform host, served without a deployment record; also where
+          # product icons are served from for Keycloak's sign-in page.
           env {
             name  = "APP_AUTH_PLATFORM_URL"
             value = "https://${var.domain}"
+          }
+
+          env {
+            name  = "APP_AUTH_API_AUDIENCE"
+            value = var.api_audience
+          }
+
+          dynamic "env" {
+            for_each = var.platform_group == "" ? [] : [var.platform_group]
+            content {
+              name  = "APP_AUTH_PLATFORM_GROUP"
+              value = env.value
+            }
           }
 
           env {
@@ -223,6 +241,21 @@ resource "kubernetes_manifest" "broker_route" {
           port = 8081
         }]
       }]
+    }
+  }
+}
+
+resource "kubernetes_pod_disruption_budget_v1" "app_auth" {
+  metadata {
+    name      = "app-auth"
+    namespace = var.namespace
+    labels    = local.labels
+  }
+
+  spec {
+    min_available = 1
+    selector {
+      match_labels = local.labels
     }
   }
 }

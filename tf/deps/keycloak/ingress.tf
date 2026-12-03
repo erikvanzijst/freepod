@@ -3,7 +3,7 @@ resource "kubernetes_ingress_v1" "keycloak" {
     name      = "keycloak"
     namespace = var.namespace
     annotations = {
-      "kubernetes.io/ingress.class"                         = "traefik"
+      "kubernetes.io/ingress.class" = "traefik"
       # "traefik.ingress.kubernetes.io/router.entrypoints" = "websecure"
     }
   }

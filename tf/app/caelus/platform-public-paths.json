@@ -1,0 +1,19 @@
+[
+  "^/api/docs/?$",
+  "^/api/redoc/?$",
+  "^/api/openapi\\.json$",
+  "^/api/products/?$",
+  "^/api/products/[0-9]+/?$",
+  "^/api/products/[0-9]+/templates/?$",
+  "^/api/products/[0-9]+/templates/[0-9]+/?$",
+  "^/api/products/[0-9]+/icon/?$",
+  "^/api/products/[0-9]+/listing/?$",
+  "^/api/products/[0-9]+/releases/?$",
+  "^/api/products/[0-9]+/plans/?$",
+  "^/api/products/[a-z0-9-]+/project-schema/?$",
+  "^/api/plans/[0-9]+/?$",
+  "^/api/plans/[0-9]+/templates/?$",
+  "^/api/cname-target/?$",
+  "^/api/ssh/?$",
+  "^/api/static/.*"
+]

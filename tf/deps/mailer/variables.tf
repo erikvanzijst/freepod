@@ -1,6 +1,6 @@
 variable "namespace" {
   description = "Namespace to deploy into"
-  type = string
+  type        = string
 }
 
 variable "smtp_host" {
