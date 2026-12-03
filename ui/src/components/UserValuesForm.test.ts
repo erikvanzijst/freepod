@@ -364,10 +364,16 @@ describe('formatFieldError', () => {
     expect(formatFieldError(message, field)).toBe('Must be at most 72 characters')
   })
 
+  it('answers a rejected pattern with the rules the description states', () => {
+    const message = 'vars.PHOTOPRISM_ADMIN_PASSWORD: failed constraint "pattern"'
+    const described = { ...field, description: 'Use a digit and a symbol.' }
+    expect(formatFieldError(message, described)).toBe('Use a digit and a symbol.')
+  })
+
   it('reports a rejected pattern without naming the property', () => {
     const message = 'vars.PHOTOPRISM_ADMIN_PASSWORD: failed constraint "pattern"'
     const result = formatFieldError(message, field)
-    expect(result).toBe('Contains characters that are not allowed')
+    expect(result).toBe('Not in the required format')
     expect(result).not.toContain('PHOTOPRISM_ADMIN_PASSWORD')
   })
 

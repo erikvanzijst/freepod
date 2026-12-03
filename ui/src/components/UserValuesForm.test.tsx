@@ -479,7 +479,7 @@ describe('server validation errors', () => {
     )
 
     expect(screen.getByText('Must be at least 2 characters')).toBeInTheDocument()
-    expect(screen.queryByText('Contains characters that are not allowed')).not.toBeInTheDocument()
+    expect(screen.queryByText('Not in the required format')).not.toBeInTheDocument()
   })
 
   it('formats an error that matches no field rather than printing it raw', () => {
