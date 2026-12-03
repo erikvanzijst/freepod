@@ -326,9 +326,9 @@ def test_connect_prints_a_sign_in_link_and_waits(run, capsys):
     assert run(platform, ["git", "connect"]) == EXIT_OK
     captured = capsys.readouterr()
     assert captured.out == "alice\n"
-    link = next(line.strip() for line in captured.err.splitlines() if "oauth2/start" in line)
+    link = next(line.strip() for line in captured.err.splitlines() if "/.freepod/auth/login" in line)
     parsed = urlparse(link)
-    assert f"{parsed.scheme}://{parsed.netloc}{parsed.path}" == "https://freepod.eu/oauth2/start"
+    assert f"{parsed.scheme}://{parsed.netloc}{parsed.path}" == "https://freepod.eu/.freepod/auth/login"
     assert unquote(parse_qs(parsed.query)["rd"][0]) == "/settings/git?connect=github"
     assert platform.polls == 3
 
@@ -348,7 +348,7 @@ def test_connect_opens_the_browser_where_there_is_one(run, capsys, monkeypatch):
     monkeypatch.setattr("freepod.cli.detect_browser", lambda: (True, "browser available"))
     monkeypatch.setattr("freepod.cli.webbrowser.open", lambda url: opened.append(url) or True)
     run(Platform(connected=False, connect_after=1), ["git", "connect"])
-    assert len(opened) == 1 and "oauth2/start" in opened[0]
+    assert len(opened) == 1 and "/.freepod/auth/login" in opened[0]
     assert "Opened it in your browser." in capsys.readouterr().err
 
 
@@ -364,7 +364,7 @@ def test_connect_when_already_connected_prints_no_link(run, capsys):
     assert run(Platform(), ["git", "connect"]) == EXIT_OK
     captured = capsys.readouterr()
     assert captured.out == "alice\n"
-    assert "oauth2/start" not in captured.err
+    assert "/.freepod/auth/login" not in captured.err
 
 
 # --- create and setup ------------------------------------------------------
