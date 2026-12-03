@@ -80,7 +80,7 @@ Dev is cut over and verified completely before prod changes (design, *Migration 
 
 ## 9. Spec housekeeping
 
-- [ ] 9.1 Normalize the main specs `admin-list-deployments-endpoint`, `authorization-guards`, `logout-ui` and `mollie-webhook`: replace the stray `## ADDED Requirements` header with `## Requirements`, and add a `## Purpose` where missing. Verify `openspec validate platform-auth-on-app-auth --strict` reports no "archive would refuse" notes
+- [x] 9.1 Normalize the main specs `admin-list-deployments-endpoint`, `authorization-guards`, `logout-ui` and `mollie-webhook`: replace the stray `## ADDED Requirements` header with `## Requirements`, and add a `## Purpose` where missing. Verify `openspec validate platform-auth-on-app-auth --strict` reports no "archive would refuse" notes
 
 ## 10. CLI (cli/)
 

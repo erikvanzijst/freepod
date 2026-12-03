@@ -1,4 +1,10 @@
-## ADDED Requirements
+# authorization-guards Specification
+
+## Purpose
+
+The API's reusable authorization dependencies: `require_admin` and `require_self`, built on the caller the edge identifies.
+
+## Requirements
 
 ### Requirement: Admin authorization dependency
 The system SHALL provide a `require_admin` FastAPI dependency function in `api/app/deps.py` that chains off `get_current_user`. It SHALL raise `HTTPException(status_code=403, detail="Forbidden")` when the authenticated user's `is_admin` field is `False`. It SHALL return the `UserORM` instance when the user is an admin.

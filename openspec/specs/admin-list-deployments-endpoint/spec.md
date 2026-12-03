@@ -1,4 +1,10 @@
-## ADDED Requirements
+# admin-list-deployments-endpoint Specification
+
+## Purpose
+
+The administrators' listing of every live deployment across all users, at `GET /api/deployments`.
+
+## Requirements
 
 ### Requirement: Admin endpoint returns all non-deleted deployments
 `GET /api/deployments` SHALL return all deployments where `status != 'deleted'`, across all users. The response SHALL be a JSON array of `DeploymentRead` objects. Each object SHALL include the deployment's `user` (with `email`), `desired_template`, and `applied_template` relationships.
