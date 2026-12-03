@@ -37,7 +37,7 @@ Deviations from upstream's chart and compose, each forced by the platform:
   Freepod cannot receive email.
 - **No read-only root filesystem.** Upstream's chart needs per-pod ephemeral
   volumes for `/tmp` and `/app/tmp` to run that way; the image itself does not.
-- **Puma runs in single mode** (`web.workers: 0`): one process with up to 16
+- **Puma runs in single mode** (`web.workers: 0`): one process with five
   threads, where upstream forks two workers under a master. That is about
   1 GiB less at idle, which is what a deployment is billed for. OpenProject
   enables Rack::Timeout only with two or more workers, so a stuck request is
