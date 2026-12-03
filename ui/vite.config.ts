@@ -5,6 +5,7 @@ import react from '@vitejs/plugin-react'
 import { LEGAL_FILES } from './src/content/legal/files'
 import { appPageMeta, PAGE_META, renderPageMeta, SITE_URL } from './src/content/pageMeta'
 import { readCatalogApps, renderAppCard } from './og/apps'
+import { renderAppStaticPage, replaceStaticPage } from './src/content/appStaticPage'
 
 /** Publishes each legal document's markdown source at /legal/<slug>.md. */
 function legalMarkdown(): Plugin {
@@ -54,7 +55,9 @@ function securityTxt(): Plugin {
  * Renders each page's title and link-preview tags into its own HTML file:
  * `/` into index.html, and a copy of the built index.html per other page
  * (dev.html) and per catalog app (app-<slug>.html, with a card image rendered
- * from the catalog), which nginx serves for that path. Crawlers don't run JS.
+ * from the catalog), which nginx serves for that path. Crawlers don't run JS,
+ * so an app's page also carries the listing's text in place of the general
+ * static page.
  */
 function pageMeta(): Plugin {
   const placeholder = '<!--page-meta-->'
@@ -71,17 +74,22 @@ function pageMeta(): Plugin {
       if (!index || index.type !== 'asset') throw new Error('page-meta: no index.html in the bundle')
       const html = String(index.source)
       if (!html.includes(home.trimStart())) throw new Error('page-meta: built index.html lost its tags')
-      const pages = Object.values(PAGE_META).filter((meta) => meta.file !== 'index.html')
+      const pages = Object.values(PAGE_META)
+        .filter((meta) => meta.file !== 'index.html')
+        .map((meta) => ({ meta, body: html }))
       for (const app of readCatalogApps()) {
         // Hashed like any asset, so nginx can cache it as immutable.
         const card = this.emitFile({ type: 'asset', name: `og-${app.slug}.png`, source: await renderAppCard(app) })
-        pages.push(appPageMeta(app, this.getFileName(card)))
+        pages.push({
+          meta: appPageMeta(app, this.getFileName(card)),
+          body: replaceStaticPage(html, renderAppStaticPage(app, appDocs.includes(app.slug))),
+        })
       }
-      for (const meta of pages) {
+      for (const { meta, body } of pages) {
         this.emitFile({
           type: 'asset',
           fileName: meta.file,
-          source: html.replace(home.trimStart(), renderPageMeta(meta).trimStart()),
+          source: body.replace(home.trimStart(), renderPageMeta(meta).trimStart()),
         })
       }
     },

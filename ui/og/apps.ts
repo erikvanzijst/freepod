@@ -24,8 +24,13 @@ export interface CatalogApp {
   tagline?: string
   /** The description's first paragraph, for search results. */
   lead?: string
+  /** Every paragraph of the description, whitespace collapsed. */
+  paragraphs?: string[]
   category?: string
   replaces?: string
+  license?: string
+  features?: { title: string; body: string }[]
+  links?: { label: string; href: string }[]
   /** Absolute path to the icon file. */
   icon?: string
 }
@@ -42,6 +47,9 @@ interface CatalogDocument {
     category?: string
     replaces?: string
     icon?: string
+    license?: string
+    features?: { title: string; body: string }[]
+    links?: { label: string; href: string }[]
   }
 }
 
@@ -54,13 +62,21 @@ export function readCatalogApps(dir = catalogDir()): CatalogApp[] {
     .sort()
     .map((slug) => {
       const { product } = yaml.load(readFileSync(join(dir, slug, `${slug}.yaml`), 'utf8')) as CatalogDocument
+      const paragraphs = product.description
+        ?.split(/\n\s*\n/)
+        .map((paragraph) => paragraph.replace(/\s+/g, ' ').trim())
+        .filter(Boolean)
       return {
         slug,
         name: product.name,
         tagline: product.tagline,
-        lead: product.description?.split(/\n\s*\n/)[0].replace(/\s+/g, ' ').trim() || undefined,
+        lead: paragraphs?.[0],
+        paragraphs,
         category: product.category,
         replaces: product.replaces,
+        license: product.license,
+        features: product.features?.map(({ title, body }) => ({ title, body })),
+        links: product.links?.map(({ label, href }) => ({ label, href })),
         icon: product.icon ? join(dir, slug, product.icon) : undefined,
       }
     })

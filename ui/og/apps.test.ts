@@ -22,7 +22,13 @@ describe('readCatalogApps', () => {
       'product:\n  name: Demo\n  tagline: A demo.\n  description: |-\n    First\n    paragraph.\n\n    Second paragraph.\n',
     )
     expect(readCatalogApps(dir)).toEqual([
-      { slug: 'demo', name: 'Demo', tagline: 'A demo.', lead: 'First paragraph.' },
+      {
+        slug: 'demo',
+        name: 'Demo',
+        tagline: 'A demo.',
+        lead: 'First paragraph.',
+        paragraphs: ['First paragraph.', 'Second paragraph.'],
+      },
     ])
   })
 
