@@ -78,8 +78,13 @@ module "app_auth" {
   tenant_domain = local.tenant_domain
   image         = var.app_auth_image
 
-  oidc_issuer        = "https://keycloak.freepod.eu/realms/freepod"
-  oidc_client_id     = var.app_auth_client_ids[terraform.workspace]
+  oidc_issuer    = "https://keycloak.freepod.eu/realms/freepod"
+  oidc_client_id = var.app_auth_client_ids[terraform.workspace]
+
+  # Bearer tokens name this audience (tf/deps freepod-prod / freepod-dev), and
+  # dev is gated on Keycloak group membership, as the realm is shared.
+  api_audience       = local.is_prod_workspace ? "freepod-prod" : "freepod-dev"
+  platform_group     = local.is_prod_workspace ? "" : "freepod-dev"
   oidc_client_secret = var.app_auth_client_secrets[terraform.workspace]
 
   database_url = format(

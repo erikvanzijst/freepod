@@ -70,8 +70,52 @@ locals {
     "X-Auth-Request-User",
     "X-Auth-Request-Email",
   ]
+  # The API paths anonymous callers may reach, base64url (no padding) of their
+  # JSON array, as the verifier reads its `p` parameter.
+  # tests/test_public_paths.py holds the file against the API's route table.
+  platform_public_paths = jsondecode(file("${path.module}/platform-public-paths.json"))
+  platform_public_param = replace(replace(replace(base64encode(jsonencode(local.platform_public_paths)), "=", ""), "+", "-"), "/", "_")
+
   apex_headers_middleware   = "${var.namespace}-${kubernetes_manifest.apex_headers.manifest.metadata.name}@kubernetescrd"
   strip_identity_middleware = "${var.namespace}-${kubernetes_manifest.strip_identity.manifest.metadata.name}@kubernetescrd"
+}
+
+# app-auth's verifier as forward-auth for the platform host (dashboard and API).
+# authResponseHeaders lists every header the verifier may set, plus
+# Authorization and X-Freepod-Scope, which it never sets, so Traefik deletes
+# the client's copies on the way to the API. trustForwardHeader stays unset: the
+# verifier binds sessions to X-Forwarded-Host and must get Traefik's own.
+# authRequestHeaders stays unset too, so the verifier sees every header it reads
+# (Cookie, Authorization, Accept, Sec-Fetch-*, Origin).
+resource "kubernetes_manifest" "platform_auth" {
+  manifest = {
+    apiVersion = "traefik.io/v1alpha1"
+    kind       = "Middleware"
+    metadata = {
+      name      = "platform-auth"
+      namespace = var.namespace
+    }
+    spec = {
+      forwardAuth = {
+        address = "${var.app_auth_verify_url}?p=${local.platform_public_param}"
+        authResponseHeaders = [
+          "Cookie",
+          "X-Freepod-User",
+          "X-Freepod-Email",
+          "X-Freepod-Name",
+          "X-Freepod-Jwt",
+          "Remote-User",
+          "X-Forwarded-User",
+          "X-Forwarded-Email",
+          "X-Freepod-Username",
+          "X-Forwarded-Preferred-Username",
+          "X-Freepod-Credential",
+          "X-Freepod-Scope",
+          "Authorization",
+        ]
+      }
+    }
+  }
 }
 
 # Callers such as Mollie authenticate in the request itself, so no forward-auth.
