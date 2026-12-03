@@ -53,8 +53,8 @@ Freepod Traefik SHALL mark `websecure` as the default entrypoint and `web` as no
 an explicit `traefik.ingress.kubernetes.io/router.entrypoints` annotation binds `websecure` (`:443`)
 only. Application Ingresses SHALL therefore be HTTPS-only without any per-app entrypoint annotation,
 and their plain-HTTP `:80` traffic falls through to the cluster-wide redirect. Routers that must
-serve `:80` (the catch-all redirect IngressRoute, the OAuth2 endpoints, the webhook receiver) SHALL
-continue to declare their entrypoints explicitly and are unaffected by the default.
+serve `:80` (the catch-all redirect IngressRoute, the webhook receiver) SHALL continue to declare
+their entrypoints explicitly and are unaffected by the default.
 
 #### Scenario: An app Ingress without an entrypoint annotation is HTTPS-only
 - **WHEN** an Ingress with no `router.entrypoints` annotation is reconciled on freepod Traefik
@@ -62,7 +62,7 @@ continue to declare their entrypoints explicitly and are unaffected by the defau
 - **AND** its `:80` traffic is handled by the cluster-wide HTTP→HTTPS redirect
 
 #### Scenario: Explicitly-annotated routers still bind web
-- **WHEN** a router declares `web` explicitly (e.g. the redirect IngressRoute or the OAuth2 endpoints)
+- **WHEN** a router declares `web` explicitly (e.g. the redirect IngressRoute)
 - **THEN** it continues to bind `:80` regardless of the `websecure` default
 
 ### Requirement: The HTTP-01 solver Ingress is pinned to the web entrypoint

@@ -14,7 +14,7 @@ status notifications from Mollie. This endpoint SHALL:
 
 - Accept `application/x-www-form-urlencoded` POST requests
 - Parse the `id` field from the form body (Mollie payment ID, e.g. `tr_xxxxx`)
-- NOT require authentication (no `X-Auth-Request-Email` header)
+- NOT require authentication: it is routed without forward-auth and receives no identity header
 - Always return HTTP 200 OK (even for unknown payment IDs)
 - Complete within 15 seconds (Mollie's webhook timeout)
 

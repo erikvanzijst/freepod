@@ -12,7 +12,7 @@ The API SHALL answer every HTTP request whose `Host`, without its port and compa
 
 #### Scenario: Forged identity headers on a stopped app's hostname
 
-- **WHEN** a visitor sends `GET /api/users/me` with an `X-Auth-Request-Email` header to a stopped deployment's hostname
+- **WHEN** a visitor sends `GET /api/users/me` with an `X-Freepod-Email` header to a stopped deployment's hostname
 - **THEN** the response is the parking response, and no API route runs
 
 #### Scenario: The platform's own domain

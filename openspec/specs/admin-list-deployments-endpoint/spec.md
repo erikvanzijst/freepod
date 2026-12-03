@@ -22,7 +22,7 @@ The administrators' listing of every live deployment across all users, at `GET /
 - **THEN** the response status SHALL be `403`
 
 #### Scenario: Unauthenticated request
-- **GIVEN** no `X-Auth-Request-Email` header
+- **GIVEN** no `X-Freepod-Email` header
 - **WHEN** a request is sent to `GET /api/deployments`
 - **THEN** the response status SHALL be `404` (consistent with existing auth behavior)
 

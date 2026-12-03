@@ -5,6 +5,7 @@ Lets people sign up for and sign in to Freepod with their Google account, as an 
 to a Freepod password, without creating a second account for anyone who already has one.
 
 ## Requirements
+
 ### Requirement: Google is an identity provider on the Freepod realm
 
 The `freepod` realm SHALL offer Google as an OpenID Connect identity provider, declared in
@@ -125,8 +126,8 @@ Google.
 
 #### Scenario: Available to every realm client
 
-- **WHEN** a user authenticates through the production or development oauth2-proxy
-  client, a CLI client, the app-auth broker or Grafana
+- **WHEN** a user authenticates through the app-auth broker (for the dashboard or for an
+  app), a CLI client or Grafana
 - **THEN** the login page offers Google
 
 #### Scenario: Development access still requires the group

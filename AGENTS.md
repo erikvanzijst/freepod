@@ -344,7 +344,7 @@ This repository is a monorepo with:
   adopted.
   `GET /api/me` is the session initialization endpoint. The CLI uses
   `CAELUS_USER_EMAIL` with an optional `--as-user` override. Spec:
-  [auth-header-integration](openspec/specs/auth-header-integration/spec.md),
+  [platform-authentication](openspec/specs/platform-authentication/spec.md),
   [caller-identity-resolution](openspec/specs/caller-identity-resolution/spec.md),
   [user-endpoint-authorization](openspec/specs/user-endpoint-authorization/spec.md)
 

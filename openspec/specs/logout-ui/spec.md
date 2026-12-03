@@ -22,19 +22,6 @@ when no user is loaded.
 - **AND** the user clicks outside the menu
 - **THEN** the menu closes
 
-### Requirement: Production logout navigates to oauth2-proxy sign_out
-When the application is running behind oauth2-proxy (no localStorage auth
-headers), clicking "Logout" SHALL navigate the browser to the oauth2-proxy
-sign_out endpoint.
-
-#### Scenario: Logout in production
-- **WHEN** `getStoredAuthHeaders()` returns an empty object
-- **AND** the user clicks "Logout" in the dropdown menu
-- **THEN** the browser navigates to
-  `/oauth2/sign_out?rd=<encodeURIComponent(window.location.origin + '/')>`
-- **AND** the full server-side logout flow executes (Keycloak session
-  terminated, proxy cookie cleared, redirect to app, re-authentication required)
-
 ### Requirement: Local dev logout clears stored headers and reloads
 When the application is running in local development mode (localStorage auth
 headers present), clicking "Logout" SHALL clear the stored auth headers and
@@ -55,3 +42,22 @@ that removes the `caelus.auth.headers` key from `window.localStorage`.
 - **WHEN** `clearStoredAuthHeaders()` is called
 - **THEN** `window.localStorage.getItem('caelus.auth.headers')` returns `null`
 - **AND** subsequent calls to `getStoredAuthHeaders()` return `{}`
+
+### Requirement: Production logout navigates to the verifier's sign-out
+When the application is running behind the platform edge (no localStorage auth
+headers), clicking "Logout" SHALL navigate the browser to
+`/.freepod/auth/logout?rd=/`. That ends the platform session on this host and
+the user's Keycloak session, and with it every app session issued from it.
+
+#### Scenario: Logout in production
+- **WHEN** `getStoredAuthHeaders()` returns an empty object
+- **AND** the user clicks "Logout" in the dropdown menu
+- **THEN** the browser navigates to `/.freepod/auth/logout?rd=/`
+- **AND** after the identity provider's sign-out completes, the browser lands on
+  `https://<platform host>/` without a session, where the SPA shows the landing
+  page
+
+#### Scenario: Logout ends app sessions too
+- **WHEN** a user signed in to the dashboard and to a tenant app logs out of the
+  dashboard
+- **THEN** within 10 seconds their tenant app session is treated as absent

@@ -18,7 +18,7 @@ The system SHALL provide a `require_admin` FastAPI dependency function in `api/a
 - **THEN** the dependency raises HTTP 403 Forbidden with detail "Forbidden"
 
 #### Scenario: Unauthenticated request
-- **WHEN** a request without `X-Auth-Request-Email` header accesses an endpoint guarded by `require_admin`
+- **WHEN** a request without an `X-Freepod-Email` header accesses an endpoint guarded by `require_admin`
 - **THEN** the underlying `get_current_user` dependency rejects the request before `require_admin` is reached
 
 ### Requirement: Self-or-admin authorization dependency

@@ -7,7 +7,9 @@ obtained from Keycloak, instead of the browser session cookie that is the only
 credential the edge accepts today. Defines the public clients such software
 authenticates against, the grants available to it, the audience claim that makes
 its token verifiable at the edge, and the error contract it can rely on.
+
 ## Requirements
+
 ### Requirement: Public CLI clients exist per environment
 
 The system SHALL provide one public Keycloak client per Freepod environment for
@@ -48,9 +50,9 @@ interface. Loopback redirect URIs SHALL be registered without a port, so that a
 client binding an ephemeral port matches the registration.
 
 Clients SHALL direct the user to the Keycloak authorization endpoint. The
-oauth2-proxy `/oauth2/start` endpoint SHALL NOT be used for this purpose,
-because it initiates a browser cookie session rather than issuing tokens to a
-client.
+platform's `/.freepod/auth/login` endpoint SHALL NOT be used for this purpose,
+because it starts a browser session on the platform host rather than issuing
+tokens to a client.
 
 #### Scenario: Loopback redirect URIs are registered port-less
 
@@ -132,9 +134,10 @@ clipboard.
 ### Requirement: Access tokens carry an audience the edge accepts
 
 The system SHALL assign each CLI client a client scope whose audience protocol
-mapper adds that environment's oauth2-proxy client ID to the `aud` claim of
-issued access tokens: `freepod-prod` for `freepod-cli-prod` and `freepod-dev`
-for `freepod-cli-dev`.
+mapper adds that environment's API audience to the `aud` claim of issued access
+tokens: `freepod-prod` for `freepod-cli-prod` and `freepod-dev` for
+`freepod-cli-dev`. The API audience is the client ID of that environment's
+audience-only Keycloak client, and it is what the platform edge verifies.
 
 This is required because a Keycloak access token otherwise carries
 `aud: ["account"]` and identifies the requesting client only in `azp`, which
@@ -155,14 +158,20 @@ one environment SHALL NOT be accepted by the other.
 #### Scenario: An issued access token names the environment audience
 
 - **WHEN** an access token obtained through either CLI client is decoded
-- **THEN** its `aud` claim contains that environment's oauth2-proxy client ID
+- **THEN** its `aud` claim contains that environment's API audience
 
 #### Scenario: A token is not valid across environments
 
 - **WHEN** an access token issued to `freepod-cli-dev` is presented to
   `freepod.eu`
-- **THEN** the request is rejected as unauthenticated, because audience
-  verification fails
+- **THEN** the request is rejected, because audience verification fails
+
+#### Scenario: Tokens issued before the edge changed stay valid
+
+- **WHEN** a CLI holding a refresh token obtained while oauth2-proxy verified
+  tokens refreshes and calls the API after the edge moved to app
+  authentication
+- **THEN** the new access token is accepted without the user signing in again
 
 ### Requirement: Access tokens carry the claims the edge authorizes on
 
@@ -209,44 +218,6 @@ timeout and continue to obtain access tokens without re-prompting the user.
   token at the token endpoint
 - **AND** no user interaction is required
 
-### Requirement: Token errors are machine-readable
-
-The system SHALL respond to a request bearing an absent, malformed, expired or
-unverifiable token with a machine-readable HTTP status rather than an HTML login
-page, so that a non-browser client can distinguish the cases without parsing
-markup.
-
-#### Scenario: An invalid token is refused without a redirect
-
-- **WHEN** a request carries an `Authorization: Bearer` header whose token fails
-  verification
-- **THEN** the response status is `403`
-- **AND** the response is not a redirect to the Keycloak login page
-
-#### Scenario: An expired token is refused
-
-- **WHEN** a request carries a well-formed access token whose expiry has passed
-- **THEN** the request is refused
-- **AND** the client can recover by refreshing and retrying
-
-#### Scenario: A request with no credential is refused
-
-- **WHEN** a request to a protected route carries neither a session cookie nor
-  an `Authorization` header
-- **THEN** the request is refused with a `401`, matching the behavior the SPA
-  already depends on
-
-#### Scenario: An authorization failure is not distinguishable from anonymity
-
-- **WHEN** a valid, correctly-audienced token is presented by a user who is not
-  permitted on that environment, such as a non-member of `freepod-dev` on
-  `dev.freepod.eu`
-- **THEN** the response is `401`, the same status as presenting no credential
-- **AND** a client MUST NOT infer from `401` alone that re-authentication will
-  help, because re-authenticating succeeds and changes nothing
-- **AND** only `403` indicates a token that failed verification and is therefore
-  worth refreshing or re-obtaining
-
 ### Requirement: Token authentication grants no more than a browser session
 
 The system SHALL treat a bearer-authenticated request as equivalent in privilege
@@ -265,3 +236,38 @@ and has no notion of OAuth scopes.
 - **WHEN** a user wants to invalidate a credential issued to a CLI client
 - **THEN** the Keycloak account console lists the client's offline session
 - **AND** revoking it there prevents further token refresh
+
+### Requirement: Token errors follow RFC 6750
+
+The system SHALL refuse a request bearing an absent, malformed, expired or
+unverifiable token, or a valid token of a user not permitted on the environment,
+with the status and `WWW-Authenticate` challenge RFC 6750 §3 prescribes, never an
+HTML login page, so that a non-browser client can tell the cases apart without
+parsing a body.
+
+#### Scenario: An invalid token is refused without a redirect
+
+- **WHEN** a request carries an `Authorization: Bearer` header whose token fails
+  verification
+- **THEN** the response status is `401` with
+  `WWW-Authenticate: Bearer realm="freepod", error="invalid_token"`
+- **AND** the response is not a redirect to the Keycloak login page
+
+#### Scenario: An expired token is refused
+
+- **WHEN** a request carries a well-formed access token whose expiry has passed
+- **THEN** the request is refused with `401` and `error="invalid_token"`
+- **AND** the client can recover by refreshing and retrying
+
+#### Scenario: A request with no credential is refused
+
+- **WHEN** a request to a protected route carries neither a session cookie nor
+  an `Authorization` header
+- **THEN** the request is refused with a `401` whose challenge carries no error
+  code, matching the status the SPA already depends on
+
+#### Scenario: A valid token outside the environment's group is forbidden
+
+- **WHEN** a request to the development environment carries a valid token for a
+  user outside its required group
+- **THEN** the request is refused with `403` and `error="insufficient_scope"`

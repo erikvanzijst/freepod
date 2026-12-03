@@ -149,45 +149,28 @@ without SMTP fails these flows silently.
 - **AND** Keycloak emails an action-token link that allows the user to set a
   password
 
-### Requirement: Per-environment OAuth2 proxy clients are configured
-The system SHALL create one Keycloak client per Freepod environment in the
-`freepod` realm: `freepod-prod` for `freepod.eu` and `freepod-dev` for
-`dev.freepod.eu`. A single client SHALL NOT serve both environments, so that a
-session or token issued for one environment is not interchangeable with the
-other.
-
-#### Scenario: Both environment clients exist
-- **WHEN** Keycloak clients are listed for realm `freepod`
-- **THEN** clients with client IDs `freepod-prod` and `freepod-dev` exist
-- **AND** each client protocol is `openid-connect`
-- **AND** each access type is `confidential`
-
-#### Scenario: Redirect URIs are scoped to one host each
-- **WHEN** the `freepod-prod` client is inspected
-- **THEN** its valid redirect URIs reference only `freepod.eu`
-- **WHEN** the `freepod-dev` client is inspected
-- **THEN** its valid redirect URIs reference only `dev.freepod.eu`
-
-#### Scenario: Unnecessary grants are disabled
-- **WHEN** either environment client is inspected
-- **THEN** `directAccessGrantsEnabled` is `false`, because the browser flow does
-  not use the resource owner password credentials grant
-- **AND** PKCE is required with challenge method `S256`
-
 ### Requirement: Client scopes map email and groups claims
 The system SHALL assign the client scopes needed for both identity and
-authorization to each environment client. The `email` scope carries the identity
-that Freepod resolves users by; the `groups` scope carries the membership that
-per-environment access gating depends on.
+authorization to every client through which a user authenticates to the
+platform. The `email` scope carries the identity that Freepod resolves users by.
+The `groups` scope carries the membership that per-environment access gating
+depends on. It SHALL be assigned to both CLI clients and to `freepod-apps-dev`,
+and SHALL NOT be assigned to `freepod-apps-prod`, where nothing is gated.
 
 #### Scenario: Email scope is assigned
-- **WHEN** the client scopes of `freepod-prod` and `freepod-dev` are inspected
+- **WHEN** the client scopes of `freepod-cli-prod`, `freepod-cli-dev`,
+  `freepod-apps-prod` and `freepod-apps-dev` are inspected
 - **THEN** the `email` scope is assigned as a default client scope on each
 
 #### Scenario: Groups scope is assigned
-- **WHEN** the client scopes of `freepod-prod` and `freepod-dev` are inspected
-- **THEN** the `groups` scope is assigned as a default client scope on each
-- **AND** an access token issued to either client carries a `groups` claim
+- **WHEN** the client scopes of `freepod-apps-dev` are inspected
+- **THEN** the `groups` scope is assigned as a default client scope
+- **AND** an ID token issued to it carries a `groups` claim for a user who
+  belongs to any group
+
+#### Scenario: Production app client carries no groups
+- **WHEN** the client scopes of `freepod-apps-prod` are inspected
+- **THEN** the `groups` scope is not assigned
 
 #### Scenario: Group claim carries bare names
 - **WHEN** the realm's group membership protocol mapper is inspected
@@ -348,7 +331,7 @@ the `freepod` realm for non-browser API clients: `freepod-cli-prod` for
 public rather than confidential, because software distributed to end users
 cannot hold a client secret.
 
-The one-client-per-environment rule that governs the oauth2-proxy clients
+The one-client-per-environment rule that governs the `freepod-prod`/`freepod-dev` audiences
 applies here for the same reason: a token issued for one environment must not be
 usable against the other. Both CLI clients register identical loopback redirect
 URIs, so the token audience is the only thing that separates them.
@@ -378,13 +361,13 @@ URIs, so the token audience is the only thing that separates them.
 - **WHEN** the realm's clients are compared
 - **THEN** `freepod-cli-prod` and `freepod-cli-dev` are separate from
   `freepod-prod` and `freepod-dev`
-- **AND** the oauth2-proxy clients remain confidential
+- **AND** the `freepod-prod`/`freepod-dev` audiences remain confidential
 
 ### Requirement: Audience client scopes bind a token to one environment
 
 The system SHALL declare one audience client scope per environment, assigned as
 a default scope to that environment's CLI client, whose audience protocol mapper
-adds the environment's oauth2-proxy client ID to the `aud` claim of issued
+adds the environment's API audience client ID to the `aud` claim of issued
 access tokens.
 
 This exists because Keycloak's default access token carries `aud: ["account"]`
@@ -411,6 +394,11 @@ authentication, not a convenience.
 - **WHEN** an access token issued to either CLI client is decoded
 - **THEN** its `aud` claim contains exactly one Freepod environment client ID
 
+#### Scenario: No browser client receives an API audience
+- **WHEN** the default and optional client scopes of `freepod-apps-prod`,
+  `freepod-apps-dev` and `grafana` are inspected
+- **THEN** neither audience scope is assigned to any of them
+
 ### Requirement: CLI clients carry the identity and membership scopes
 
 The system SHALL assign the `email` and `groups` client scopes to both CLI
@@ -427,20 +415,6 @@ would deny every CLI request on the gated development environment.
 - **WHEN** the client scopes of either CLI client are inspected
 - **THEN** `offline_access` is available to be requested, so a client can obtain
   a durable refresh token
-
-### Requirement: Dashboard clients issue one-minute access tokens
-
-The `freepod-prod` and `freepod-dev` clients SHALL issue access tokens that expire 60 seconds after issue, matching oauth2-proxy's refresh interval. Other clients SHALL keep the realm's access token lifespan.
-
-#### Scenario: Dashboard token lifetime
-
-- **WHEN** oauth2-proxy obtains tokens from `freepod-dev`
-- **THEN** the access token expires 60 seconds after it was issued
-
-#### Scenario: CLI clients unaffected
-
-- **WHEN** a CLI client obtains an access token
-- **THEN** its lifetime is the realm's, not 60 seconds
 
 ### Requirement: Email verification gates record adoption
 
@@ -476,19 +450,25 @@ SHALL issue the same subject for a given user — that is, the realm's default p
 type, not a pairwise one.
 
 A pairwise subject is derived per client. Freepod is reached through more than one client
-per environment (a browser session client and a CLI client), so a pairwise subject would
-give one person a different identifier depending on how they connected, and the platform
-would resolve them to a different account for each. The failure is silent and looks to the
-user like the CLI and the web interface disagreeing about what they own.
+per environment (the app-authentication client the browser signs in through, and a CLI
+client), so a pairwise subject would give one person a different identifier depending on how
+they connected, and the platform would resolve them to a different account for each. The
+failure is silent and looks to the user like the CLI and the web interface disagreeing about
+what they own.
 
 #### Scenario: Subject type is public on every Freepod client
-- **WHEN** the environment session clients and CLI clients are inspected
+- **WHEN** the app-authentication clients and CLI clients are inspected
 - **THEN** none is configured to issue a pairwise subject
 
 #### Scenario: One identity presents one subject across clients
-- **WHEN** the same user authenticates through the browser client and through the CLI client
-  of one environment
+- **WHEN** the same user signs in to the dashboard through `freepod-apps-prod` and
+  authenticates through `freepod-cli-prod`
 - **THEN** the subject in both tokens is identical
+
+#### Scenario: Subjects bound under oauth2-proxy still match
+- **WHEN** a user whose platform record was bound to a subject while the dashboard signed
+  in through `freepod-prod` signs in through `freepod-apps-prod`
+- **THEN** the subject presented is the one already on their record
 
 ### Requirement: Every client issues the subject in its access tokens
 
@@ -552,3 +532,45 @@ Self-registration SHALL follow Keycloak's default flow for a realm that requires
 
 - **WHEN** a user has registered but not yet followed the verification link
 - **THEN** the account has no password, and no one can sign in to it with one
+
+### Requirement: Per-environment API audience clients are configured
+The system SHALL keep one Keycloak client per Freepod environment in the
+`freepod` realm, `freepod-prod` and `freepod-dev`, solely so their client IDs
+can be the API audience in that environment's access tokens. Neither client
+SHALL be able to obtain a token: every grant and every flow SHALL be disabled,
+and it SHALL list no redirect URI and no post-logout redirect URI.
+
+#### Scenario: Both audience clients exist
+- **WHEN** Keycloak clients are listed for realm `freepod`
+- **THEN** clients with client IDs `freepod-prod` and `freepod-dev` exist
+- **AND** each client protocol is `openid-connect`
+
+#### Scenario: No flow is enabled
+- **WHEN** either audience client is inspected
+- **THEN** the standard flow, implicit flow, direct access grants, service
+  accounts and the device authorization grant are all disabled
+- **AND** it has no valid redirect URI and no valid post-logout redirect URI
+
+#### Scenario: Signing in through an audience client fails
+- **WHEN** an authorization request names `freepod-prod` as its `client_id`
+- **THEN** Keycloak refuses it and issues no code
+
+### Requirement: Only the audience scopes put an API audience into a token
+An API audience (`freepod-prod`, `freepod-dev`) SHALL reach a token's `aud` only
+through the CLI clients' audience scopes. Because Keycloak also adds a client to
+`aud` when a token carries that client's roles, every client in the `freepod` realm
+SHALL have full scope disabled, and `freepod-prod` and `freepod-dev` SHALL define no
+client roles.
+
+#### Scenario: Full scope is off everywhere
+- **WHEN** the clients of realm `freepod` are inspected
+- **THEN** none has full scope allowed
+
+#### Scenario: Audience clients have no roles
+- **WHEN** the client roles of `freepod-prod` and `freepod-dev` are listed
+- **THEN** there are none
+
+#### Scenario: Another client's token carries no API audience
+- **WHEN** an access token issued to `grafana`, `freepod-apps-prod` or
+  `freepod-apps-dev` is decoded
+- **THEN** its `aud` contains neither `freepod-prod` nor `freepod-dev`

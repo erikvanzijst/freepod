@@ -28,7 +28,7 @@ The `GET /api/hostnames/{fqdn}` endpoint MUST be implemented as a synchronous en
 
 ### Requirement: The public route list drops the hostname check
 
-`GET /api/hostnames/{fqdn}` MUST be removed from oauth2-proxy's `skip_auth_routes`, so the
+`GET /api/hostnames/{fqdn}` MUST NOT be among the platform edge's public API paths, so the
 edge and the application agree on which routes are public. `GET /api/domains` and
 `GET /api/cname-target` remain public: neither is shaped by identity.
 
@@ -37,7 +37,7 @@ requires a caller while the edge lets anonymous requests reach it answers every 
 with a refusal that looks like a platform fault.
 
 #### Scenario: The edge and the application agree
-- **WHEN** the route table and `skip_auth_routes` are compared after this change
+- **WHEN** the route table and the platform edge's public path patterns are compared
 - **THEN** `GET /api/hostnames/{fqdn}` appears in neither as a public route
 
 ### Requirement: The hostname check answers for the authenticated caller
