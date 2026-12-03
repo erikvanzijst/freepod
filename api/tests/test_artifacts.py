@@ -104,7 +104,7 @@ def test_authenticated_caller_receives_an_upload_slot(client, s3_settings):
 
 def test_anonymous_caller_is_refused_and_gets_no_slot(client):
     # The shared fixture authenticates every request by default; strip that.
-    del client.headers["X-Auth-Request-Email"]
+    del client.headers["X-Freepod-Email"]
 
     resp = client.post("/api/artifacts")
 

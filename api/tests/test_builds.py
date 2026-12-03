@@ -158,7 +158,7 @@ def test_owner_is_not_taken_from_the_request_body(client, store, user, field):
 
 
 def test_anonymous_creation_is_refused(client, store, db_session):
-    del client.headers["X-Auth-Request-Email"]
+    del client.headers["X-Freepod-Email"]
 
     resp = _create(client, ARTIFACT, 1, headers={}, deployment_id=uuid4())
 

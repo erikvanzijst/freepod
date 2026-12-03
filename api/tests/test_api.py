@@ -73,7 +73,7 @@ def test_me_returns_404_when_header_missing(db_session):
 
 
 def test_endpoints_return_404_without_auth_header(db_session):
-    """All protected endpoints should return 404 when X-Auth-Request-Email is absent."""
+    """All protected endpoints should return 404 when X-Freepod-Email is absent."""
     def override_get_db():
         yield db_session
 

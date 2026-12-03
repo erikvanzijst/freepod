@@ -593,15 +593,16 @@ def auth_header(email: str, subject: str | None = None) -> dict[str, str]:
     so leaving the subject out would send the default caller's.
     """
     return {
-        "X-Auth-Request-Email": email,
-        "X-Auth-Request-User": subject_for(email) if subject is None else subject,
+        "X-Freepod-Email": email,
+        "X-Freepod-User": subject_for(email) if subject is None else subject,
+        "X-Freepod-Credential": "session",
     }
 
 
 def subjectless_header(email: str) -> dict[str, str]:
     """An email with no subject: local development and tests, never the edge
     (caller-identity-resolution)."""
-    return {"X-Auth-Request-Email": email, "X-Auth-Request-User": ""}
+    return {"X-Freepod-Email": email, "X-Freepod-User": "", "X-Freepod-Credential": "session"}
 
 
 ADMIN_EMAIL = "test@example.com"

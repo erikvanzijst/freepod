@@ -18,7 +18,7 @@ from app.models import (
 )
 from tests.conftest import client  # noqa: F401
 
-ANONYMOUS = {"X-Auth-Request-Email": ""}
+ANONYMOUS = {"X-Freepod-Email": ""}
 SUMMARY_FIELDS = {"id", "name", "slug", "icon_url", "tagline", "template_id"}
 LISTING_ONLY = {"license", "features", "links", "screenshots"}
 

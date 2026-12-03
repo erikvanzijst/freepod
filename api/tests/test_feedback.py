@@ -182,7 +182,7 @@ def test_anonymous_feedback_is_refused(user, db_session):
     resp = user.post(
         "/api/feedback",
         data={"topic": "bug", "message": "hi", "page": "/"},
-        headers={"X-Auth-Request-Email": "", "X-Auth-Request-User": ""},
+        headers={"X-Freepod-Email": "", "X-Freepod-User": ""},
     )
     assert resp.status_code == 404
     assert _rows(db_session) == []
