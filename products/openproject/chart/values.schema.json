@@ -213,6 +213,33 @@
           ],
           "additionalProperties": false
         },
+        "upgrade": {
+          "type": "object",
+          "properties": {
+            "image": {
+              "type": "object",
+              "properties": {
+                "repository": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "digest": {
+                  "type": "string",
+                  "pattern": "^sha256:[0-9a-f]{64}$"
+                }
+              },
+              "required": [
+                "repository",
+                "digest"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "image"
+          ],
+          "additionalProperties": false
+        },
         "auth": {
           "type": "object",
           "properties": {
@@ -244,6 +271,7 @@
       },
       "required": [
         "image",
+        "upgrade",
         "auth",
         "persistence"
       ],

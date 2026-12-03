@@ -82,7 +82,7 @@ export function formatFieldError(error: string, field: SchemaField): string {
     case 'maximum':
       return field.maximum !== undefined ? `Must be at most ${field.maximum}` : 'Too large'
     case 'pattern':
-      return 'Contains characters that are not allowed'
+      return field.description || 'Not in the required format'
     case 'type':
       return `Must be a ${field.type}`
     case 'required':
@@ -470,8 +470,8 @@ export function UserValuesForm({
         candidates.find((f) => error.toLowerCase().includes(f.path.toLowerCase())) ??
         shownFields.find((f) => f.path.toLowerCase().startsWith(`${location}.`))
       if (field) {
-        // First wins: an empty value fails minLength and pattern alike, and
-        // "not allowed" is the wrong thing to say about nothing.
+        // First wins: an empty value fails minLength and pattern alike, and the
+        // pattern's complaint is the wrong thing to say about nothing.
         newErrors[field.path] ??= formatFieldError(error, field)
       } else {
         stranded.push(error)

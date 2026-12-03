@@ -42,8 +42,8 @@ persistence:
 # workers, about 1 GiB less at idle. Threads at upstream's defaults.
 web:
   workers: 0
-  minThreads: 4
-  maxThreads: 16
+  minThreads: 5
+  maxThreads: 5
   # Measured idle: ~720Mi resident and ~6m.
   resources:
     requests:
@@ -86,9 +86,17 @@ hocuspocus:
 
 postgres:
   image:
-    repository: docker.io/library/postgres
-    tag: "17"
+    # openproject/postgres is the official image with pgvector: OpenProject 18
+    # creates the vector extension during its migrations.
+    repository: docker.io/openproject/postgres
+    tag: "18"
     pullPolicy: IfNotPresent
+  # Moves a PostgreSQL 17 cluster from the volume root (chart 0.2.x) to
+  # 18/docker with pg_upgrade before the server starts.
+  upgrade:
+    image:
+      repository: docker.io/tianon/postgres-upgrade
+      digest: sha256:22d174a31faf87b0d8db39019a876e0d5b90162b99c066b05d2530ca7a786db3
   auth:
     username: openproject
     database: openproject

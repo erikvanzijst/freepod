@@ -26,6 +26,16 @@ spec:
   {{- end }}
 ---
 apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-postgres-upgrade
+  labels:
+    {{- include "openproject.labels" . | nindent 4 }}
+data:
+  pg-upgrade-17-to-18.sh: |-
+    {{- .Files.Get "files/pg-upgrade-17-to-18.sh" | nindent 4 }}
+---
+apiVersion: v1
 kind: Service
 metadata:
   name: {{ .Release.Name }}-postgres
@@ -59,14 +69,22 @@ spec:
     spec:
       automountServiceAccountToken: false
       initContainers:
-        # storage-chart-contract: initdb refuses a fresh volume's lost+found.
-        - name: lost-found
-          image: {{ .Values.postgres.image.repository }}:{{ .Values.postgres.image.tag }}
-          imagePullPolicy: {{ .Values.postgres.image.pullPolicy }}
-          command: ["sh", "-c", "rmdir /var/lib/postgresql/data/lost+found 2>/dev/null || true"]
+        - name: upgrade
+          image: {{ .Values.postgres.upgrade.image.repository }}@{{ .Values.postgres.upgrade.image.digest }}
+          imagePullPolicy: IfNotPresent
+          command: ["bash", "/scripts/pg-upgrade-17-to-18.sh"]
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Release.Name }}-db
+                  key: POSTGRES_USER
           volumeMounts:
             - name: data
-              mountPath: /var/lib/postgresql/data
+              mountPath: /var/lib/postgresql
+            - name: upgrade-script
+              mountPath: /scripts
+              readOnly: true
       containers:
         - name: postgres
           image: {{ .Values.postgres.image.repository }}:{{ .Values.postgres.image.tag }}
@@ -105,7 +123,9 @@ spec:
             failureThreshold: 6
           volumeMounts:
             - name: data
-              mountPath: /var/lib/postgresql/data
+              # Mounted above the image's PGDATA (18/docker beneath it), as
+              # upstream's compose mounts it.
+              mountPath: /var/lib/postgresql
           {{- with .Values.postgres.resources }}
           resources:
             {{- toYaml . | nindent 12 }}
@@ -114,3 +134,6 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: postgres-data
+        - name: upgrade-script
+          configMap:
+            name: {{ .Release.Name }}-postgres-upgrade

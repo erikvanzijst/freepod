@@ -1,3 +1,14 @@
+- version: "18.0.0"
+  notes: |-
+    A big release: sprints get their own report, work packages get labels, and moving your data in is easier than ever.
+
+    - Every sprint now has a report page with burndown and burnup charts
+    - Label work packages across projects, and filter by them
+    - Import work packages from CSV files, or migrate from Jira with links, sub-tasks, sprints and tracked time included
+    - Meetings: vote on agenda items, split long items into slides, and search the minutes
+    - The forums module is back, with mentions and a "mark as solved" button
+    - Work package types can have per-project variants with their own fields and workflow
+    - Includes 40 security fixes across this release and the maintenance release it follows
 - version: "17.9.8"
   notes: |-
     A maintenance release with eight security fixes.
