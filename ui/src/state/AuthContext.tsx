@@ -3,9 +3,7 @@ import type { PropsWithChildren } from 'react'
 import type { User } from '../api/types'
 import { getMe } from '../api/endpoints'
 import { useAuthHeaders } from './useAuthEmail'
-
-/** True when running behind Keycloak/oauth2-proxy (auth handled by proxy). */
-const proxyAuth = Boolean(import.meta.env.VITE_KEYCLOAK_ACCOUNT_URL)
+import { behindPlatformEdge, markSignedIn } from './platformSession'
 
 interface AuthState {
   user: User | null
@@ -34,14 +32,12 @@ export function AuthProvider({ children }: PropsWithChildren) {
     setLoading(true)
     try {
       const me = await getMe()
+      markSignedIn()
       setUser(me)
     } catch {
-      // Anonymous, or an expired session: render the public landing page.
-      // We no longer force a reload into Keycloak here — the landing serves
-      // at the same root path, and login is initiated explicitly via the
-      // landing CTA (see useStartSignup). In production this relies on the
-      // edge no longer rewriting anonymous 401s into redirects; in local
-      // dev there is no proxy and /api/me simply 404s without a header.
+      // Anonymous: render the public landing page. A browser that had a
+      // session signs in again from the request layer instead (platformSession).
+      // In local development /api/me answers 404 without the email header.
       setUser(null)
     } finally {
       setLoading(false)
@@ -49,9 +45,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, [])
 
   // On mount and whenever email changes, try /api/me.
-  // Without proxy auth, skip the call when no email is set — show the dialog.
+  // In local development, skip the call when no email is set — show the dialog.
   useEffect(() => {
-    if (!proxyAuth && !email) {
+    if (!behindPlatformEdge && !email) {
       setUser(null)
       setLoading(false)
       return

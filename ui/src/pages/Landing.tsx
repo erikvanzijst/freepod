@@ -14,7 +14,7 @@ import useStartSignup from '../components/landing/useStartSignup'
 
 /**
  * Anonymous, conversion-focused landing page shown at the root path when the
- * visitor is not authenticated. In local dev (no oauth2-proxy) the CTA opens
+ * visitor is not authenticated. In local dev (no platform edge) the CTA opens
  * the email dialog so you can still enter the app; in production it kicks off
  * the Keycloak sign-in/registration flow.
  */

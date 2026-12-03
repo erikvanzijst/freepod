@@ -54,11 +54,11 @@ Dev is cut over and verified completely before prod changes (design, *Migration 
 
 ## 6. UI (ui/)
 
-- [ ] 6.1 Set the `freepod.auth.signedIn` localStorage flag on every successful `GET /api/me` (only when behind the platform edge), and release this on its own while oauth2-proxy is still in front. Verify a unit test for the flag, and that the flag appears in the browser on dev after signing in
-- [ ] 6.2 Sign-in: `useStartSignup` (and any other `/oauth2/start` caller, such as `Landing.tsx`) navigates to `/.freepod/auth/login?rd=<encoded same-host path>`. Sign-out: `AppShell` navigates to `/.freepod/auth/logout?rd=/`. Verify unit tests assert the exact URLs, and `rd` is a path, never an absolute URL
-- [ ] 6.3 401 recovery in the request layer per D11: clear the flag before navigating, navigate once, otherwise propagate. Verify tests: flag set + 401 → one navigation with the current path; flag absent + 401 → no navigation; a second 401 after a fresh load → no navigation
-- [ ] 6.4 Review every UI consumer of `GET /api/products` for the admin-listing change (D9, R11). Where admins should still see the storefront view, filter out `visibility: admin`. Verify the gallery and catalog tests with an admin user fixture
-- [ ] 6.5 Local development: `useAuthEmail` stores and sends `X-Freepod-Email`, and the comments in `AuthContext.tsx`, `client.ts` and `Landing.tsx` describe the platform edge, not oauth2-proxy. Verify `useAuthEmail.test.ts` passes and `npm run build` succeeds
+- [x] 6.1 Set the `freepod.auth.signedIn` localStorage flag on every successful `GET /api/me` (only when behind the platform edge), and release this on its own while oauth2-proxy is still in front. Verify a unit test for the flag, and that the flag appears in the browser on dev after signing in
+- [x] 6.2 Sign-in: `useStartSignup` (and any other `/oauth2/start` caller, such as `Landing.tsx`) navigates to `/.freepod/auth/login?rd=<encoded same-host path>`. Sign-out: `AppShell` navigates to `/.freepod/auth/logout?rd=/`. Verify unit tests assert the exact URLs, and `rd` is a path, never an absolute URL
+- [x] 6.3 401 recovery in the request layer per D11: clear the flag before navigating, navigate once, otherwise propagate. Verify tests: flag set + 401 → one navigation with the current path; flag absent + 401 → no navigation; a second 401 after a fresh load → no navigation
+- [x] 6.4 Review every UI consumer of `GET /api/products` for the admin-listing change (D9, R11). Where admins should still see the storefront view, filter out `visibility: admin`. Verify the gallery and catalog tests with an admin user fixture
+- [x] 6.5 Local development: `useAuthEmail` stores and sends `X-Freepod-Email`, and the comments in `AuthContext.tsx`, `client.ts` and `Landing.tsx` describe the platform edge, not oauth2-proxy. Verify `useAuthEmail.test.ts` passes and `npm run build` succeeds
 
 ## 7. Cutover and verification (dev, then prod)
 

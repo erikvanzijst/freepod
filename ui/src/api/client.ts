@@ -1,5 +1,6 @@
 import { getStoredAuthHeaders } from '../state/useAuthEmail'
 import { recordApiFailure } from '../components/feedback/diagnostics'
+import { recoverLostSession } from '../state/platformSession'
 
 export class ApiError extends Error {
   status: number
@@ -74,6 +75,7 @@ async function apiFetch(path: string, init: RequestInit = {}): Promise<Response>
     throw error
   }
   if (response.status >= 400) recordApiFailure(method, `${API_URL}${path}`, response.status)
+  if (response.status === 401) recoverLostSession()
   return response
 }
 
@@ -87,8 +89,8 @@ export async function requestJson<T>(
     ...rest,
     headers: {
       'Content-Type': 'application/json',
-      // Mark this as an API request so oauth2-proxy answers anonymous calls
-      // with a 401 (which the SPA handles) rather than an HTML login redirect.
+      // Mark this as an API request, so the edge answers an anonymous call
+      // with a 401 rather than a redirect to sign in.
       Accept: 'application/json',
       ...authHeaders,
       ...(headers ?? {}),

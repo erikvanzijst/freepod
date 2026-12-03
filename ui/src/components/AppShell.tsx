@@ -20,6 +20,7 @@ import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownR
 import { useState, type PropsWithChildren } from 'react'
 import { NavLink } from 'react-router-dom'
 import EmailDialog from './EmailDialog'
+import { signOut } from '../state/platformSession'
 import { useAuth } from '../state/AuthContext'
 import AuroraBackground from './landing/AuroraBackground'
 import AppFooter from './AppFooter'
@@ -45,9 +46,7 @@ function AppShell({ children }: PropsWithChildren) {
 
   function handleLogout() {
     if (keycloakAccountUrl) {
-      // Production: sign out through oauth2-proxy → Keycloak
-      window.location.href =
-        '/oauth2/sign_out?rd=' + encodeURIComponent(window.location.origin + '/')
+      signOut()
     } else {
       // No Keycloak configured: clear email via React state to show the
       // email dialog without a page reload.
