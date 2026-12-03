@@ -2,13 +2,12 @@
 # pod, or other in-cluster component.
 #
 # The sole legitimate in-cluster client is Traefik. Every public route to the
-# API -- the authenticated `/api` (forward-auth middleware), `/api/webhooks`,
-# and `/api/registry/token` (the registry's token realm is the public URL) --
-# is a Traefik Ingress, and with forward-auth Traefik itself forwards the
-# request upstream, so the connection the API sees comes from the Traefik pod,
-# not from oauth2-proxy. The API serves no scraped `/metrics` and defines no
-# httpGet probes, so there is no kubelet- or Prometheus-sourced traffic to
-# allow.
+# API -- `/api` (behind forward-auth), `/api/webhooks` and `/api/registry/token`
+# (the registry's token realm is the public URL) -- is a Traefik Ingress, and
+# Traefik itself forwards the request upstream after forward-auth, so the
+# connection the API sees comes from the Traefik pod. The API serves no scraped
+# `/metrics` and defines no httpGet probes, so there is no kubelet- or
+# Prometheus-sourced traffic to allow.
 resource "kubernetes_network_policy" "api" {
   metadata {
     name      = "caelus-api-ingress"

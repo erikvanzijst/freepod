@@ -127,19 +127,18 @@ module "office" {
 }
 
 module "caelus" {
-  source                  = "./caelus"
-  namespace               = kubernetes_namespace.caelus.metadata[0].name
-  environment             = local.environment
-  domain                  = local.domain
-  api_image               = local.api_image
-  ui_image                = local.ui_image
-  rbac_name               = "caelus-api-${kubernetes_namespace.caelus.metadata[0].name}"
-  ns_login                = kubernetes_namespace.login.metadata[0].name
-  apex_headers_middleware = module.oauth2-proxy.apex_headers_middleware
-  db_password             = var.db_password
-  tenant_domain           = local.tenant_domain
-  platform_domains        = var.platform_domains
-  reserved_handles        = var.reserved_handles
+  source           = "./caelus"
+  namespace        = kubernetes_namespace.caelus.metadata[0].name
+  environment      = local.environment
+  domain           = local.domain
+  api_image        = local.api_image
+  ui_image         = local.ui_image
+  rbac_name        = "caelus-api-${kubernetes_namespace.caelus.metadata[0].name}"
+  ns_login         = kubernetes_namespace.login.metadata[0].name
+  db_password      = var.db_password
+  tenant_domain    = local.tenant_domain
+  platform_domains = var.platform_domains
+  reserved_handles = var.reserved_handles
 
   legacy_tenant_redirects = lookup(var.legacy_tenant_redirects, terraform.workspace, [])
   mollie_api_key          = var.mollie_api_key

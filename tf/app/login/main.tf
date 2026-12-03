@@ -229,8 +229,8 @@ resource "kubernetes_manifest" "oauth2_proxy_middleware" {
   }
 }
 
-# Response headers for every route on the apex, referenced by the caelus
-# Ingresses as well as the /oauth2 route below.
+# Response headers for the /oauth2 route below. The caelus Ingresses use their
+# own copy in the platform namespace.
 resource "kubernetes_manifest" "apex_headers" {
   manifest = {
     apiVersion = "traefik.io/v1alpha1"
