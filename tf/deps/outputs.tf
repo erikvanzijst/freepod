@@ -10,25 +10,13 @@ output "freepod_realm_name" {
 }
 
 output "freepod_prod_client_id" {
-  description = "Client ID for the prod workspace of tf/app."
+  description = "The production API audience."
   value       = module.keycloak_config.freepod_prod_client_id
 }
 
-output "freepod_prod_client_secret" {
-  description = "Client secret for the prod workspace of tf/app."
-  value       = module.keycloak_config.freepod_prod_client_secret
-  sensitive   = true
-}
-
 output "freepod_dev_client_id" {
-  description = "Client ID for the default (dev) workspace of tf/app."
+  description = "The development API audience."
   value       = module.keycloak_config.freepod_dev_client_id
-}
-
-output "freepod_dev_client_secret" {
-  description = "Client secret for the default (dev) workspace of tf/app."
-  value       = module.keycloak_config.freepod_dev_client_secret
-  sensitive   = true
 }
 
 output "grafana_client_id" {

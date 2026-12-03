@@ -74,8 +74,7 @@ resource "helm_release" "grafana" {
         # ../keycloak-config/clients.tf. Grafana only sends a code challenge
         # when use_pkce = true; setting the client attribute alone makes PKCE
         # mandatory at Keycloak and fails every Grafana login. The two are a
-        # matched pair — enable both together or neither. (The oauth2-proxy
-        # clients DO require PKCE, and set --code-challenge-method to match.)
+        # matched pair — enable both together or neither.
         "auth.generic_oauth" = {
           enabled              = true
           name                 = "Keycloak"

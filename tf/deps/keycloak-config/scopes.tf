@@ -9,7 +9,7 @@
 resource "keycloak_openid_client_scope" "groups" {
   realm_id    = keycloak_realm.freepod.id
   name        = "groups"
-  description = "Group membership, consumed by oauth2-proxy allowed_groups and Grafana"
+  description = "Group membership, consumed by app-auth on development and by Grafana"
 
   # Not an OAuth2 scope value clients request by name — it rides along as a
   # default scope, so keep it out of the `scope` claim. Mirrors `master`.
@@ -23,7 +23,7 @@ resource "keycloak_openid_group_membership_protocol_mapper" "groups" {
   claim_name      = "groups"
 
   # Emits bare names (`freepod-dev`) rather than paths (`/freepod-dev`).
-  # oauth2-proxy's allowed_groups and Grafana's groups_attribute_path both
+  # app-auth's platform group and Grafana's groups_attribute_path both
   # compare against bare names, so flipping this to true fails every login
   # closed. Verified as false on `master` today.
   full_path = false
@@ -38,12 +38,12 @@ resource "keycloak_openid_group_membership_protocol_mapper" "groups" {
 # Per-environment audience scopes for the CLI clients.
 #
 # SECURITY-CRITICAL, and not obviously so. A Keycloak access token carries
-# `aud: ["account"]` and names the requesting client only in `azp`, which is not
-# what oauth2-proxy verifies — it checks `aud` against its own client ID. Without
-# a mapper putting that ID into `aud`, every CLI token fails verification at the
-# edge and nothing works.
+# `aud: ["account"]` and names the requesting client only in `azp`, which the
+# platform edge does not check — it checks `aud` against this environment's API
+# audience. Without a mapper putting that audience into `aud`, every CLI token
+# fails verification at the edge and nothing works.
 #
-# The tempting fix is to widen oauth2-proxy's allowance to `account` instead.
+# The tempting fix is to widen the edge's allowance to `account` instead.
 # Do not: *every* token issued in this realm carries that audience, so any realm
 # token — Grafana's included — would become a valid Freepod credential for any
 # user. See openspec design.md D3.
@@ -56,7 +56,7 @@ resource "keycloak_openid_group_membership_protocol_mapper" "groups" {
 resource "keycloak_openid_client_scope" "api_prod" {
   realm_id    = keycloak_realm.freepod.id
   name        = "freepod-api-prod"
-  description = "Adds the freepod-prod audience to access tokens, so oauth2-proxy on ${var.prod_domain} accepts them as bearer credentials."
+  description = "Adds the freepod-prod audience to access tokens, so the platform edge at ${var.prod_domain} accepts them as bearer credentials."
 
   # Rides along as a default scope; not something a client names in `scope`.
   # Mirrors the `groups` scope above.
@@ -72,7 +72,7 @@ resource "keycloak_openid_audience_protocol_mapper" "api_prod" {
   included_client_audience = keycloak_openid_client.freepod_prod.client_id
 
   # The access token is the one presented as a bearer credential and the only
-  # one oauth2-proxy verifies, so this must be true or the mapper is inert.
+  # one the edge verifies, so this must be true or the mapper is inert.
   add_to_access_token = true
   add_to_id_token     = false
 }
@@ -80,7 +80,7 @@ resource "keycloak_openid_audience_protocol_mapper" "api_prod" {
 resource "keycloak_openid_client_scope" "api_dev" {
   realm_id    = keycloak_realm.freepod.id
   name        = "freepod-api-dev"
-  description = "Adds the freepod-dev audience to access tokens, so oauth2-proxy on ${var.dev_domain} accepts them as bearer credentials."
+  description = "Adds the freepod-dev audience to access tokens, so the platform edge at ${var.dev_domain} accepts them as bearer credentials."
 
   include_in_token_scope = false
 }
@@ -173,20 +173,6 @@ resource "keycloak_openid_client_optional_scopes" "freepod_cli_prod" {
 resource "keycloak_openid_client_optional_scopes" "freepod_cli_dev" {
   realm_id        = keycloak_realm.freepod.id
   client_id       = keycloak_openid_client.freepod_cli_dev.id
-  optional_scopes = ["offline_access"]
-}
-
-# oauth2-proxy does not request `offline_access` (tf/app/login): its session
-# follows the SSO session, so signing out anywhere signs out the dashboard.
-resource "keycloak_openid_client_optional_scopes" "freepod_prod" {
-  realm_id        = keycloak_realm.freepod.id
-  client_id       = keycloak_openid_client.freepod_prod.id
-  optional_scopes = ["offline_access"]
-}
-
-resource "keycloak_openid_client_optional_scopes" "freepod_dev" {
-  realm_id        = keycloak_realm.freepod.id
-  client_id       = keycloak_openid_client.freepod_dev.id
   optional_scopes = ["offline_access"]
 }
 

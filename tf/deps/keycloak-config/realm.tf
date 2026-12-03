@@ -6,7 +6,7 @@ resource "keycloak_realm" "freepod" {
   # Freepod is a public service: anyone may sign up. registrationAllowed is a
   # realm-level setting with no per-client equivalent, so "open on prod, closed
   # on dev" is not expressible here — dev is closed by *authorization* instead,
-  # via the freepod-dev group and oauth2-proxy allowed_groups.
+  # via the freepod-dev group, which app-auth requires on dev.
   registration_allowed = true
 
   # The email claim is the sole join key between Keycloak and Freepod's own
