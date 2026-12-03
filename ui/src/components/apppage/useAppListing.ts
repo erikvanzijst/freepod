@@ -4,6 +4,7 @@ import { getProductListing, listPlans, listReleases } from '../../api/endpoints'
 import { useListedProducts } from '../landing/useLandingProducts'
 import { appHref } from './appHref'
 import type { AppListing } from './listing'
+import { splitReplaces } from '../../content/pageMeta'
 
 const STALE = 5 * 60 * 1000
 
@@ -42,7 +43,7 @@ export function useAppListing(slug: string | undefined) {
     tagline: product.tagline ?? '',
     description: product.description ?? '',
     category: product.category ?? '',
-    replaces: product.replaces?.split('·').map((s) => s.trim()).filter(Boolean) ?? [],
+    replaces: splitReplaces(product.replaces ?? undefined),
     iconUrl: product.iconUrl ? resolveApiPath(product.iconUrl) : null,
     version: content.data?.version ?? '',
     updatedAt: content.data?.version_available_at ?? '',

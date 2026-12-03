@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appPageMeta, legalPageMeta, PAGE_META, renderPageMeta } from './pageMeta'
+import { appPageMeta, appTitle, legalPageMeta, PAGE_META, renderPageMeta, splitReplaces } from './pageMeta'
 
 describe('appPageMeta', () => {
   it('previews an app page with its tagline and card', () => {
@@ -54,5 +54,25 @@ describe('renderPageMeta', () => {
       applicationCategory: 'Files',
       operatingSystem: 'Web',
     })
+  })
+})
+
+describe('app titles', () => {
+  it('name what the app is an alternative to', () => {
+    expect(appTitle('Immich', splitReplaces('Google Photos · iCloud Photos'))).toBe(
+      'Immich: a private alternative to Google Photos',
+    )
+    expect(appTitle('Demo', [])).toBe('Demo on Freepod')
+  })
+
+  it('lead the description with every service it replaces', () => {
+    const meta = appPageMeta(
+      { slug: 'nextcloud', name: 'Nextcloud', lead: 'Files.', replaces: 'Google Drive · Dropbox · Microsoft 365' },
+      'og.png',
+    )
+    expect(meta.title).toBe('Nextcloud: a private alternative to Google Drive')
+    expect(meta.description).toBe(
+      'A private alternative to Google Drive, Dropbox and Microsoft 365, hosted in the EU. Files.',
+    )
   })
 })

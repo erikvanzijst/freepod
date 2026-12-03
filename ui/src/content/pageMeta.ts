@@ -88,6 +88,19 @@ export function legalPageMeta(slug: string, title: string): PageMeta {
   }
 }
 
+/** The services a catalog `replaces:` line names, such as "Google Photos · iCloud Photos". */
+export function splitReplaces(replaces: string | undefined): string[] {
+  return replaces?.split('·').map((s) => s.trim()).filter(Boolean) ?? []
+}
+
+/** An app page's title: what it is an alternative to, for people searching for one. */
+export function appTitle(name: string, replaces: string[]): string {
+  return replaces.length > 0 ? `${name}: a private alternative to ${replaces[0]}` : `${name} on Freepod`
+}
+
+const listOf = (items: string[]) =>
+  items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : (items[0] ?? '')
+
 /** The fields of a catalog app that its page's link preview shows. */
 export interface AppMetaSource {
   slug: string
@@ -97,6 +110,7 @@ export interface AppMetaSource {
   lead?: string
   category?: string
   license?: string
+  replaces?: string
 }
 
 /**
@@ -106,11 +120,14 @@ export interface AppMetaSource {
  */
 export function appPageMeta(app: AppMetaSource, image: string): PageMeta {
   const summary = app.tagline ?? `${app.name}, hosted in Europe on Freepod.`
+  const replaces = splitReplaces(app.replaces)
+  const lead = app.lead ?? summary
   return {
     path: `/apps/${app.slug}`,
     file: `app-${app.slug}.html`,
-    title: `${app.name} on Freepod`,
-    description: app.lead ?? summary,
+    title: appTitle(app.name, replaces),
+    description:
+      replaces.length > 0 ? `A private alternative to ${listOf(replaces)}, hosted in the EU. ${lead}` : lead,
     summary,
     image,
     jsonLd: [

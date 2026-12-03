@@ -12,6 +12,7 @@ import { useAppListing } from '../components/apppage/useAppListing'
 import { useAppInstall } from '../components/apppage/useAppInstall'
 import { InstallFlow } from '../components/InstallFlow'
 import { useNoIndex } from '../utils/useNoIndex'
+import { appTitle } from '../content/pageMeta'
 
 const navLinks = [
   { label: 'Apps', href: '/apps' },
@@ -31,14 +32,14 @@ export function AppPage() {
   const navigate = useNavigate()
   const { install, flow, close, launched, plan } = useAppInstall(listing?.id, start)
 
-  const name = listing?.name
+  const title = listing && appTitle(listing.name, listing.replaces)
   useEffect(() => {
     const previous = document.title
-    if (name) document.title = `${name} on Freepod`
+    if (title) document.title = title
     return () => {
       document.title = previous
     }
-  }, [name])
+  }, [title])
   // Only storefront apps belong in search results: not unlisted ones, nor a missing app.
   useNoIndex(visibility ? visibility !== 'public' : !loading)
 

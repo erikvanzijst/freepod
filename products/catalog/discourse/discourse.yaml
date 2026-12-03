@@ -11,7 +11,7 @@ product:
 
     Moving on later? Discourse makes complete backups of the forum and its uploads, which any other Discourse server can restore.
   category: Forums & communities
-  replaces: Reddit
+  replaces: Facebook Groups · Google Groups
   icon: icon.png
   license: GPL-2.0
   features:
