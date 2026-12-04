@@ -86,7 +86,7 @@ upstream:
   version_path: template.system_values.image.tag
 template:
   chart_ref: oci://ghcr.io/erikvanzijst/freepod/charts/discourse
-  chart_version: 0.1.6
+  chart_version: 0.2.0
   system_values:
     image:
       tag: 2026.7.7@sha256:370e9ba7cdaf9ee73bdbe65275979a82dd203a6dda1930b8b6a609a8e267091d
@@ -107,20 +107,6 @@ template:
         maxLength: 253
         description: The address of your forum, such as forum-alice.freepod.app, or a domain of
           your own.
-      admin:
-        type: object
-        additionalProperties: false
-        properties:
-          name:
-            type: string
-            title: Your name
-            minLength: 1
-            maxLength: 60
-            pattern: ^[^\u0000-\u001f\u007f]+$
-            description: How you appear to others in Discourse; your username is made from it. You
-              sign in with the email address of your Freepod account.
-        required:
-        - name
       DISCOURSE_ADMIN_PASSWORD:
         type: string
         title: Password
@@ -129,9 +115,8 @@ template:
         pattern: ^[^\u0000-\u001f\u007f]+$
         x-caelus-target: runtime
         x-caelus-sensitive: true
-        description: 'The password for your account, which administers the forum. It is set on first start only; to change it later, use Discourse''s own account
-          settings.'
+        description: 'The password for your account, which administers the forum. You sign in with
+          the email address of your Freepod account. To change it later, use Discourse''s own account settings.'
     required:
     - host
-    - admin
     - DISCOURSE_ADMIN_PASSWORD

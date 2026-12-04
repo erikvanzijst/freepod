@@ -73,9 +73,9 @@ digits and silently replaces anything else with a key it keeps in Redis.
 ## The owner account
 
 Discourse is multi-user with staff roles. The deployment's owner is its
-administrator: they sign in with their Freepod account's email
-(`caelus.owner.email`), and the deploy dialog asks only for a display name
-(`admin.name`, from which Discourse suggests the username) and a password.
+administrator: their account carries their Freepod account's email and name
+(`caelus.owner.email`, `caelus.owner.name`, from which Discourse suggests the
+username), and the deploy dialog asks only for a password.
 
 The password is `DISCOURSE_ADMIN_PASSWORD`, a required sensitive runtime var.
 The `setup` init container runs `seed_owner.rb` with `rails runner` after

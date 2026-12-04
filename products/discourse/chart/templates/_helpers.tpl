@@ -21,6 +21,15 @@ app.kubernetes.io/instance: {{ .root.Release.Name }}
 {{- end -}}
 
 {{/*
+The owner account's name: the platform's name for the owner, cut to the 255
+characters Discourse stores, else `admin.name`.
+*/}}
+{{- define "discourse.ownerName" -}}
+{{- $name := regexFind "^.{0,255}" (.Values.caelus.owner.name | default "" | trim) | trim -}}
+{{- $name | default .Values.admin.name -}}
+{{- end -}}
+
+{{/*
 A generated credential, stable across upgrades: the value already in the named
 Secret wins, then an explicit value, then a fresh one. The database password
 seeds the data directory and the secret key base signs every session, so

@@ -18,8 +18,8 @@ ingress:
 
 # The owner's account, created as an active admin by the setup init container
 # before the web server first starts. Discourse signs in by email or username;
-# the email comes from caelus.owner.email under Caelus and from `email`
-# standalone.
+# the email and name come from caelus.owner.email and caelus.owner.name under
+# Caelus, and from `email` and `name` standalone.
 admin:
   name: Admin
   email: admin@example.com

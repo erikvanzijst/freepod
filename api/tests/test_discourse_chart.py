@@ -5,8 +5,8 @@ writes the winning tag there and nowhere else. Discourse's image runs twice per
 pod, as the setup init container and as the application server, and both must
 run the catalog's tag, digest included.
 
-The owner account is created from `caelus.owner.email`, which the reconciler
-injects; a chart that ignored it would sign every tenant in as the standalone
+The owner account is created from `caelus.owner.email` and `caelus.owner.name`,
+which the reconciler injects; a chart that ignored it would sign every tenant in as the standalone
 default. Shells out to a real `helm template`; skipped when helm is unavailable.
 """
 
@@ -17,6 +17,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import jsonschema
 import pytest
 import yaml
 
@@ -88,6 +89,39 @@ def test_the_owner_account_uses_the_injected_email(tmp_path):
     docs = _render(tmp_path, {"caelus": {"owner": {"email": "owner@example.test"}}})
     env = {e["name"]: e.get("value") for e in _containers(docs)["setup"]["env"]}
     assert env["DISCOURSE_ADMIN_EMAIL"] == "owner@example.test"
+
+
+def _owner_name(tmp_path: Path, name: str | None) -> str:
+    owner = {"email": "owner@example.test"} | ({"name": name} if name is not None else {})
+    docs = _render(tmp_path, {"caelus": {"owner": owner}})
+    env = {e["name"]: e.get("value") for e in _containers(docs)["setup"]["env"]}
+    return env["DISCOURSE_ADMIN_NAME"]
+
+
+def test_the_owner_account_takes_the_owners_name(tmp_path):
+    assert _owner_name(tmp_path, "Ana Ångström") == "Ana Ångström"
+
+
+def test_the_owners_name_is_cut_to_what_discourse_stores(tmp_path):
+    """Discourse stores at most 255 characters; the cut counts characters,
+    not bytes, so a multi-byte name is not split mid-character."""
+    assert _owner_name(tmp_path, "Å" * 300) == "Å" * 255
+
+
+@pytest.mark.parametrize("name", [None, "", "  "])
+def test_without_a_name_the_owner_account_is_named_admin(tmp_path, name):
+    assert _owner_name(tmp_path, name) == "Admin"
+
+
+def test_the_deploy_dialog_does_not_ask_for_a_name():
+    """The owner's name comes from their Freepod account. A deployment still
+    holding the old `admin` value must drop it when it moves to this template."""
+    schema = _catalog()["template"]["values_schema"]
+    assert "admin" not in schema["properties"]
+    values = {"host": "forum.example.test", "DISCOURSE_ADMIN_PASSWORD": "x" * 15}
+    validator = jsonschema.Draft202012Validator(schema)
+    assert validator.is_valid(values)
+    assert not validator.is_valid(values | {"admin": {"name": "Ana"}})
 
 
 def test_a_platform_supplied_password_suppresses_the_generated_one(tmp_path):

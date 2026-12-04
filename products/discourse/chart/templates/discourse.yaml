@@ -80,7 +80,7 @@ spec:
             - name: DISCOURSE_ADMIN_EMAIL
               value: {{ .Values.caelus.owner.email | default .Values.admin.email | quote }}
             - name: DISCOURSE_ADMIN_NAME
-              value: {{ .Values.admin.name | quote }}
+              value: {{ include "discourse.ownerName" . | quote }}
             - name: DISCOURSE_ADMIN_PASSWORD
               valueFrom:
                 secretKeyRef:

@@ -316,6 +316,9 @@
           "properties": {
             "email": {
               "type": "string"
+            },
+            "name": {
+              "type": "string"
             }
           },
           "additionalProperties": true
