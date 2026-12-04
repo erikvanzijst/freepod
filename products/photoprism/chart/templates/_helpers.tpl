@@ -72,3 +72,74 @@ a value that changed between releases would be a password nobody holds.
 caelus.dev/release-id: {{ . | quote }}
 {{- end -}}
 {{- end -}}
+
+{{/*
+Non-empty when the deployment signs people in with Freepod: `auth.enabled` with
+`auth.protocol: oidc`, the only protocol this chart speaks.
+*/}}
+{{- define "photoprism.sso" -}}
+{{- if and .Values.auth.enabled (eq (.Values.auth.protocol | default "header") "oidc") -}}true{{- end -}}
+{{- end -}}
+
+{{/*
+Fails the render when SSO is on without what it needs: the access list, so that
+only people the owner named reach PhotoPrism; the reconciler's OIDC client; and
+the owner's subject, the only key PhotoPrism finds a Freepod sign-in's account
+by.
+*/}}
+{{- define "photoprism.ssoRequired" -}}
+{{- if include "photoprism.sso" . -}}
+{{- if ne (.Values.auth.access | default "anyone") "listed" -}}
+{{- fail "photoprism: auth.protocol oidc needs auth.access listed" -}}
+{{- end -}}
+{{- $oidc := .Values.caelus.oidc | default dict -}}
+{{- $_ := required "photoprism: auth.enabled with auth.protocol oidc needs caelus.oidc.issuer, which the Caelus reconciler injects" $oidc.issuer -}}
+{{- $_ = required "photoprism: auth.enabled with auth.protocol oidc needs caelus.oidc.clientId, which the Caelus reconciler injects" $oidc.clientId -}}
+{{- $_ = required "photoprism: auth.enabled with auth.protocol oidc needs caelus.oidc.secretName, which the Caelus reconciler injects" $oidc.secretName -}}
+{{- $_ = required "photoprism: auth.enabled with auth.protocol oidc needs caelus.owner.subject, the owner's account at the provider" (.Values.caelus.owner | default dict).subject -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Fails an upgrade that switches sign-in. PhotoPrism finds a Freepod sign-in's
+account by its subject alone, which a password account lacks, and the owner's
+Freepod account has no password anyone knows. A release's mode is whether its
+Deployment sets PHOTOPRISM_OIDC_URI. lookup is empty under `helm template`,
+where the check does nothing.
+*/}}
+{{- define "photoprism.modeUnchanged" -}}
+{{- $deploy := lookup "apps/v1" "Deployment" .Release.Namespace (printf "%s-photoprism" .Release.Name) -}}
+{{- if $deploy -}}
+{{- $wasSso := false -}}
+{{- range $deploy.spec.template.spec.containers -}}
+{{- range .env -}}
+{{- if eq .name "PHOTOPRISM_OIDC_URI" -}}{{- $wasSso = true -}}{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- $isSso := not (empty (include "photoprism.sso" .)) -}}
+{{- if and $wasSso (not $isSso) -}}
+{{- fail "photoprism: this library was installed with Sign in with Freepod, which cannot be turned off: its owner has no password" -}}
+{{- else if and $isSso (not $wasSso) -}}
+{{- fail "photoprism: this library was installed with its own accounts, so Sign in with Freepod cannot be turned on: they could not sign in with it" -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+The owner's username. With SSO it is the owner's Freepod handle, which is also
+what PhotoPrism names an account after when it reads `preferred_username`.
+*/}}
+{{- define "photoprism.ownerUsername" -}}
+{{- if include "photoprism.sso" . -}}
+{{- (.Values.caelus.owner | default dict).handle | default .Values.admin.username -}}
+{{- else -}}
+{{- .Values.admin.username -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "photoprism.databaseEnv" -}}
+- name: PHOTOPRISM_DATABASE_DRIVER
+  value: "mysql"
+- name: PHOTOPRISM_DATABASE_SERVER
+  value: {{ printf "%s-mariadb:3306" .Release.Name | quote }}
+{{- end -}}

@@ -14,6 +14,8 @@ that uid. Dropping capabilities breaks the same path, because the chown and
 the uid switch need CHOWN, SETUID and SETGID -- all in the default set, so
 keeping them asks for nothing Pod Security `baseline` refuses.
 */}}
+{{- include "photoprism.ssoRequired" . }}
+{{- include "photoprism.modeUnchanged" . }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -76,6 +78,46 @@ spec:
             - sh
             - -c
             - until MYSQL_PWD="$MARIADB_PASSWORD" mariadb-admin ping -h {{ .Release.Name }}-mariadb -u "$MARIADB_USER" --silent; do sleep 2; done
+        {{- if include "photoprism.sso" . }}
+        # PhotoPrism creates its super-admin account without a password, and
+        # never links a Freepod sign-in to an account that is not already an
+        # OIDC account with that subject. This makes the owner's account one.
+        # The account is found as the super admin rather than by name: it
+        # keeps the name it was created with, whatever PHOTOPRISM_ADMIN_USER
+        # says later. `users mod --auth` signs the account out everywhere
+        # even when nothing changes, so it runs only until the account is an
+        # OIDC account.
+        - name: owner
+          image: {{ .Values.image.repository }}:{{ include "photoprism.appTag" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          envFrom:
+            - secretRef:
+                name: {{ .Release.Name }}-db
+          env:
+            {{- include "photoprism.databaseEnv" . | nindent 12 }}
+            - name: PHOTOPRISM_INIT
+              value: ""
+            - name: PHOTOPRISM_ADMIN_USER
+              value: {{ include "photoprism.ownerUsername" . | quote }}
+            - name: OWNER_SUBJECT
+              value: {{ .Values.caelus.owner.subject | quote }}
+          command:
+            - sh
+            - -ec
+            - |
+              photoprism migrations run
+              owner=$(photoprism users ls --tsv | awk -F '\t' '
+                $1 == "UID" { for (i = 1; i <= NF; i++) col[$i] = i; next }
+                ("Super Admin" in col) && $col["Super Admin"] == "Yes" {
+                  found = 1
+                  if ($col["Authentication"] != "OIDC") print $col["Username"]
+                  exit
+                }
+                END { if (!found) exit 1 }')
+              if [ -n "$owner" ]; then
+                photoprism users mod --auth oidc --auth-id "$OWNER_SUBJECT" "$owner"
+              fi
+        {{- end }}
       containers:
         - name: photoprism
           image: {{ .Values.image.repository }}:{{ include "photoprism.appTag" . }}
@@ -84,20 +126,20 @@ spec:
             - containerPort: 2342
               name: http
           {{- /*
-          The tenant's vars carry PHOTOPRISM_ADMIN_PASSWORD, which the catalog
-          declares required; a standalone install has no vars Secret and falls
-          back to the generated one (templates/secrets.yaml renders exactly one
-          of the two). The database credentials come last either way, because a
-          later envFrom source overrides an earlier one and no var may displace
-          them.
+          Without SSO the tenant's vars carry PHOTOPRISM_ADMIN_PASSWORD, which
+          the catalog then requires; a standalone install has no vars Secret
+          and falls back to the generated one (templates/secrets.yaml renders
+          exactly one of the two). With SSO there is no password at all. The
+          database credentials come last either way, because a later envFrom
+          source overrides an earlier one and no var may displace them.
           */}}
           envFrom:
-            {{- with .Values.caelus.vars.secretName }}
+            {{- if .Values.caelus.vars.secretName }}
             - secretRef:
-                name: {{ . | quote }}
-            {{- else }}
+                name: {{ .Values.caelus.vars.secretName | quote }}
+            {{- else if not (include "photoprism.sso" .) }}
             - secretRef:
-                name: {{ $.Release.Name }}-admin
+                name: {{ .Release.Name }}-admin
             {{- end }}
             - secretRef:
                 name: {{ .Release.Name }}-db
@@ -132,11 +174,33 @@ spec:
             - name: PHOTOPRISM_AUTH_MODE
               value: "password"
             - name: PHOTOPRISM_ADMIN_USER
-              value: {{ .Values.admin.username | quote }}
-            - name: PHOTOPRISM_DATABASE_DRIVER
-              value: "mysql"
-            - name: PHOTOPRISM_DATABASE_SERVER
-              value: {{ printf "%s-mariadb:3306" .Release.Name | quote }}
+              value: {{ include "photoprism.ownerUsername" . | quote }}
+            {{- if include "photoprism.sso" . }}
+            - name: PHOTOPRISM_OIDC_URI
+              value: {{ .Values.caelus.oidc.issuer | quote }}
+            - name: PHOTOPRISM_OIDC_CLIENT
+              value: {{ .Values.caelus.oidc.clientId | quote }}
+            - name: PHOTOPRISM_OIDC_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.caelus.oidc.secretName | quote }}
+                  key: OIDC_CLIENT_SECRET
+            - name: PHOTOPRISM_OIDC_PROVIDER
+              value: Freepod
+            - name: PHOTOPRISM_OIDC_SCOPES
+              value: "openid email profile"
+            # The sign-in page goes straight to Freepod. After signing out,
+            # PhotoPrism shows its own page with a button instead, so nobody is
+            # signed straight back in.
+            - name: PHOTOPRISM_OIDC_REDIRECT
+              value: "true"
+            # People on the access list get a guest account at their first
+            # sign-in. A guest sees only the albums whose share links it opened
+            # while signed in.
+            - name: PHOTOPRISM_OIDC_REGISTER
+              value: "true"
+            {{- end }}
+            {{- include "photoprism.databaseEnv" . | nindent 12 }}
             - name: PHOTOPRISM_WORKERS
               value: {{ .Values.workers | quote }}
             {{- with .Values.caelus.plan.storageBytes }}

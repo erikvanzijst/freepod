@@ -34,6 +34,14 @@ admin:
   # where the ordering of the two Secrets is what makes that work).
   password: ""
 
+# Sign in with Freepod. `auth.enabled` with `auth.protocol: oidc` signs the
+# owner in through the platform's OpenID Provider (caelus.oidc) instead of a
+# password; it is chosen at install and an upgrade that changes it is refused.
+auth:
+  enabled: false
+  protocol: header
+  access: anyone
+
 # Reverse-proxy coupling. PHOTOPRISM_TRUSTED_PROXY decides which peers may set
 # the client-IP headers PhotoPrism reads for rate limiting and its session log.
 # The default is the k3s pod CIDR, which is where Traefik reaches this pod from.

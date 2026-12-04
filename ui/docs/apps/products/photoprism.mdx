@@ -10,20 +10,40 @@ PhotoPrism is a photo library that indexes, tags and organizes photos and videos
 
 ## Settings
 
-| Setting  | Meaning                                             |
-|----------|-----------------------------------------------------|
-| Hostname | The app's address                                   |
-| Username | The name you sign in with. Cannot be changed later. |
-| Password | The password of your account                        |
+| Setting              | Meaning                                                                                                                   |
+|----------------------|---------------------------------------------------------------------------------------------------------------------------|
+| Hostname             | The app's address                                                                                                         |
+| Sign in with Freepod | Whether you sign in with your Freepod account. On by default, and chosen once: it can't be changed after deploying.      |
+| Username             | Only without Sign in with Freepod: the name you sign in with. Cannot be changed later.                                    |
+| Password             | Only without Sign in with Freepod: the password of your account                                                          |
 
 The username and password are used once, when the app first starts. To change the password later, use PhotoPrism's own settings. Changing it with **Settings** afterwards has no effect.
 
-## First sign-in
+## Signing in
 
-1. Select **Open** on the app's row.
-2. Sign in with the username and password from the settings.
+With **Sign in with Freepod**, select **Open** on the app's row and sign in with your Freepod account. There is no separate password for the library. Your account is PhotoPrism's administrator, and takes the name and email address of your Freepod account.
 
-Your account is PhotoPrism's administrator. Add other users from PhotoPrism's settings.
+After you sign out, PhotoPrism shows its own sign-in page. Select **Continue with Freepod** to sign in again; the name and password fields on that page don't apply to Freepod accounts.
+
+Without it, select **Open** and sign in with the username and password from the settings. Your account is PhotoPrism's administrator.
+
+## Sharing with other people
+
+PhotoPrism on Freepod is the free Community Edition. In it, you are the library's only administrator, and everyone else is a guest. A guest sees only the albums you share with them, never the rest of your library. There is no page for managing users or changing roles: multiple administrators and other roles are part of PhotoPrism's paid editions.
+
+You share an album with a link. Open the album, choose **Share** from its menu, and select the link to copy it. You can give a link an expiry date, and delete it to stop sharing. Photos you've marked private stay private, even in a shared album.
+
+Anyone can open the link in a browser, without an account, and see that album. With Sign in with Freepod, you can also give people a place to keep what you share with them:
+
+1. Add their email address to the app's **Access** list on the Freepod dashboard. Freepod emails them a link to your library.
+2. They sign in with their Freepod account. PhotoPrism creates a guest account for them, which starts out empty.
+3. Send them an album's share link. When they open it while signed in, the album is added to their library and stays there, including photos you add to it later.
+
+Guests can view, search and like the photos in albums shared with them, but can't upload. Deleting an album's link takes the album away from everyone who opened it. Removing someone from **Access** stops them from signing in again.
+
+## Sync apps and WebDAV
+
+Apps that sync photos, and WebDAV clients, sign in with an app password rather than your Freepod account. In PhotoPrism, open **Settings → Account → Apps and Devices**, select **Add**, and use the password it generates. **Connect via WebDAV** on the same page shows the address to connect to, which starts with your PhotoPrism username.
 
 ## File access
 

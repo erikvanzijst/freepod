@@ -9,11 +9,11 @@ directly; its only dependency is Freepod's own `ssh-sidecar` library chart
 
 | Component | Object(s) |
 |-----------|-----------|
-| PhotoPrism (web/API) | Deployment `<release>-photoprism` (+ SSH sidecar, + wait-for-DB init), Service `:2342` |
+| PhotoPrism (web/API) | Deployment `<release>-photoprism` (+ SSH sidecar, + wait-for-DB init, + `owner` init under sign-in), Service `:2342` |
 | MariaDB | Deployment `<release>-mariadb` + PVC `mariadb-data` + Service `:3306` |
 | Pictures | PVC `originals` (plan-sized), mounted at `/photoprism/originals` |
 | Derived data | PVC `storage`, mounted at `/photoprism/storage` (thumbnails, sidecars, backups, logs) |
-| Credentials | Secret `<release>-db` (database), Secret `<release>-admin` (first-start admin password, standalone installs only) |
+| Credentials | Secret `<release>-db` (database), Secret `<release>-admin` (first-start admin password, standalone installs without sign-in only) |
 | Ingress | `<release>-ingress` (per-deployment TLS via `caelus.ingress.tls`) |
 | File access | Service `<release>-ssh` only (`ssh-sidecar`); session rooted at `volume:/originals` |
 
@@ -51,14 +51,66 @@ done, which is why the startup budget is 15 minutes. `/healthz` answers without
 touching the database or the index, which is what makes it safe to restart on:
 it cannot be starved by a long indexing or face-recognition pass.
 
-## The admin password
+## Accounts and roles
 
-PhotoPrism is multi-user, but every account shares one library: roles (admin,
-user, viewer, guest) differ in permissions, not in owning separate collections.
-A deployment therefore has exactly one owner, and the tenant *is* that owner —
-so the deploy dialog asks for their own **Username** and **Password** rather
-than for an "admin password". They can invite others afterwards from
-PhotoPrism's own settings.
+The published image is the Community Edition, and the chart is built around
+what that edition allows. It has no user management: the admin page is a stub,
+`/api/v1/users` does not exist, and accounts are added or changed only with the
+`photoprism users` CLI. Roles cannot be assigned at sign-in either: an OIDC
+sign-in only ever creates a guest (`PHOTOPRISM_OIDC_ROLE` and role mapping are
+paid-edition features).
+
+So the tenant is PhotoPrism's one administrator, its super admin, created on
+first start from `PHOTOPRISM_ADMIN_USER`. Everyone else is a guest, and a guest
+sees only what has been shared with it: nothing in the library, until it opens
+an album's share link while signed in. That redeems the link into the account
+(`User.RedeemToken`), and the album stays in the guest's library, including
+photos added to it later, until the owner deletes the link. A guest can view,
+search and like the photos in those albums, and cannot upload. The same link
+works without an account, as a visitor session scoped to the album.
+
+## Sign in with Freepod
+
+`auth.enabled` with `auth.protocol: oidc` (the catalog's default, held from
+creation with `x-caelus-immutable`) signs the owner in with their Freepod
+account through PhotoPrism's own OIDC client. The callback is
+`/api/v1/oidc/redirect`, and `PHOTOPRISM_OIDC_REDIRECT` sends an unauthenticated
+visitor straight to Freepod; after signing out, PhotoPrism shows its own sign-in
+page with a **Continue with Freepod** button instead.
+
+PhotoPrism never links a sign-in to an existing account: it looks the account
+up by provider `oidc` and the token's subject, and anything else is a new
+account. So the `owner` init container makes the super admin that account,
+with `photoprism users mod --auth oidc --auth-id <caelus.owner.subject>`. It
+finds the super admin through `photoprism users ls` rather than by name, since
+the account keeps the name it was created with, and skips the change once the
+account is already an OIDC account: `users mod --auth` revokes every login
+session of the account even when nothing changes, so running it on each start
+would sign the owner out on every restart.
+
+The account is named after `caelus.owner.handle`, falling back to
+`admin.username`, and takes its email and display name from the token.
+`PHOTOPRISM_OIDC_REGISTER` is on, so a person on the deployment's access list
+gets a guest account at their first sign-in, named from `preferred_username`
+or, without a handle, from their name or verified email. `auth.access` must be
+`listed`, and the chart refuses to render otherwise: with `anyone`, every
+Freepod account could make itself a guest.
+
+The account has no password, so PhotoPrism disables its password and
+two-factor settings. Sync apps and WebDAV clients use app passwords
+(Settings → Account → Apps and Devices), which PhotoPrism issues to an OIDC
+account without asking for a password.
+
+The mode is fixed at install. The chart reads the live Deployment with
+`lookup` and refuses to switch: an SSO install has no password to fall back to,
+and an install with its own accounts has a local super admin that sign-in would
+have to take over.
+
+## The owner's password
+
+Without Sign in with Freepod, the deploy dialog asks for the owner's own
+**Username** and **Password** rather than for an "admin password". The catalog
+requires them only when `auth.enabled` is false.
 
 Both are applied when the account is created on first start and ignored after
 that, and PhotoPrism offers no invite flow, so both are required from the
@@ -67,11 +119,11 @@ outset.
 They travel by different channels, which is invisible in the dialog but matters
 here. The username is an ordinary chart value (`admin.username`), because it
 reaches the pod as `PHOTOPRISM_ADMIN_USER` and is not a secret. The password is
-`PHOTOPRISM_ADMIN_PASSWORD`, marked `x-caelus-target: runtime`,
-`x-caelus-sensitive: true` and `required` — the same treatment as Lemmy's admin
-password — so it is encrypted at rest, write-only through every API surface,
-and never enters Helm values, which are logged in full and persisted by Helm
-into an object in the tenant's own namespace.
+`PHOTOPRISM_ADMIN_PASSWORD`, marked `x-caelus-target: runtime` and
+`x-caelus-sensitive: true` — the same treatment as Lemmy's admin password — so
+it is encrypted at rest, write-only through every API surface, and never enters
+Helm values, which are logged in full and persisted by Helm into an object in
+the tenant's own namespace.
 
 Neither can be changed by editing the deployment later: the template's
 `system_values` still carry `admin.username: admin` as a fallback, and a
@@ -85,8 +137,9 @@ field therefore satisfies `required` without being retyped.
 
 A standalone `helm install` has no vars Secret, so the chart falls back to a
 generated password in `<release>-admin`. That Secret is emitted **only** in the
-standalone case: under Caelus it would be a second, unused copy of a credential
-that is write-only everywhere else.
+standalone case without sign-in: under Caelus it would be a second, unused copy
+of a credential that is write-only everywhere else, and under sign-in there is
+no password at all.
 
 PhotoPrism reads the value straight from its environment, so unlike Lemmy no
 init container is needed to merge it into a config file. The database
@@ -121,7 +174,7 @@ The published chart is then referenced from a Caelus product template:
 | Field               | Value                                                       |
 |---------------------|-------------------------------------------------------------|
 | Chart ref           | `oci://ghcr.io/erikvanzijst/freepod/charts/photoprism`      |
-| Chart version       | `0.1.2`                                                     |
+| Chart version       | `0.2.3`                                                     |
 | User values schema  | see [`products/catalog/photoprism/photoprism.yaml`](../catalog/photoprism/photoprism.yaml) |
 | Default Helm values | see [`products/catalog/photoprism/photoprism.yaml`](../catalog/photoprism/photoprism.yaml) |
 

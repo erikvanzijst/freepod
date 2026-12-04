@@ -94,7 +94,7 @@ upstream:
   version_path: template.system_values.image.tag
 template:
   chart_ref: oci://ghcr.io/erikvanzijst/freepod/charts/photoprism
-  chart_version: 0.1.6
+  chart_version: 0.2.3
   system_values:
     image:
       # Keep this quoted: unquoted it parses as an integer and the chart's
@@ -102,6 +102,14 @@ template:
       tag: "261029"
     admin:
       username: admin
+    # `enabled` is the tenant's choice, held from creation; a deployment that
+    # holds none keeps its own accounts.
+    auth:
+      protocol: oidc
+      access: listed
+      oidc:
+        redirectPaths:
+        - /api/v1/oidc/redirect
   values_schema:
     $schema: https://json-schema.org/draft/2020-12/schema
     type: object
@@ -113,6 +121,17 @@ template:
         minLength: 1
         maxLength: 253
         description: The address of your library, such as photos-alice.freepod.app, or a domain of your own.
+      auth:
+        type: object
+        properties:
+          enabled:
+            title: Sign in with Freepod (Recommended)
+            type: boolean
+            default: true
+            x-caelus-immutable: true
+            description: You sign in with your Freepod account. Turn it off to sign in with a
+              username and password of your own instead. This cannot be changed after deploying.
+        additionalProperties: false
       admin:
         type: object
         additionalProperties: false
@@ -123,8 +142,7 @@ template:
             minLength: 2
             maxLength: 64
             default: admin
-            description: The name you will sign in with. This account owns the library and can invite
-              others later from PhotoPrism's own settings. It cannot be
+            description: The name you will sign in with. This account owns the library. It cannot be
               changed afterwards.
         required:
         - username
@@ -140,5 +158,17 @@ template:
           it won''t be shown again. To change it later, use PhotoPrism''s own settings page.'
     required:
     - host
-    - admin
-    - PHOTOPRISM_ADMIN_PASSWORD
+    if:
+      properties:
+        auth:
+          properties:
+            enabled:
+              const: false
+          required:
+          - enabled
+      required:
+      - auth
+    then:
+      required:
+      - admin
+      - PHOTOPRISM_ADMIN_PASSWORD
