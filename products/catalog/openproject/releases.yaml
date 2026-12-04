@@ -1,3 +1,9 @@
+- version: "18.0.1"
+  notes: |-
+    A maintenance release with a few bug fixes.
+
+    - The AI result pane no longer grows past the bottom of the window after dragging
+    - Listing work packages through the API no longer fails on some requests
 - version: "18.0.0"
   notes: |-
     A big release: sprints get their own report, work packages get labels, and moving your data in is easier than ever.
