@@ -280,7 +280,7 @@ func (s *pgStore) bindEntry(ctx context.Context, entryID, subject, name string) 
 	case err != nil:
 		return false, err
 	}
-	if err := s.queueInvitationAccepted(ctx, tx, entryID, deploymentID, email); err != nil {
+	if err := s.queueInvitationAccepted(ctx, tx, entryID, deploymentID, email, name); err != nil {
 		s.log.Warn("invitation accepted notice lost", "entry", entryID, "err", err)
 	}
 	return true, tx.Commit(ctx)
@@ -288,7 +288,7 @@ func (s *pgStore) bindEntry(ctx context.Context, entryID, subject, name string) 
 
 // queueInvitationAccepted queues the owner's notice under a savepoint, so a refusal
 // loses the notice and never the binding (access-first-sign-in-notice D1).
-func (s *pgStore) queueInvitationAccepted(ctx context.Context, tx pgx.Tx, entryID, deploymentID, email string) error {
+func (s *pgStore) queueInvitationAccepted(ctx context.Context, tx pgx.Tx, entryID, deploymentID, email, name string) error {
 	sp, err := tx.Begin(ctx)
 	if err != nil {
 		return err
@@ -300,7 +300,7 @@ func (s *pgStore) queueInvitationAccepted(ctx context.Context, tx pgx.Tx, entryI
 		deploymentID).Scan(&ownerID, &hostname); err != nil {
 		return err
 	}
-	n := invitationAcceptedNotice(email, hostname)
+	n := invitationAcceptedNotice(email, name, hostname)
 	if _, err := sp.Exec(ctx, `
 		INSERT INTO notification_outbox
 		  (kind, recipient_user_id, subject, heading, body, action_label, action_url, reason, dedupe_key)

@@ -1,6 +1,9 @@
 package main
 
-import "strings"
+import (
+	"strings"
+	"unicode/utf8"
+)
 
 // invitationAcceptedKind is the notification kind queued to an owner when
 // someone on the access list first signs in with their entry, accepting the
@@ -14,19 +17,36 @@ type notice struct {
 }
 
 // invitationAcceptedNotice tells an owner that email, on the list of the
-// deployment at hostname, has signed in to it for the first time. It carries no text the
-// owner or the person wrote.
-func invitationAcceptedNotice(email, hostname string) notice {
+// deployment at hostname, has signed in to it for the first time. name is the
+// person's display name from their sign-in, the only text in it they wrote.
+func invitationAcceptedNotice(email, name, hostname string) notice {
+	who, whoMD := email, mdEscape(email)
+	if name = displayName(name, email); name != "" {
+		who, whoMD = name, mdEscape(name)+" ("+whoMD+")"
+	}
 	return notice{
-		Subject: email + " accepted your invitation to " + hostname,
+		Subject: who + " accepted your invitation to " + hostname,
 		Heading: "Your invitation was accepted",
-		Body: mdEscape(email) + ", whom you gave access to " + mdEscape(hostname) +
+		Body: whoMD + ", whom you gave access to " + mdEscape(hostname) +
 			", signed in to it for the first time. If the app creates accounts when people first sign in, " +
 			"it now knows them, so you can share with them or give them a role there.",
 		ActionLabel: "Open the app",
 		ActionURL:   "https://" + hostname,
 		Reason:      "You received this email because you own " + hostname + " on Freepod and gave " + email + " access to it.",
 	}
+}
+
+// nameMax matches the API's notifications.NAME_MAX.
+const nameMax = 64
+
+// displayName is name with its whitespace collapsed, or "" when it is missing,
+// the email itself, or longer than nameMax characters.
+func displayName(name, email string) string {
+	name = strings.Join(strings.Fields(name), " ")
+	if utf8.RuneCountInString(name) > nameMax || strings.EqualFold(name, email) {
+		return ""
+	}
+	return name
 }
 
 // mdEscape makes s literal Markdown by backslash-escaping every ASCII

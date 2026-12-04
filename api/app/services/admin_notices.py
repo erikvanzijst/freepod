@@ -45,6 +45,7 @@ def _details(rows: list[tuple[str, str | None]]) -> str:
 
 def account_created(session: Session, user: UserORM, *, ip: str | None) -> None:
     """Queue the notice for a user record that was just flushed."""
+    who = notifications.person(user.display_name, user.email)
     details = _details([
         ("Name", md(user.display_name) if user.display_name else None),
         ("Email", md(user.email)),
@@ -56,9 +57,9 @@ def account_created(session: Session, user: UserORM, *, ip: str | None) -> None:
     _notify_admins(
         session,
         kind="admin.account_created",
-        subject=f"New account: {user.email}",
+        subject=f"New account: {notifications.person_text(user.display_name, user.email)}",
         heading="A new account was created",
-        body=f"{md(user.email)} signed in to Freepod for the first time.\n\n{details}",
+        body=f"{who} signed in to Freepod for the first time.\n\n{details}",
         panel="users",
         actor_id=user.id,
     )
@@ -75,19 +76,22 @@ def deployment_created(
 ) -> None:
     price = f"€{plan_template.price_cents / 100:.2f} {_INTERVALS[plan_template.billing_interval]}"
     at = f" at <https://{deployment.hostname}>" if deployment.hostname else ""
+    who = notifications.person(owner.display_name, owner.email)
     details = _details([
         ("Product", md(product)),
         ("Plan", f"{md(plan_template.plan.name)}, {price}"),
         ("Status", "awaiting payment" if awaiting_payment else "provisioning"),
-        ("Owner", md(owner.email) + (f" ({md(owner.handle)})" if owner.handle else "")),
+        ("Owner", who),
+        ("Handle", md(owner.handle) if owner.handle else None),
         ("Deployment", md(deployment.name)),
     ])
     _notify_admins(
         session,
         kind="admin.deployment_created",
-        subject=f"New deployment: {product} by {owner.email}",
+        subject=f"New deployment: {product} by "
+        f"{notifications.person_text(owner.display_name, owner.email)}",
         heading="A new app was deployed",
-        body=f"{md(owner.email)} deployed {md(product)}{at}.\n\n{details}",
+        body=f"{who} deployed {md(product)}{at}.\n\n{details}",
         panel="deployments",
         actor_id=owner.id,
     )

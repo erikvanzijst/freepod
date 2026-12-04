@@ -352,6 +352,20 @@ def test_invitation_is_fixed_text(user_client, db_session, queued):
     assert USER_EMAIL in invitation.reason
 
 
+def test_invitation_names_the_owner_beside_their_email(user_client, db_session, queued):
+    c, _ = user_client
+    owner = _owner(db_session)
+    owner.display_name = "Erik van Zijst"
+    db_session.commit()
+    deployment = _deployment(db_session, owner, system=LISTED, hostname="cloud-yourname.freepod.app")
+    c.post(_url(deployment), json={"email": "ana@example.com"})
+    [invitation] = queued()
+    md = app_access.notifications.md
+    assert invitation.body.startswith(f"Erik van Zijst ({md(USER_EMAIL)}) gave you access to their app at ")
+    assert invitation.subject == "You have been given access to cloud-yourname.freepod.app"
+    assert "Erik" not in invitation.reason
+
+
 def test_relay_down_keeps_the_entry_and_its_queued_invitation(user_client, db_session, queued):
     c, _ = user_client
     deployment = _deployment(db_session, _owner(db_session), system=LISTED)

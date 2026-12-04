@@ -29,6 +29,22 @@ def test_md_escapes_every_ascii_punctuation_character():
     assert notifications.md(string.punctuation) == "".join("\\" + c for c in string.punctuation)
 
 
+@pytest.mark.parametrize(
+    "name, rendered",
+    [
+        ("  Ana   Lima ", r"Ana Lima (ana\@example\.com)"),
+        ("é" * notifications.NAME_MAX, "é" * notifications.NAME_MAX + r" (ana\@example\.com)"),
+        ("Ana. Visit x.example", r"Ana\. Visit x\.example (ana\@example\.com)"),
+        (None, r"ana\@example\.com"),
+        ("   ", r"ana\@example\.com"),
+        ("ANA@example.com", r"ana\@example\.com"),
+        ("é" * (notifications.NAME_MAX + 1), r"ana\@example\.com"),
+    ],
+)
+def test_person_names_someone_beside_their_email(name, rendered):
+    assert notifications.person(name, "ana@example.com") == rendered
+
+
 def test_queue_fills_the_row_and_leaves_delivery_to_the_database(db_session, test_database):
     user = UserORM(email="ana@example.com")
     db_session.add(user)

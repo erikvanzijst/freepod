@@ -997,7 +997,7 @@ func TestInvitationAcceptedNoticeIsQueued(t *testing.T) {
 	}
 	bind := func(id, sub string) bool {
 		t.Helper()
-		bound, err := st.bindEntry(ctx, id, sub, "")
+		bound, err := st.bindEntry(ctx, id, sub, "Ana Lima")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1009,7 +1009,7 @@ func TestInvitationAcceptedNoticeIsQueued(t *testing.T) {
 		t.Fatal("first binding refused")
 	}
 	n := notices()
-	want := invitationAcceptedNotice("ana@example.org", host)
+	want := invitationAcceptedNotice("ana@example.org", "Ana Lima", host)
 	if len(n) != 1 || n[0].origin != roleName || n[0].subject != want.Subject || n[0].body != want.Body ||
 		n[0].actionURL != "https://"+host || n[0].dedupe != "invitation-accepted:"+ana {
 		t.Fatalf("notices %+v", n)

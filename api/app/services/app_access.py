@@ -38,6 +38,7 @@ from app.models import (
     DeploymentAuthRead,
     DeploymentORM,
     ProductTemplateVersionORM,
+    UserORM,
 )
 from app.models.core import _utcnow
 from app.services import app_auth_oidc, notifications, template_values
@@ -204,15 +205,17 @@ def add_entry(session: Session, deployment: DeploymentORM, email: str) -> Access
     entry = AppAccessEntryORM(deployment_id=deployment.id, email=email)
     session.add(entry)
     session.add(AppAccessInvitationORM(user_id=deployment.user_id))
-    _queue_invitation(session, to=email, owner_email=owner_email, hostname=deployment.hostname or "")
+    _queue_invitation(session, to=email, owner=deployment.user, hostname=deployment.hostname or "")
     session.commit()
     session.refresh(entry)
     return _entry_read(entry)
 
 
-def _queue_invitation(session: Session, *, to: str, owner_email: str, hostname: str) -> None:
-    """The fixed invitation, which carries nothing the owner wrote (D6)."""
+def _queue_invitation(session: Session, *, to: str, owner: UserORM, hostname: str) -> None:
+    """The fixed invitation. The owner's display name, capped, is the only text
+    in it the owner wrote (D6)."""
     md = notifications.md
+    sender = notifications.person(owner.display_name, owner.email)
     notifications.queue(
         session,
         kind="access.invitation",
@@ -220,12 +223,12 @@ def _queue_invitation(session: Session, *, to: str, owner_email: str, hostname: 
         subject=f"You have been given access to {hostname}",
         heading="You have been given access",
         body=(
-            f"{md(owner_email)} gave you access to their app at {md(hostname)}.\n\n"
+            f"{sender} gave you access to their app at {md(hostname)}.\n\n"
             f"To use it, sign in there with a Freepod account that uses this email address, "
             f"{md(to)}. If you do not have a Freepod account yet, you can create one when you sign in."
         ),
         action=notifications.Action("Open the app", f"https://{hostname}"),
-        reason=f"You received this email because {owner_email} added this address to their app. "
+        reason=f"You received this email because {owner.email} added this address to their app. "
         "If you don't know them, you can safely ignore it.",
     )
 
