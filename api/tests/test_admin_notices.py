@@ -53,8 +53,8 @@ def test_a_new_account_notifies_every_live_admin(client, db_session, https_base_
     rows = _notices(db_session, "admin.account_created")
     assert {r.recipient_user_id for r in rows} == {_admin_id(db_session), second.id}
     row = rows[0]
-    assert row.subject == "New account: ana@example.com"
-    assert md("ana@example.com") in row.body
+    assert row.subject == "New account: Ana Lima (ana@example.com)"
+    assert row.body.startswith(f"Ana Lima ({md('ana@example.com')}) signed in to Freepod")
     assert md(subject_for("ana@example.com")) in row.body
     assert "**Name:** Ana Lima" in row.body
     assert "**IP address:** testclient" in row.body
@@ -84,16 +84,17 @@ def test_a_new_deployment_notifies_admins(paid_client, db_session, https_base_ur
         resp = paid_client.post(
             f"/api/users/{ana['id']}/deployments",
             json={"desired_template_id": template_id, "plan_template_id": plan},
-            headers=auth_header("ana@example.com"),
+            headers={**auth_header("ana@example.com"), "X-Freepod-Name": "Ana%20Lima"},
         )
         assert resp.status_code == 201, resp.text
 
     first, second = sorted(_notices(db_session, "admin.deployment_created"), key=lambda r: r.created_at)
     assert first.recipient_user_id == _admin_id(db_session)
-    assert first.subject == "New deployment: notepad by ana@example.com"
+    assert first.subject == "New deployment: notepad by Ana Lima (ana@example.com)"
     assert "**Plan:** Personal, €4.50 a month" in first.body
     assert "**Status:** awaiting payment" in first.body
-    assert f"**Owner:** {md('ana@example.com')} (ana)" in first.body
+    assert f"**Owner:** Ana Lima ({md('ana@example.com')})" in first.body
+    assert "**Handle:** ana" in first.body
     assert (first.action_label, first.action_url) == ("View deployments", "https://freepod.example/admin/deployments")
     assert "**Plan:** Free, €0.00 a month" in second.body
     assert "**Status:** provisioning" in second.body
