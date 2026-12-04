@@ -996,6 +996,9 @@ class DeploymentReconciler:
         name = getattr(user, "display_name", None)
         if name:
             owner["name"] = name
+        handle = getattr(user, "handle", None)
+        if handle:
+            owner["handle"] = handle
         return {"caelus": {"owner": owner}} if owner else None
 
     @staticmethod

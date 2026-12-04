@@ -139,7 +139,7 @@ def test_reconcile_apply_happy_path_returns_ready_and_applied_template(db_sessio
                     "secretName": f"{deployment.name}-tls",
                 },
             },
-            "owner": {"email": "reconcile-user@example.com", "id": deployment.user_id},
+            "owner": {"email": "reconcile-user@example.com", "id": deployment.user_id, "handle": "reconcileuser"},
             # Offered to every product with no per-product condition; whether a
             # chart renders them is the chart's business. Both spellings of the
             # one release: the id keys the log stream, the number is what
@@ -363,6 +363,16 @@ def test_build_owner_overrides_projects_the_owners_display_name() -> None:
 
     assert DeploymentReconciler._build_owner_overrides(named)["caelus"]["owner"]["name"] == "Ana Lima"
     assert "name" not in DeploymentReconciler._build_owner_overrides(unnamed)["caelus"]["owner"]
+
+
+def test_build_owner_overrides_projects_the_owners_handle() -> None:
+    """A chart can name an app account after the owner's handle. An owner who
+    has not claimed one has no such field."""
+    claimed = SimpleNamespace(user=SimpleNamespace(email="owner@example.com", id=42, handle="ana"))
+    unclaimed = SimpleNamespace(user=SimpleNamespace(email="owner@example.com", id=42, handle=None))
+
+    assert DeploymentReconciler._build_owner_overrides(claimed)["caelus"]["owner"]["handle"] == "ana"
+    assert "handle" not in DeploymentReconciler._build_owner_overrides(unclaimed)["caelus"]["owner"]
 
 
 def test_build_owner_overrides_projects_id_as_int() -> None:
