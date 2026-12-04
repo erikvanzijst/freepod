@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestMdEscapeMakesPunctuationLiteral(t *testing.T) {
 	for in, want := range map[string]string{
@@ -17,7 +20,7 @@ func TestMdEscapeMakesPunctuationLiteral(t *testing.T) {
 }
 
 func TestInvitationAcceptedNotice(t *testing.T) {
-	n := invitationAcceptedNotice("ana_b@example.com", "cloud-yourname.freepod.app")
+	n := invitationAcceptedNotice("ana_b@example.com", "", "cloud-yourname.freepod.app")
 	want := notice{
 		Subject: "ana_b@example.com accepted your invitation to cloud-yourname.freepod.app",
 		Heading: "Your invitation was accepted",
@@ -30,5 +33,30 @@ func TestInvitationAcceptedNotice(t *testing.T) {
 	}
 	if n != want {
 		t.Fatalf("notice\n got %+v\nwant %+v", n, want)
+	}
+}
+
+func TestInvitationAcceptedNoticeNamesThePerson(t *testing.T) {
+	n := invitationAcceptedNotice("ana@example.com", "  Ana   Lima ", "cloud-x.freepod.app")
+	if n.Subject != "Ana Lima accepted your invitation to cloud-x.freepod.app" {
+		t.Errorf("subject %q", n.Subject)
+	}
+	if want := `Ana Lima (ana\@example\.com), whom you gave access to `; !strings.HasPrefix(n.Body, want) {
+		t.Errorf("body %q, want prefix %q", n.Body, want)
+	}
+	if want := "gave ana@example.com access"; !strings.Contains(n.Reason, want) {
+		t.Errorf("reason %q", n.Reason)
+	}
+}
+
+func TestDisplayNameFallsBackToTheEmail(t *testing.T) {
+	for _, name := range []string{"", "  ", "ANA@example.com", strings.Repeat("é", nameMax+1)} {
+		n := invitationAcceptedNotice("ana@example.com", name, "cloud-x.freepod.app")
+		if n.Subject != "ana@example.com accepted your invitation to cloud-x.freepod.app" {
+			t.Errorf("name %q: subject %q", name, n.Subject)
+		}
+	}
+	if got := displayName(strings.Repeat("é", nameMax), "a@b.c"); got != strings.Repeat("é", nameMax) {
+		t.Errorf("a name of exactly nameMax characters was dropped: %q", got)
 	}
 }

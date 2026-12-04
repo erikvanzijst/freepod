@@ -164,12 +164,22 @@ When the owner removes an entry tied to a subject from an `oidc` deployment that
 
 ### Requirement: Added people are invited by email
 
-When the owner adds an entry, the platform SHALL queue one `access.invitation` notification to the added address in the same transaction, with a fixed message: the owner, named by their email address, gave them access to the app at its address, where they sign in with a Freepod account using that email. It SHALL contain no text the owner wrote. Delivery SHALL NOT delay or undo the addition.
+When the owner adds an entry, the platform SHALL queue one `access.invitation` notification to the added address in the same transaction, with a fixed message: the owner gave them access to the app at its address, where they sign in with a Freepod account using that email. The message SHALL name the owner by their email address, after their display name when they have one of at most 64 characters, and the display name SHALL be its only text the owner wrote. Delivery SHALL NOT delay or undo the addition.
 
 #### Scenario: Invitation
 
 - **WHEN** the owner `you@example.com` adds `ana@example.com` to `cloud-yourname.freepod.app`
 - **THEN** `ana@example.com` receives one email naming `you@example.com` and `https://cloud-yourname.freepod.app`
+
+#### Scenario: Invitation from a named owner
+
+- **WHEN** the owner `you@example.com`, whose display name is `Yan Owens`, adds `ana@example.com`
+- **THEN** the invitation names the owner as `Yan Owens (you@example.com)`, and its subject names neither
+
+#### Scenario: Display name too long
+
+- **WHEN** the owner's display name is longer than 64 characters
+- **THEN** the invitation names the owner by their email address alone
 
 #### Scenario: Relay down
 
@@ -197,12 +207,17 @@ The API SHALL refuse an addition that would send an owner more than 100 invitati
 
 ### Requirement: The owner learns when an invitation is accepted
 
-An invitation is accepted when its entry is first tied to the account that signs in with it. The platform SHALL then queue one `access.invitation_accepted` notification to the deployment's owner, as a Freepod user. It SHALL name the entry's email and the app's address, and say that the app may now know the person. It SHALL contain no text the person or the owner wrote. Each entry SHALL cause at most one such notification.
+An invitation is accepted when its entry is first tied to the account that signs in with it. The platform SHALL then queue one `access.invitation_accepted` notification to the deployment's owner, as a Freepod user. It SHALL name the entry's email and the app's address, and say that the app may now know the person. When the sign-in carries the person's display name, of at most 64 characters, the notification SHALL name them by it, with the entry's email beside it in the body. The display name SHALL be its only text the person or the owner wrote. Each entry SHALL cause at most one such notification.
 
 #### Scenario: Invitation accepted
 
 - **WHEN** `ana@example.com` is on the list of `cloud-yourname.freepod.app`, unbound, and signs in to it for the first time
 - **THEN** the owner receives one email naming `ana@example.com` and `https://cloud-yourname.freepod.app`
+
+#### Scenario: Named invitee
+
+- **WHEN** Ana's first sign-in carries the display name `Ana Lima`
+- **THEN** the subject reads `Ana Lima accepted your invitation to cloud-yourname.freepod.app` and the body names `Ana Lima (ana@example.com)`
 
 #### Scenario: Later sign-ins
 

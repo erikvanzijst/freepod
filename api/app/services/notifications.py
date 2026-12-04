@@ -25,6 +25,31 @@ def md(text: str) -> str:
     return text.translate(_ESCAPES)
 
 
+NAME_MAX = 64
+
+
+def display_name(name: str | None, email: str) -> str | None:
+    """`name` with its whitespace collapsed, or None when it is missing, the
+    email itself, or longer than `NAME_MAX`."""
+    name = " ".join((name or "").split())
+    if not name or len(name) > NAME_MAX or name.lower() == email.lower():
+        return None
+    return name
+
+
+def person(name: str | None, email: str) -> str:
+    """A person as Markdown: their display name with their email beside it, or
+    the email alone. A display name is free text, so the email always comes along."""
+    name = display_name(name, email)
+    return f"{md(name)} ({md(email)})" if name else md(email)
+
+
+def person_text(name: str | None, email: str) -> str:
+    """`person` as plain text, for a subject."""
+    name = display_name(name, email)
+    return f"{name} ({email})" if name else email
+
+
 @dataclass(frozen=True)
 class Action:
     label: str
