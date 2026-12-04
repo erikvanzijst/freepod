@@ -355,6 +355,16 @@ def test_build_owner_overrides_projects_a_bound_owners_subject() -> None:
     assert "subject" not in DeploymentReconciler._build_owner_overrides(unbound)["caelus"]["owner"]
 
 
+def test_build_owner_overrides_projects_the_owners_display_name() -> None:
+    """A chart can seed an app account with the owner's name. An owner whose
+    name the platform does not know has no such field."""
+    named = SimpleNamespace(user=SimpleNamespace(email="owner@example.com", id=42, display_name="Ana Lima"))
+    unnamed = SimpleNamespace(user=SimpleNamespace(email="owner@example.com", id=42, display_name=None))
+
+    assert DeploymentReconciler._build_owner_overrides(named)["caelus"]["owner"]["name"] == "Ana Lima"
+    assert "name" not in DeploymentReconciler._build_owner_overrides(unnamed)["caelus"]["owner"]
+
+
 def test_build_owner_overrides_projects_id_as_int() -> None:
     """The id stays an int: charts compare it against the string prefix of an image
     reference themselves, so any stringification belongs in the template, not here."""

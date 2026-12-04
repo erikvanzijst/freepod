@@ -993,6 +993,9 @@ class DeploymentReconciler:
         subject = getattr(user, "keycloak_subject", None)
         if subject:
             owner["subject"] = subject
+        name = getattr(user, "display_name", None)
+        if name:
+            owner["name"] = name
         return {"caelus": {"owner": owner}} if owner else None
 
     @staticmethod

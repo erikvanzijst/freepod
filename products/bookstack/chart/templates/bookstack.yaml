@@ -175,7 +175,7 @@ spec:
             - name: BOOKSTACK_ADMIN_EMAIL
               value: {{ .Values.caelus.owner.email | default .Values.admin.email | quote }}
             - name: BOOKSTACK_ADMIN_NAME
-              value: {{ .Values.admin.name | quote }}
+              value: {{ include "bookstack.ownerName" . | quote }}
             {{- if include "bookstack.sso" . }}
             - name: BOOKSTACK_ADMIN_EXTERNAL_ID
               value: {{ .Values.caelus.owner.subject | quote }}

@@ -18,8 +18,8 @@ ingress:
   className: traefik
   annotations: {}
 
-# The owner's account. Its email comes from caelus.owner.email under Caelus
-# and from `email` standalone. Applied by `bookstack:create-admin --initial`,
+# The owner's account. Its email and name come from caelus.owner.email and
+# caelus.owner.name under Caelus, and from `email` and `name` standalone. Applied by `bookstack:create-admin --initial`,
 # which rewrites the seeded admin@admin.com account and does nothing once
 # another admin exists.
 admin:

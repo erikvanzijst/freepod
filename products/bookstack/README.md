@@ -39,9 +39,9 @@ anyone using MFA out.
 
 BookStack is multi-user, but every account shares one set of shelves and
 books, with roles on top. A deployment therefore has one owner, and the tenant
-is that owner: their account carries their Freepod account's email
-(`caelus.owner.email`), and the deploy dialog asks for a display name
-(`admin.name`) and, without Sign in with Freepod, a password.
+is that owner: their account carries their Freepod account's email and name
+(`caelus.owner.email`, `caelus.owner.name`), and without Sign in with Freepod
+the deploy dialog asks for a password.
 
 The `setup` init container runs `bookstack:create-admin --initial`, which
 rewrites the account BookStack's migrations seed (`admin@admin.com` /

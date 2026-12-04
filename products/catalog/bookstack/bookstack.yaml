@@ -97,7 +97,7 @@ upstream:
   version_path: template.system_values.image.tag
 template:
   chart_ref: oci://ghcr.io/erikvanzijst/freepod/charts/bookstack
-  chart_version: 0.2.1
+  chart_version: 0.3.0
   system_values:
     image:
       tag: 26.9.3@sha256:630454c4f8951cc9e11af1f08fe2ae74d95cf21504e2bc668b87cc9747b04342
@@ -124,20 +124,6 @@ template:
         minLength: 1
         maxLength: 253
         description: The address of your wiki, such as wiki-alice.freepod.app, or a domain of your own.
-      admin:
-        type: object
-        additionalProperties: false
-        properties:
-          name:
-            type: string
-            title: Your name
-            minLength: 2
-            maxLength: 100
-            pattern: ^[^\u0000-\u001f\u007f]+$
-            description: How you appear to others in BookStack. You can change it later from your
-              BookStack profile.
-        required:
-        - name
       auth:
         type: object
         properties:
@@ -165,7 +151,6 @@ template:
           BookStack''s own profile page.'
     required:
     - host
-    - admin
     if:
       properties:
         auth:

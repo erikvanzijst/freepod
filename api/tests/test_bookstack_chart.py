@@ -111,6 +111,39 @@ def test_the_owner_account_uses_the_injected_email(tmp_path):
     assert env["BOOKSTACK_ADMIN_EMAIL"] == "owner@example.test"
 
 
+def _owner_name(tmp_path: Path, name: str | None) -> str:
+    owner = {"email": "owner@example.test"} | ({"name": name} if name is not None else {})
+    docs = _render(tmp_path, {"caelus": {"owner": owner}})
+    return _env(_containers(docs)["setup"])["BOOKSTACK_ADMIN_NAME"]["value"]
+
+
+def test_the_owner_account_takes_the_owners_name(tmp_path):
+    assert _owner_name(tmp_path, "Ana Ångström") == "Ana Ångström"
+
+
+def test_the_owners_name_is_cut_to_what_bookstack_allows(tmp_path):
+    """BookStack's profile takes at most 100 characters; the cut counts
+    characters, not bytes, so a multi-byte name is not split mid-character."""
+    assert _owner_name(tmp_path, "Å" * 150) == "Å" * 100
+
+
+@pytest.mark.parametrize("name", [None, "", "  ", "A"])
+def test_without_a_usable_name_the_owner_account_is_named_admin(tmp_path, name):
+    """create-admin refuses a name under two characters, which would fail the
+    first start; the chart's own default stands in."""
+    assert _owner_name(tmp_path, name) == "Admin"
+
+
+def test_the_deploy_dialog_does_not_ask_for_a_name():
+    """The owner's name comes from their Freepod account. A deployment still
+    holding the old `admin` value must drop it when it moves to this template."""
+    schema = _catalog()["template"]["values_schema"]
+    assert "admin" not in schema["properties"]
+    assert not jsonschema.Draft202012Validator(schema).is_valid(
+        {"host": "wiki.example.test", "auth": {"enabled": True}, "admin": {"name": "Ana"}}
+    )
+
+
 def test_a_platform_supplied_password_suppresses_the_generated_one(tmp_path):
     docs = _render(tmp_path, {"caelus": {"vars": {"secretName": "t-vars"}}})
     secrets = {d["metadata"]["name"] for d in docs if d["kind"] == "Secret"}
@@ -246,7 +279,7 @@ def test_sign_in_is_an_immutable_choice_on_by_default():
 )
 def test_the_password_is_asked_for_only_without_sign_in(auth, password, valid):
     schema = _catalog()["template"]["values_schema"]
-    values = {"host": "wiki.example.test", "admin": {"name": "Ana"}, "auth": auth}
+    values = {"host": "wiki.example.test", "auth": auth}
     if password:
         values["BOOKSTACK_ADMIN_PASSWORD"] = password
 
