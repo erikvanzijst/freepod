@@ -351,6 +351,51 @@ describe('UserValuesForm', () => {
     })
   })
 
+  describe('"Username" prefill', () => {
+    const usernameSchema = {
+      type: 'object',
+      properties: {
+        admin: {
+          type: 'object',
+          properties: {
+            username: { type: 'string', title: 'Username', minLength: 2, maxLength: 8, default: 'admin' },
+          },
+        },
+      },
+    }
+
+    function renderUsername(usernamePrefill: string | undefined, initialValuesJson: Record<string, unknown> | null = null) {
+      const onChange = vi.fn()
+      render(
+        <UserValuesForm
+          valuesSchemaJson={usernameSchema}
+          initialValuesJson={initialValuesJson}
+          onChange={onChange}
+          usernamePrefill={usernamePrefill}
+        />,
+        { wrapper: Wrapper },
+      )
+      return onChange
+    }
+
+    it('starts with the owner handle rather than the default', async () => {
+      const onChange = renderUsername('alice')
+      await waitFor(() => expect(onChange).toHaveBeenCalledWith({ admin: { username: 'alice' } }))
+      expect(onChange).not.toHaveBeenCalledWith({ admin: { username: 'admin' } })
+    })
+
+    it('leaves a stored value alone', async () => {
+      const onChange = renderUsername('alice', { admin: { username: 'al' } })
+      await waitFor(() => expect(onChange).toHaveBeenCalledWith({ admin: { username: 'al' } }))
+      expect(onChange).not.toHaveBeenCalledWith({ admin: { username: 'alice' } })
+    })
+
+    it('falls back to the default for a handle the field cannot hold', async () => {
+      const onChange = renderUsername('alexandria')
+      await waitFor(() => expect(onChange).toHaveBeenCalledWith({ admin: { username: 'admin' } }))
+    })
+  })
+
   it('renders regular TextField for non-hostname fields', () => {
     const regularSchema = {
       type: 'object',

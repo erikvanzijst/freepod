@@ -273,10 +273,13 @@ function coerceVar(value: string, type: string): unknown {
   return value
 }
 
-function prefillName(field: SchemaField, name: string | undefined): string | undefined {
-  if (!name || field.type !== 'string' || field.title?.toLowerCase() !== 'your name') return undefined
-  if (field.maxLength !== undefined && name.length > field.maxLength) return undefined
-  return name
+/** *value* for a string field titled *title*, if the field can hold it. */
+function prefillTitled(field: SchemaField, title: string, value: string | undefined): string | undefined {
+  if (!value || field.type !== 'string' || field.title?.toLowerCase() !== title) return undefined
+  if (field.minLength !== undefined && value.length < field.minLength) return undefined
+  if (field.maxLength !== undefined && value.length > field.maxLength) return undefined
+  if (field.pattern !== undefined && !new RegExp(field.pattern, 'u').test(value)) return undefined
+  return value
 }
 
 interface UserValuesFormProps {
@@ -303,6 +306,8 @@ interface UserValuesFormProps {
   hostnamePrefill?: string
   /** What an install dialog's "Your name" field starts with: the owner's name. */
   namePrefill?: string
+  /** What an install dialog's "Username" field starts with: the owner's handle. */
+  usernamePrefill?: string
   readOnly?: boolean
   /** Top-level keys `.freepod.json` manages: shown read-only, with Take over. */
   managedKeys?: string[]
@@ -322,6 +327,7 @@ export function UserValuesForm({
   deploymentId,
   hostnamePrefill,
   namePrefill,
+  usernamePrefill,
   readOnly,
   managedKeys = [],
   onTakeOver,
@@ -401,7 +407,9 @@ export function UserValuesForm({
       }
       const defaultValue = field.path in initialValues
         ? initialValues[field.path]
-        : (field.default ?? prefillName(field, namePrefill))
+        : (prefillTitled(field, 'username', usernamePrefill)
+          ?? field.default
+          ?? prefillTitled(field, 'your name', namePrefill))
       if (defaultValue !== undefined) {
         if (isStringList(field)) {
           initialData[field.path] = linesToList(defaultValue).join('\n')
@@ -421,7 +429,7 @@ export function UserValuesForm({
         : {},
     )
     setTouchedSensitive(new Set())
-  }, [fields, initialValues, initialValuesJson, initialVars, namePrefill])
+  }, [fields, initialValues, initialValuesJson, initialVars, namePrefill, usernamePrefill])
 
   useEffect(() => {
     if (fields.length === 0) {

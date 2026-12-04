@@ -48,6 +48,7 @@ interface DeployDialogContentProps {
   /** The hostname label an install dialog starts with, e.g. the app's slug. */
   hostnamePrefill?: string
   namePrefill?: string
+  usernamePrefill?: string
   submitLabel?: string
   readOnly?: boolean
   plans?: Plan[]
@@ -87,6 +88,7 @@ export function DeployDialogContent({
   deploymentId,
   hostnamePrefill,
   namePrefill,
+  usernamePrefill,
   submitLabel = 'Launch',
   readOnly,
   plans,
@@ -216,6 +218,7 @@ export function DeployDialogContent({
             deploymentId={deploymentId}
             hostnamePrefill={hostnamePrefill}
             namePrefill={namePrefill}
+            usernamePrefill={usernamePrefill}
             readOnly={readOnly}
             managedKeys={managedKeys}
             onTakeOver={onTakeOver}

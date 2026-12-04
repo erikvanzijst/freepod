@@ -51,6 +51,7 @@ export function InstallFlow({ product, plan, onClose, onLaunched }: InstallFlowP
       product={product}
       userId={user.id}
       namePrefill={user.display_name ?? undefined}
+      usernamePrefill={handle.data.handle ?? undefined}
       initialPlan={plan}
       onClose={onClose}
       onLaunched={onLaunched}
