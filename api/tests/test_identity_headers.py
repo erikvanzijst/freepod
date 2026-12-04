@@ -74,6 +74,15 @@ def test_caller_name_is_capped():
     assert get_caller_name(request({**FREEPOD, "X-Freepod-Name": "a" * 500})) == "a" * 200
 
 
+@pytest.mark.parametrize("raw", ["", "%20%20", "alice%40example.com", "Alice@Example.com"])
+def test_a_blank_name_or_the_email_fallback_is_no_name(raw):
+    assert get_caller_name(request({**FREEPOD, "X-Freepod-Name": raw})) is None
+
+
+def test_caller_name_is_trimmed():
+    assert get_caller_name(request({**FREEPOD, "X-Freepod-Name": "%20Alice%20"})) == "Alice"
+
+
 def test_caller_name_absent():
     assert get_caller_name(request(FREEPOD)) is None
     assert get_caller_name(request({**OLD, "X-Freepod-Name": "Mallory"})) is None

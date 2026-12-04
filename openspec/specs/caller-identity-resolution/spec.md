@@ -198,3 +198,39 @@ problem that arises approximately never.
   authenticates with a newly issued subject and the same email address
 - **THEN** the platform does not match that record by email
 - **AND** recovering the record requires the operator action above
+
+### Requirement: The record carries the caller's display name
+
+The platform MUST keep a copy of the name the edge presents on the record a request
+resolves to, so work outside a request can address the person by name. On every rung of
+the ladder, a presented name that differs MUST replace the copy, and a request presenting
+none MUST leave it. A blank name, or one equal to the caller's email ignoring case (the
+edge's username fallback), counts as none. The copy MUST NOT be writable through the API
+or CLI; deleting an account MUST clear it.
+
+#### Scenario: A new record carries the presented name
+
+- **WHEN** a caller the platform has never seen makes an authenticated request presenting
+  the name `Alice Ångström`
+- **THEN** the record created for them carries that name
+
+#### Scenario: A changed name follows the identity
+
+- **WHEN** a user changes the name on their Keycloak account and makes an authenticated
+  request presenting it
+- **THEN** their record carries the new name
+
+#### Scenario: A request without a name keeps the stored one
+
+- **WHEN** a request resolves to a record that carries a name, and presents none
+- **THEN** the record's name is unchanged
+
+#### Scenario: The username fallback is not a name
+
+- **WHEN** a request presents the caller's own email address as their name
+- **THEN** the record's name is unchanged
+
+#### Scenario: Deleting an account clears its name
+
+- **WHEN** an account is deleted
+- **THEN** its record no longer carries a name

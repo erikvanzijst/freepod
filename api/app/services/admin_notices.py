@@ -46,6 +46,7 @@ def _details(rows: list[tuple[str, str | None]]) -> str:
 def account_created(session: Session, user: UserORM, *, ip: str | None) -> None:
     """Queue the notice for a user record that was just flushed."""
     details = _details([
+        ("Name", md(user.display_name) if user.display_name else None),
         ("Email", md(user.email)),
         ("Account", str(user.id)),
         ("Subject", md(user.keycloak_subject) if user.keycloak_subject else None),

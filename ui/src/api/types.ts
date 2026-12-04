@@ -4,6 +4,8 @@ export type DeploymentStatus = 'pending' | 'provisioning' | 'ready' | 'deleting'
 export interface User {
   id: number
   email: string
+  /** The account's name in Freepod's identity provider; null until it is known. */
+  display_name?: string | null
   is_admin: boolean
   /** Ends every hostname the account deploys under; null until claimed. */
   handle?: string | null

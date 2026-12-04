@@ -50,6 +50,7 @@ export function InstallFlow({ product, plan, onClose, onLaunched }: InstallFlowP
     <DeployDialog
       product={product}
       userId={user.id}
+      namePrefill={user.display_name ?? undefined}
       initialPlan={plan}
       onClose={onClose}
       onLaunched={onLaunched}

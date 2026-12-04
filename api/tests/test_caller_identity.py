@@ -7,6 +7,8 @@ both. No write may leave two live records holding one address.
 
 from __future__ import annotations
 
+from urllib.parse import quote
+
 from sqlalchemy import func
 from sqlmodel import select
 
@@ -217,6 +219,86 @@ def test_a_subjectless_request_creates_an_unbound_record(client, db_session):
     assert alice.keycloak_subject is None
 
 
+# ── the display name ──────────────────────────────────────────────────
+
+
+def _named(headers: dict[str, str], name: str) -> dict[str, str]:
+    return {**headers, "X-Freepod-Name": quote(name)}
+
+
+def test_a_new_record_carries_the_presented_name(client, db_session):
+    resp = _me(client, _named(auth_header(ALICE, "kc-alice"), "Alice Ångström"))
+
+    assert resp.json()["display_name"] == "Alice Ångström"
+    [alice] = _live(db_session, ALICE)
+    assert alice.display_name == "Alice Ångström"
+
+
+def test_a_changed_name_updates_the_record(client, db_session):
+    alice = _user(db_session, ALICE, "kc-alice")
+    _me(client, _named(auth_header(ALICE, "kc-alice"), "Alice"))
+
+    resp = _me(client, _named(auth_header(ALICE, "kc-alice"), "Alice Smith"))
+
+    assert resp.json()["display_name"] == "Alice Smith"
+    assert _reload(db_session, alice).display_name == "Alice Smith"
+
+
+def test_a_name_and_an_address_change_together(client, db_session):
+    alice = _user(db_session, ALICE, "kc-alice")
+
+    _me(client, _named(auth_header("alice@new.example", "kc-alice"), "Alice"))
+
+    alice = _reload(db_session, alice)
+    assert (alice.email, alice.display_name) == ("alice@new.example", "Alice")
+
+
+def test_a_request_without_a_name_keeps_the_stored_one(client, db_session):
+    alice = _user(db_session, ALICE, "kc-alice")
+    _me(client, _named(auth_header(ALICE, "kc-alice"), "Alice"))
+
+    resp = _me(client, auth_header(ALICE, "kc-alice"))
+
+    assert resp.json()["display_name"] == "Alice"
+    assert _reload(db_session, alice).display_name == "Alice"
+
+
+def test_the_username_fallback_is_not_a_name(client, db_session):
+    alice = _user(db_session, ALICE, "kc-alice")
+    _me(client, _named(auth_header(ALICE, "kc-alice"), "Alice"))
+
+    _me(client, _named(auth_header(ALICE, "kc-alice"), "ALICE@example.com"))
+
+    assert _reload(db_session, alice).display_name == "Alice"
+
+
+def test_adoption_records_the_name(client, db_session):
+    alice = _user(db_session, ALICE)
+
+    _me(client, _named(auth_header(ALICE, "kc-alice"), "Alice"))
+
+    alice = _reload(db_session, alice)
+    assert (alice.keycloak_subject, alice.display_name) == ("kc-alice", "Alice")
+
+
+def test_a_subjectless_request_records_the_name(client, db_session):
+    alice = _user(db_session, ALICE)
+
+    _me(client, _named(subjectless_header(ALICE), "Alice"))
+
+    alice = _reload(db_session, alice)
+    assert (alice.keycloak_subject, alice.display_name) == (None, "Alice")
+
+
+def test_deleting_an_account_clears_its_name(client, db_session):
+    alice = _user(db_session, ALICE, "kc-alice")
+    _me(client, _named(auth_header(ALICE, "kc-alice"), "Alice"))
+
+    user_service.delete_user(db_session, user_id=alice.id)
+
+    assert _reload(db_session, alice).display_name is None
+
+
 # ── 2.7: endpoints that also serve anonymous visitors ──────────────────
 
 
@@ -248,13 +330,13 @@ def test_a_concurrent_first_request_is_resolved_not_failed(client, db_session, m
     resolve = deps._resolve_user
     calls = []
 
-    def racing(session, email, subject, ip):
+    def racing(session, email, subject, ip, **kwargs):
         if not calls:
             calls.append(1)
             _user(db_session, email, subject)
             session.add(UserORM(email=email, keycloak_subject=subject))
             session.commit()
-        return resolve(session, email, subject, ip)
+        return resolve(session, email, subject, ip, **kwargs)
 
     monkeypatch.setattr(deps, "_resolve_user", racing)
 

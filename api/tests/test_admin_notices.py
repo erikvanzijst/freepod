@@ -47,7 +47,8 @@ def test_a_new_account_notifies_every_live_admin(client, db_session, https_base_
     _add_user(db_session, "gone-admin@example.com", is_admin=True, deleted_at=_utcnow())
     _add_user(db_session, "plain@example.com")
 
-    assert client.get("/api/me", headers=auth_header("ana@example.com")).status_code == 200
+    headers = {**auth_header("ana@example.com"), "X-Freepod-Name": "Ana%20Lima"}
+    assert client.get("/api/me", headers=headers).status_code == 200
 
     rows = _notices(db_session, "admin.account_created")
     assert {r.recipient_user_id for r in rows} == {_admin_id(db_session), second.id}
@@ -55,6 +56,7 @@ def test_a_new_account_notifies_every_live_admin(client, db_session, https_base_
     assert row.subject == "New account: ana@example.com"
     assert md("ana@example.com") in row.body
     assert md(subject_for("ana@example.com")) in row.body
+    assert "**Name:** Ana Lima" in row.body
     assert "**IP address:** testclient" in row.body
     assert (row.action_label, row.action_url) == ("View users", "https://freepod.example/admin/users")
 

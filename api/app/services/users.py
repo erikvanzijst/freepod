@@ -179,6 +179,7 @@ def delete_user(session: Session, *, user_id: int) -> UserRead:
     if not user:
         raise NotFoundException("User not found")
     user.deleted_at = datetime.now(UTC)
+    user.display_name = None
     session.add(user)
     session.exec(delete(SshKeyORM).where(SshKeyORM.user_id == user.id))
     github.forget_connections(session, user.id)

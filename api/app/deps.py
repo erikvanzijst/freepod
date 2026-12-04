@@ -27,7 +27,18 @@ def _address_taken() -> HTTPException:
     )
 
 
-def _resolve_user(session: Session, email: str, subject: str | None, ip: str | None) -> UserORM:
+def _take_name(user: UserORM, name: str | None) -> bool:
+    """Record the presented display name; a request presenting none leaves the
+    stored one alone."""
+    if name is None or user.display_name == name:
+        return False
+    user.display_name = name
+    return True
+
+
+def _resolve_user(
+    session: Session, email: str, subject: str | None, ip: str | None, *, name: str | None = None
+) -> UserORM:
     """The ladder of caller-identity-resolution: the record bound to the
     subject, then an unbound record holding the email (adopted), then a new
     record. A bound record is never reached by email, and no write may leave
@@ -35,24 +46,30 @@ def _resolve_user(session: Session, email: str, subject: str | None, ip: str | N
     if subject:
         user = _live_user(session, UserORM.keycloak_subject == subject)
         if user is not None:
+            changed = False
             if user.email.lower() != email:
                 if _live_user(session, func.lower(UserORM.email) == email) is not None:
                     raise _address_taken()
                 user.email = email
+                changed = True
+            if _take_name(user, name) or changed:
                 session.commit()
             return user
 
     user = _live_user(session, func.lower(UserORM.email) == email)
     if user is not None:
         if subject is None:
+            if _take_name(user, name):
+                session.commit()
             return user
         if user.keycloak_subject is not None:
             raise _address_taken()
         user.keycloak_subject = subject
+        _take_name(user, name)
         session.commit()
         return user
 
-    user = UserORM(email=email, keycloak_subject=subject)
+    user = UserORM(email=email, keycloak_subject=subject, display_name=name)
     session.add(user)
     session.flush()
     admin_notices.account_created(session, user, ip=ip)
@@ -92,12 +109,13 @@ def get_current_user(
     email, subject, credential = caller
     request.state.credential = credential
     ip = request.client.host if request.client else None
+    name = get_caller_name(request)
     try:
-        return _resolve_user(session, email, subject, ip)
+        return _resolve_user(session, email, subject, ip, name=name)
     except IntegrityError:
         # A concurrent first request created or bound the same record.
         session.rollback()
-        return _resolve_user(session, email, subject, ip)
+        return _resolve_user(session, email, subject, ip, name=name)
 
 
 def get_optional_user(
@@ -116,11 +134,18 @@ def get_optional_user(
 
 def get_caller_name(request: Request) -> str | None:
     """The caller's display name from ``X-Freepod-Name``, which the edge
-    percent-encodes as UTF-8 (``+`` stays literal, so not ``unquote_plus``)."""
+    percent-encodes as UTF-8 (``+`` stays literal, so not ``unquote_plus``).
+
+    None when the account has no name: the edge then falls back to the
+    username, which in this realm is the email address."""
     raw = request.headers.get("x-freepod-name")
-    if raw is None or _caller_headers(request) is None:
+    caller = _caller_headers(request)
+    if raw is None or caller is None:
         return None
-    return unquote(raw, errors="replace")[:MAX_NAME_LENGTH]
+    name = unquote(raw, errors="replace").strip()[:MAX_NAME_LENGTH]
+    if not name or name.lower() == caller[0]:
+        return None
+    return name
 
 
 def require_admin(

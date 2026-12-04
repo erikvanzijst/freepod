@@ -533,8 +533,9 @@ def create_deployment(
 
         # Ensure user has a Mollie customer
         if not user.mollie_customer_id:
-            user.mollie_customer_id = payment_provider.ensure_customer(email=user.email,
-                                                                       idempotency_key=f"customer_{deployment_id}")
+            user.mollie_customer_id = payment_provider.ensure_customer(
+                email=user.email, name=user.display_name, idempotency_key=f"customer_{deployment_id}",
+            )
 
         # Build redirect URL with deployment ID so the dashboard can
         # focus on the new deployment when the user returns from checkout.

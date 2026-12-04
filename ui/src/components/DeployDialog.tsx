@@ -33,9 +33,11 @@ interface DeployDialogProps {
   initialPlan?: string
   /** Called instead of `onClose` once a new deployment launches. */
   onLaunched?: () => void
+  /** The owner's name, for an install's "Your name" field. */
+  namePrefill?: string
 }
 
-export function DeployDialog({ product, userId, onClose, deployment, initialPlan, onLaunched }: DeployDialogProps) {
+export function DeployDialog({ product, userId, onClose, deployment, initialPlan, onLaunched, namePrefill }: DeployDialogProps) {
   const queryClient = useQueryClient()
   const [userValues, setUserValues] = useState<Record<string, unknown> | null>(null)
   const [vars, setVars] = useState<Record<string, VarSubmission>>({})
@@ -313,6 +315,7 @@ export function DeployDialog({ product, userId, onClose, deployment, initialPlan
           loading={!isEditMode && (templatesQuery.isLoading || plansQuery.isLoading)}
           deploymentId={deployment?.id}
           hostnamePrefill={isEditMode ? undefined : hostnamePrefill(product)}
+          namePrefill={isEditMode ? undefined : namePrefill}
           submitLabel={isEditMode ? 'Update' : 'Launch'}
           plans={plans}
           selectedPlanTemplateId={isEditMode ? (deployment?.subscription?.plan_template?.id ?? null) : effectivePlanTemplateId}

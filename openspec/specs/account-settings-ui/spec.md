@@ -30,6 +30,23 @@ The entry MUST NOT be presented as an administrative feature: it is the ordinary
 - **WHEN** an unauthenticated visitor navigates to the settings route
 - **THEN** they are handled exactly as they are for other authenticated routes, with no settings content disclosed
 
+### Requirement: The account menu names the account
+The app shell's account menu button SHALL show the account's display name, and its email
+address when the account has no display name. Its avatar SHALL show the initials of the
+display name, falling back to the email address. When the button shows a display name, the
+open menu SHALL begin with the name and the email address, so the user can always see
+which account is signed in.
+
+#### Scenario: An account with a name
+- **WHEN** a user whose display name is `Alice Smith` and email `alice@example.com` opens
+  the account menu
+- **THEN** the button reads `Alice Smith` with the initials `AS`
+- **AND** the menu begins with `Alice Smith` and `alice@example.com`
+
+#### Scenario: An account without a name
+- **WHEN** a user with no display name signs in
+- **THEN** the button reads their email address
+
 ### Requirement: The SSH keys panel is its own component
 The SSH keys panel MUST be implemented as its own component under the components directory, not inlined into the settings page, so that the page remains a composition of sections. This follows the project's standing rule that functionality is extracted into focused, single-responsibility components rather than accumulating in page-level ones.
 

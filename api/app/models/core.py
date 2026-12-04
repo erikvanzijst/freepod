@@ -72,6 +72,9 @@ class UserORM(UserBase, table=True):
     # opaque string compared exactly. NULL until the record is adopted
     # (openspec caller-identity-resolution). Never read or set through the API.
     keycloak_subject: Optional[str] = Field(default=None, nullable=True)
+    # A copy of Keycloak's `name` claim, refreshed from the caller's headers
+    # (caller-identity-resolution). NULL until the edge first presents one.
+    display_name: Optional[str] = Field(default=None, nullable=True)
     is_admin: bool = Field(default=False, nullable=False)
     mollie_customer_id: Optional[str] = Field(default=None)
     # Terms of Service acceptance is a user-level fact recorded once, not per
@@ -97,6 +100,7 @@ class UserCreate(UserBase):
 
 class UserRead(UserBase):
     id: int
+    display_name: Optional[str] = None
     is_admin: bool
     handle: Optional[str] = None
     created_at: datetime

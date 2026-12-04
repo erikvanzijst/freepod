@@ -307,6 +307,50 @@ describe('UserValuesForm', () => {
     })
   })
 
+  describe('"Your name" prefill', () => {
+    const nameSchema = {
+      type: 'object',
+      properties: {
+        admin: {
+          type: 'object',
+          properties: {
+            name: { type: 'string', title: 'Your name', maxLength: 12 },
+          },
+        },
+      },
+    }
+
+    function renderName(namePrefill: string | undefined, initialValuesJson: Record<string, unknown> | null = null) {
+      const onChange = vi.fn()
+      render(
+        <UserValuesForm
+          valuesSchemaJson={nameSchema}
+          initialValuesJson={initialValuesJson}
+          onChange={onChange}
+          namePrefill={namePrefill}
+        />,
+        { wrapper: Wrapper },
+      )
+      return onChange
+    }
+
+    it('starts with the owner name', async () => {
+      const onChange = renderName('Alice Smith')
+      await waitFor(() => expect(onChange).toHaveBeenCalledWith({ admin: { name: 'Alice Smith' } }))
+    })
+
+    it('leaves a stored value alone', async () => {
+      const onChange = renderName('Alice Smith', { admin: { name: 'Al' } })
+      await waitFor(() => expect(onChange).toHaveBeenCalledWith({ admin: { name: 'Al' } }))
+      expect(onChange).not.toHaveBeenCalledWith({ admin: { name: 'Alice Smith' } })
+    })
+
+    it('stays empty for a name the field cannot hold', async () => {
+      renderName('Alice Ångström-Smith')
+      await waitFor(() => expect(screen.getByLabelText('Your name')).toHaveValue(''))
+    })
+  })
+
   it('renders regular TextField for non-hostname fields', () => {
     const regularSchema = {
       type: 'object',

@@ -118,3 +118,19 @@ deleted.
   is hidden
 - **AND** the user submits the update
 - **THEN** the update carries no entry for that var, and the stored var is unchanged
+
+### Requirement: An install's "Your name" field starts with the owner's name
+When a deployment is being created, a string field titled "Your name" (compared
+case-insensitively) that has no schema default SHALL start with the owner's display name.
+It SHALL start empty when the owner has no display name, or when the name is longer than
+the field's `maxLength`. Editing a deployment SHALL NOT prefill it: the field shows what
+the deployment holds.
+
+#### Scenario: The owner's name is prefilled
+- **WHEN** a user whose display name is `Alice Smith` installs an app whose schema has a
+  field titled "Your name"
+- **THEN** that field starts with `Alice Smith`, and the user may change it
+
+#### Scenario: A name the field cannot hold is not prefilled
+- **WHEN** the owner's display name is longer than the field's `maxLength`
+- **THEN** the field starts empty

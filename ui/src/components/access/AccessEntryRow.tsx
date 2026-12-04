@@ -6,7 +6,8 @@ import type { AccessEntry } from '../../api/types'
 import { fg, line } from '../landing/landingTokens'
 import { toneColor } from '../deployment/deploymentView'
 import { Highlight } from './Highlight'
-import { initials, shortDay } from './accessText'
+import { shortDay } from './accessText'
+import { initials } from '../../utils/format'
 
 const avatarSx = { width: 36, height: 36, fontSize: 13, fontWeight: 600 } as const
 

@@ -24,6 +24,7 @@ import { signOut } from '../state/platformSession'
 import { useAuth } from '../state/AuthContext'
 import AuroraBackground from './landing/AuroraBackground'
 import AppFooter from './AppFooter'
+import { initials } from '../utils/format'
 import { accent, DISPLAY, fg, line } from './landing/landingTokens'
 
 const keycloakAccountUrl = import.meta.env.VITE_KEYCLOAK_ACCOUNT_URL as
@@ -42,7 +43,7 @@ function AppShell({ children }: PropsWithChildren) {
   const showDialog = !loading && !user
   const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null)
   const menuOpen = Boolean(menuAnchor)
-  const initial = user?.email?.[0]?.toUpperCase() ?? '?'
+  const initial = user ? initials(user.display_name, user.email) : '?'
 
   function handleLogout() {
     if (keycloakAccountUrl) {
@@ -163,7 +164,7 @@ function AppShell({ children }: PropsWithChildren) {
               sx={{
                 width: 26,
                 height: 26,
-                fontSize: 13,
+                fontSize: 11,
                 fontWeight: 600,
                 mr: 1,
                 color: '#fff',
@@ -176,7 +177,7 @@ function AppShell({ children }: PropsWithChildren) {
               component="span"
               sx={{ display: { xs: 'none', sm: 'inline' }, maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis' }}
             >
-              {user ? user.email : 'No email set'}
+              {user ? user.display_name || user.email : 'No email set'}
             </Box>
           </Button>
           <Menu
@@ -187,6 +188,17 @@ function AppShell({ children }: PropsWithChildren) {
             anchorOrigin={{ horizontal: 'right', vertical: 'bottom' }}
             slotProps={{ paper: { sx: { mt: 1, minWidth: 200 } } }}
           >
+            {user?.display_name && (
+              <Box sx={{ px: 2, pt: 0.5, pb: 1, maxWidth: 280 }}>
+                <Typography variant="body2" noWrap sx={{ fontWeight: 600, color: fg.primary }}>
+                  {user.display_name}
+                </Typography>
+                <Typography variant="caption" component="div" noWrap sx={{ color: fg.muted }}>
+                  {user.email}
+                </Typography>
+              </Box>
+            )}
+            {user?.display_name && <Divider />}
             {user?.is_admin && (
               <MenuItem
                 component={NavLink}

@@ -273,6 +273,12 @@ function coerceVar(value: string, type: string): unknown {
   return value
 }
 
+function prefillName(field: SchemaField, name: string | undefined): string | undefined {
+  if (!name || field.type !== 'string' || field.title?.toLowerCase() !== 'your name') return undefined
+  if (field.maxLength !== undefined && name.length > field.maxLength) return undefined
+  return name
+}
+
 interface UserValuesFormProps {
   valuesSchemaJson: Record<string, unknown> | null
   initialValuesJson?: Record<string, unknown> | null
@@ -295,6 +301,8 @@ interface UserValuesFormProps {
   deploymentId?: string
   /** The hostname label an install dialog starts with, e.g. the app's slug. */
   hostnamePrefill?: string
+  /** What an install dialog's "Your name" field starts with: the owner's name. */
+  namePrefill?: string
   readOnly?: boolean
   /** Top-level keys `.freepod.json` manages: shown read-only, with Take over. */
   managedKeys?: string[]
@@ -313,6 +321,7 @@ export function UserValuesForm({
   errors = [],
   deploymentId,
   hostnamePrefill,
+  namePrefill,
   readOnly,
   managedKeys = [],
   onTakeOver,
@@ -390,7 +399,9 @@ export function UserValuesForm({
           continue
         }
       }
-      const defaultValue = field.path in initialValues ? initialValues[field.path] : field.default
+      const defaultValue = field.path in initialValues
+        ? initialValues[field.path]
+        : (field.default ?? prefillName(field, namePrefill))
       if (defaultValue !== undefined) {
         if (isStringList(field)) {
           initialData[field.path] = linesToList(defaultValue).join('\n')
@@ -410,7 +421,7 @@ export function UserValuesForm({
         : {},
     )
     setTouchedSensitive(new Set())
-  }, [fields, initialValues, initialValuesJson, initialVars])
+  }, [fields, initialValues, initialValuesJson, initialVars, namePrefill])
 
   useEffect(() => {
     if (fields.length === 0) {

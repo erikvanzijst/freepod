@@ -5,13 +5,6 @@ export function shortDay(iso: string): string {
   return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 }
 
-export function initials(name: string | null | undefined, email: string): string {
-  const words = (name ?? '').trim().split(/\s+/).filter(Boolean)
-  if (words.length >= 2) return (words[0][0] + words[words.length - 1][0]).toUpperCase()
-  if (words.length === 1) return words[0].slice(0, 2).toUpperCase()
-  return email.slice(0, 2).toUpperCase()
-}
-
 /** The reason an addition was refused, in words for the field beside it. */
 export function addError(err: unknown, email: string, ownerEmail: string, limit: number): string {
   const typed = email.trim().toLowerCase()
