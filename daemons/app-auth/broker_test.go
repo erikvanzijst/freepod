@@ -710,3 +710,10 @@ func TestSessionNamesTheKeycloakSession(t *testing.T) {
 		}
 	})
 }
+
+func TestRobotsDisallowsAll(t *testing.T) {
+	w := newBrokerRig(t).do("GET", "/robots.txt", nil)
+	if w.Code != http.StatusOK || w.Body.String() != "User-agent: *\nDisallow: /\n" {
+		t.Fatalf("status %d: %q", w.Code, w.Body)
+	}
+}

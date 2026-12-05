@@ -145,6 +145,10 @@ func (b *broker) routes() http.Handler {
 	mux.HandleFunc("POST /backchannel-logout", b.backchannelLogout)
 	mux.Handle("GET /assets/", assetHandler())
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok\n")) })
+	mux.HandleFunc("GET /robots.txt", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Write([]byte("User-agent: *\nDisallow: /\n"))
+	})
 	if b.oidc != nil {
 		b.providerRoutes(mux)
 	}
