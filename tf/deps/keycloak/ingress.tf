@@ -14,6 +14,21 @@ resource "kubernetes_ingress_v1" "keycloak" {
 
       http {
         path {
+          path      = "/robots.txt"
+          path_type = "Exact"
+
+          backend {
+            service {
+              name = kubernetes_service.robots.metadata[0].name
+
+              port {
+                number = 8081
+              }
+            }
+          }
+        }
+
+        path {
           path      = "/"
           path_type = "Prefix"
 
@@ -28,6 +43,22 @@ resource "kubernetes_ingress_v1" "keycloak" {
           }
         }
       }
+    }
+  }
+}
+
+resource "kubernetes_service" "robots" {
+  metadata {
+    name      = "robots"
+    namespace = var.namespace
+  }
+
+  spec {
+    type          = "ExternalName"
+    external_name = "app-auth.login.svc.cluster.local"
+
+    port {
+      port = 8081
     }
   }
 }
