@@ -278,7 +278,7 @@ variable "registry_pull_hmac_keys" {
 variable "app_auth_image" {
   description = "Daemons image (daemons/) that app-auth runs from, pinned to an immutable version"
   type        = string
-  default     = "ghcr.io/erikvanzijst/freepod/daemons:0.17.0"
+  default     = "ghcr.io/erikvanzijst/freepod/daemons:0.18.0"
 }
 
 variable "ssh_resolver_image" {
