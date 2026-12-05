@@ -41,6 +41,12 @@ resource "keycloak_realm" "freepod" {
   sso_session_idle_timeout = "168h"
   sso_session_max_lifespan = "720h"
 
+  access_code_lifespan_user_action        = "30m"
+  action_token_generated_by_user_lifespan = "1h"
+  attributes = {
+    "actionTokenGeneratedByUserLifespan.verify-email" = "86400"
+  }
+
   # Baked into the Keycloak image (see ../keycloak/Dockerfile), not mounted, so
   # it is available to every realm on the instance.
   login_theme   = "freepod"
