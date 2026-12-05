@@ -6,7 +6,8 @@ never starts on an instance without an owner, and Discourse's first-run
 
 The password goes through Discourse's own validation, with the admin rules
 applied (admin is set before the first save): a rejected password fails the
-init container with Discourse's reason in its log.
+init container with Discourse's reason in its log. With SSO on the owner has
+no password: their first sign-in links to this account by email.
 
 The same first run turns off Discourse's weekly automatic backup: each one
 copies the database and every upload onto the same volume, five kept, which
@@ -32,7 +33,9 @@ data:
         email: ENV.fetch("DISCOURSE_ADMIN_EMAIL"),
         username: UserNameSuggester.suggest(name),
         name: name,
+        {{- if not (include "discourse.sso" .) }}
         password: ENV.fetch("DISCOURSE_ADMIN_PASSWORD"),
+        {{- end }}
         admin: true,
         active: true,
         approved: true,

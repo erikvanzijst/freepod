@@ -288,7 +288,6 @@ _XDIST_GROUPS = {
         "test_custom_chart",
         "test_custom_ssh_sidecar",
         "test_discourse_chart",
-        "test_discourse_sso_chart",
         "test_docmost_chart",
         "test_lemmy_chart",
         "test_mattermost_chart",

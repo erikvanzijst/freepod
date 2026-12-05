@@ -4,7 +4,7 @@ description: >-
   Self-contained Freepod chart for Discourse. Renders the full deployment
   (discourse, postgres, redis) directly.
 type: application
-version: 0.2.0
+version: 0.3.0
 appVersion: "2026.7.4"
 keywords:
   - discourse
@@ -13,8 +13,3 @@ keywords:
   - postgres
 maintainers:
   - name: Caelus Team
-
-dependencies:
-  - name: ssh-sidecar
-    version: "0.5.1"
-    repository: "file://../../_lib/ssh-sidecar-chart"

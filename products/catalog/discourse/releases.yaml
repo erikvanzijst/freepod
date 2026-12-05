@@ -1,3 +1,11 @@
+- version: "2026.7.7-1"
+  notes: |-
+    You can now sign in to your forum with your Freepod account.
+
+    - New forums use Sign in with Freepod: no separate password, for you or your members
+    - Anyone can still read the forum, and Discourse's own settings decide who may join
+    - Sign in with Freepod is chosen when you deploy; existing forums keep their own accounts and passwords
+    - SFTP access is gone: Discourse's own backups, under Admin → Backups, are the way to take your forum with you
 - version: "2026.7.7"
   notes: |-
     The latest maintenance release for the extended support line.

@@ -7,7 +7,13 @@ run the catalog's tag, digest included.
 
 The owner account is created from `caelus.owner.email` and `caelus.owner.name`,
 which the reconciler injects; a chart that ignored it would sign every tenant in as the standalone
-default. Shells out to a real `helm template`; skipped when helm is unavailable.
+default.
+
+With Sign in with Freepod, nothing may sign in except through the provider, the
+client secret stays out of every rendered object, and the forum stays open to
+anonymous readers: no forward-auth in front, and its registration settings left
+to the tenant. Shells out to a real `helm template`; skipped when helm is
+unavailable.
 """
 
 from __future__ import annotations
@@ -33,14 +39,29 @@ pytestmark = [
 ]
 
 
-def _render(tmp_path: Path, values: dict, namespace: str = "default") -> list[dict]:
+HOST = "forum.example.test"
+ISSUER = "https://login.example.test"
+SSO = {
+    "auth": {"enabled": True, "protocol": "oidc", "access": "anyone"},
+    "caelus": {
+        "oidc": {"issuer": ISSUER, "clientId": "dep-1", "secretName": "t-oidc"},
+        "owner": {"email": "owner@example.test", "id": 7},
+    },
+}
+
+
+def _helm_template(tmp_path: Path, values: dict, namespace: str = "default") -> subprocess.CompletedProcess:
     values_file = tmp_path / "values.yaml"
-    values_file.write_text(yaml.safe_dump({"host": "forum.example.test", **values}))
-    result = subprocess.run(
+    values_file.write_text(yaml.safe_dump({"host": HOST, **values}))
+    return subprocess.run(
         ["helm", "template", "t", str(CHART), "-n", namespace, "-f", str(values_file)],
         capture_output=True,
         text=True,
     )
+
+
+def _render(tmp_path: Path, values: dict, namespace: str = "default") -> list[dict]:
+    result = _helm_template(tmp_path, values, namespace)
     assert result.returncode == 0, result.stderr
     return [doc for doc in yaml.safe_load_all(result.stdout) if isinstance(doc, dict)]
 
@@ -182,14 +203,6 @@ def test_the_edge_does_what_upstreams_nginx_does(tmp_path):
     assert paths("t-static") == {"/assets/", "/plugins/", "/images/emoji/"}
 
 
-def test_the_file_session_pod_claims_only_the_shared_volume(tmp_path):
-    """The SSH sidecar shares the application pod, so the database and cache
-    volumes must stay in pods of their own."""
-    pod = _pods(_render(tmp_path, {}))["t-discourse"]
-    claims = [v["persistentVolumeClaim"]["claimName"] for v in pod["volumes"] if "persistentVolumeClaim" in v]
-    assert claims == ["shared"]
-
-
 def test_redis_clears_an_empty_lost_and_found_first(tmp_path):
     """storage-chart-contract: redis:8's entrypoint skips its ownership fix while
     a fresh volume's lost+found is there."""
@@ -198,3 +211,172 @@ def test_redis_clears_an_empty_lost_and_found_first(tmp_path):
     assert init["image"] == pod["containers"][0]["image"]
     assert init["command"] == ["sh", "-c", "rmdir /data/lost+found 2>/dev/null || true"]
     assert init["volumeMounts"] == [{"name": "data", "mountPath": "/data"}]
+
+
+def _env(container: dict) -> dict[str, dict]:
+    return {e["name"]: e for e in container["env"]}
+
+
+@pytest.mark.parametrize(
+    "auth",
+    [None, {"enabled": False, "protocol": "oidc"}, {"enabled": True}],
+    ids=["no auth", "disabled", "header protocol"],
+)
+def test_without_sso_discourse_keeps_its_own_accounts(tmp_path, auth):
+    docs = _render(tmp_path, {"auth": auth} if auth else {})
+    containers = _containers(docs)
+    setup = _env(containers["setup"])
+    seed = next(d for d in docs if d["metadata"]["name"] == "t-seed")["data"]["seed_owner.rb"]
+
+    assert "DISCOURSE_ADMIN_PASSWORD" in setup
+    assert 'password: ENV.fetch("DISCOURSE_ADMIN_PASSWORD")' in seed
+    assert "t-admin" in {d["metadata"]["name"] for d in docs}
+    assert "t-plugin" not in {d["metadata"]["name"] for d in docs}
+    for name in ("setup", "discourse"):
+        assert not [k for k in _env(containers[name]) if k.startswith("DISCOURSE_OPENID_CONNECT_")]
+        assert "DISCOURSE_ENABLE_LOCAL_LOGINS" not in _env(containers[name])
+
+
+def test_sso_pins_sign_in_to_the_provider(tmp_path):
+    containers = _containers(_render(tmp_path, SSO))
+
+    for name in ("setup", "discourse"):
+        env = _env(containers[name])
+        for key, value in {
+            "DISCOURSE_OPENID_CONNECT_ENABLED": "true",
+            "DISCOURSE_OPENID_CONNECT_DISCOVERY_DOCUMENT": f"{ISSUER}/.well-known/openid-configuration",
+            "DISCOURSE_OPENID_CONNECT_CLIENT_ID": "dep-1",
+            "DISCOURSE_OPENID_CONNECT_AUTHORIZE_SCOPE": "openid email profile",
+            "DISCOURSE_OPENID_CONNECT_USE_PKCE": "true",
+            "DISCOURSE_OPENID_CONNECT_MATCH_BY_EMAIL": "true",
+            "DISCOURSE_ENABLE_LOCAL_LOGINS": "false",
+            "DISCOURSE_ENABLE_LOCAL_LOGINS_VIA_EMAIL": "false",
+            "DISCOURSE_ENABLE_PASSKEYS": "false",
+            "DISCOURSE_ENABLE_DISCOURSE_CONNECT": "false",
+            "DISCOURSE_ENFORCE_SECOND_FACTOR_ON_EXTERNAL_AUTH": "false",
+            "DISCOURSE_AUTH_OVERRIDES_EMAIL": "true",
+            "DISCOURSE_EMAIL_EDITABLE": "false",
+        }.items():
+            assert env[key]["value"] == value, key
+
+
+def test_sso_sign_out_returns_to_the_forum(tmp_path):
+    env = _env(_containers(_render(tmp_path, SSO))["discourse"])
+
+    assert env["DISCOURSE_OPENID_CONNECT_RP_INITIATED_LOGOUT"]["value"] == "true"
+    assert env["DISCOURSE_OPENID_CONNECT_RP_INITIATED_LOGOUT_INCLUDE_CLIENT_ID"]["value"] == "true"
+    assert env["DISCOURSE_OPENID_CONNECT_RP_INITIATED_LOGOUT_REDIRECT"]["value"] == f"https://{HOST}/"
+
+
+def test_the_client_secret_is_only_ever_a_reference(tmp_path):
+    ref = _env(_containers(_render(tmp_path, SSO))["discourse"])["DISCOURSE_OPENID_CONNECT_CLIENT_SECRET"]
+
+    assert ref["valueFrom"]["secretKeyRef"] == {"name": "t-oidc", "key": "OIDC_CLIENT_SECRET"}
+    assert "value" not in ref
+
+
+def test_with_sso_the_owner_has_no_password(tmp_path):
+    docs = _render(tmp_path, SSO)
+    setup = _env(_containers(docs)["setup"])
+    seed = next(d for d in docs if d["metadata"]["name"] == "t-seed")["data"]["seed_owner.rb"]
+
+    assert setup["DISCOURSE_ADMIN_EMAIL"]["value"] == "owner@example.test"
+    assert "DISCOURSE_ADMIN_PASSWORD" not in setup
+    assert "DISCOURSE_ADMIN_PASSWORD" not in seed
+    assert "t-admin" not in {d["metadata"]["name"] for d in docs}
+
+
+def test_the_logout_plugin_is_mounted_only_with_sso(tmp_path):
+    docs = _render(tmp_path, SSO)
+    plugin = next(d for d in docs if d["metadata"]["name"] == "t-plugin")["data"]["plugin.rb"]
+    source = (CHART / "files" / "freepod-backchannel-logout" / "plugin.rb").read_text()
+    pod = _pods(docs)["t-discourse"]
+    mounts = {m["name"]: m for m in _containers(docs)["discourse"]["volumeMounts"]}
+
+    assert plugin.strip() == source.strip()
+    assert '"/freepod/backchannel-logout"' in plugin
+    assert mounts["plugin"]["mountPath"] == "/var/www/discourse/plugins/freepod-backchannel-logout"
+    assert mounts["plugin"]["readOnly"] is True
+    assert {"name": "plugin", "configMap": {"name": "t-plugin"}} in pod["volumes"]
+    assert "plugin" not in {m["name"] for m in _containers(docs)["setup"]["volumeMounts"]}
+
+
+def test_a_changed_plugin_restarts_the_forum(tmp_path):
+    docs = _render(tmp_path, SSO)
+    template = next(
+        d for d in docs if d["kind"] == "Deployment" and d["metadata"]["name"] == "t-discourse"
+    )["spec"]["template"]
+
+    assert template["metadata"]["annotations"]["checksum/plugin"]
+
+
+def test_with_sso_the_forum_stays_public_and_decides_who_joins(tmp_path):
+    docs = _render(tmp_path, SSO)
+    env = _env(_containers(docs)["discourse"])
+
+    assert not [d for d in docs if d["kind"] == "Middleware" and "forwardAuth" in d["spec"]]
+    for setting in ("LOGIN_REQUIRED", "ALLOW_NEW_REGISTRATIONS", "INVITE_ONLY", "MUST_APPROVE_USERS"):
+        assert f"DISCOURSE_{setting}" not in env
+
+
+@pytest.mark.parametrize(
+    "missing, message",
+    [
+        ("issuer", "caelus.oidc.issuer"),
+        ("clientId", "caelus.oidc.clientId"),
+        ("secretName", "caelus.oidc.secretName"),
+    ],
+)
+def test_sso_refuses_to_render_without_the_oidc_client(tmp_path, missing, message):
+    oidc = {k: v for k, v in SSO["caelus"]["oidc"].items() if k != missing}
+    result = _helm_template(tmp_path, {**SSO, "caelus": {**SSO["caelus"], "oidc": oidc}})
+
+    assert result.returncode != 0
+    assert message in result.stderr
+
+
+def test_sso_refuses_to_render_without_the_owner(tmp_path):
+    result = _helm_template(tmp_path, {**SSO, "caelus": {"oidc": SSO["caelus"]["oidc"]}})
+
+    assert result.returncode != 0
+    assert "caelus.owner.email" in result.stderr
+
+
+def test_the_template_declares_discourses_callback_and_logout():
+    auth = _catalog()["template"]["system_values"]["auth"]
+
+    assert auth["protocol"] == "oidc"
+    assert auth["access"] == "anyone"
+    assert auth["oidc"]["redirectPaths"] == ["/auth/oidc/callback"]
+    assert auth["oidc"]["backchannelLogoutPath"] == "/freepod/backchannel-logout"
+
+
+def test_the_template_leaves_enabled_to_the_deployment():
+    """A deployment that holds no `auth.enabled`, as every one created before
+    the option existed, renders without SSO rather than switching modes."""
+    assert "enabled" not in _catalog()["template"]["system_values"]["auth"]
+
+
+def test_sign_in_is_an_immutable_choice_on_by_default():
+    enabled = _catalog()["template"]["values_schema"]["properties"]["auth"]["properties"]["enabled"]
+
+    assert enabled["default"] is True
+    assert enabled["x-caelus-immutable"] is True
+    assert "(Recommended)" in enabled["title"]
+
+
+@pytest.mark.parametrize(
+    ("auth", "password", "valid"),
+    [
+        ({"enabled": True}, None, True),
+        ({"enabled": False}, None, False),
+        ({"enabled": False}, "a-good-long-password", True),
+    ],
+)
+def test_the_password_is_asked_for_only_without_sign_in(auth, password, valid):
+    schema = _catalog()["template"]["values_schema"]
+    values = {"host": HOST, "auth": auth}
+    if password:
+        values["DISCOURSE_ADMIN_PASSWORD"] = password
+
+    assert jsonschema.Draft202012Validator(schema).is_valid(values) is valid

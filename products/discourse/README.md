@@ -1,22 +1,21 @@
 # Discourse — Freepod chart
 
 A self-contained Helm chart for [Discourse](https://www.discourse.org/), a
-discussion forum with chat. The chart renders the entire deployment directly;
-its only dependency is Freepod's own `ssh-sidecar` library chart (which
-provides read-only file access to uploads and backups).
+discussion forum with chat. The chart renders the entire deployment directly,
+with no dependencies.
 
 ## What it deploys
 
 | Component                                                | Object(s)                                                                                                                                          |
 |----------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------|
-| Discourse (Pitchfork web server, Sidekiq forked from it) | Deployment `<release>-discourse` (+ SSH sidecar), init container `setup`; Service `:3000`                                                          |
+| Discourse (Pitchfork web server, Sidekiq forked from it) | Deployment `<release>-discourse`, init container `setup`; Service `:3000`                                                                          |
 | PostgreSQL 18 with pgvector                              | StatefulSet `<release>-postgres` + PVC `postgres-data` + Service `:5432`                                                                           |
 | Redis (Sidekiq queues, message bus, cache)               | StatefulSet `<release>-redis` + PVC `redis-data` + Service `:6379`                                                                                 |
 | Files                                                    | PVC `shared` (plan-sized) at `/shared`: `uploads/`, `backups/`, `tmp/`                                                                             |
 | Credentials                                              | Secret `<release>-db` (database, `DISCOURSE_SECRET_KEY_BASE`), Secret `<release>-admin` (first-start owner password, standalone installs only)     |
 | Owner seed                                               | ConfigMap `<release>-seed` (`seed_owner.rb`)                                                                                                       |
+| Back-channel logout (SSO only)                           | ConfigMap `<release>-plugin` (`plugin.rb`), mounted as a plugin                                                                                    |
 | Ingress                                                  | `<release>-ingress`, plus `<release>-uploads` (upload endpoints) and `<release>-static` (hashed static paths); Traefik middlewares `<release>-strip-accel`, `<release>-buffer-uploads` and `<release>-cache-static` |
-| File access                                              | Service `<release>-ssh` only (`ssh-sidecar`); session rooted at `volume:/shared`                                                                   |
 
 The images are upstream's own: `discourse/discourse`, the `web_only` image
 built by `discourse_docker`, on the extended support release (ESR) track, and
@@ -77,7 +76,12 @@ administrator: their account carries their Freepod account's email and name
 (`caelus.owner.email`, `caelus.owner.name`, from which Discourse suggests the
 username), and the deploy dialog asks only for a password.
 
-The password is `DISCOURSE_ADMIN_PASSWORD`, a required sensitive runtime var.
+With [Sign in with Freepod](#sign-in-with-freepod) the owner has no
+password: the seed creates the account without one, and their first sign-in
+links to it by email.
+
+Otherwise the password is `DISCOURSE_ADMIN_PASSWORD`, a required sensitive
+runtime var.
 The `setup` init container runs `seed_owner.rb` with `rails runner` after
 migrating: unless an admin exists, it creates the owner as an active admin
 with a confirmed email. The user is saved as an admin, so Discourse applies its
@@ -90,6 +94,55 @@ never reachable.
 
 A standalone `helm install` has no vars Secret, so the chart falls back to a
 generated password in `<release>-admin`, emitted only in that case.
+
+## Sign in with Freepod
+
+With `auth.enabled` and `auth.protocol: oidc`, the chart needs the values the
+Caelus reconciler injects for an OIDC-enabled deployment, and refuses to render
+without them: `caelus.oidc.issuer`, `caelus.oidc.clientId` and
+`caelus.oidc.secretName` (the Secret holding `OIDC_CLIENT_SECRET`), and
+`caelus.owner.email`.
+
+Sign-in goes through Discourse's built-in OpenID Connect plugin. The chart pins
+its settings and turns off password, email-link and passkey login, and
+DiscourseConnect, which would replace Sign in with Freepod altogether, so Log
+in and Sign up go straight to Freepod. An admin can still add login methods of
+their own, which appear beside it.
+
+Nothing fronts the deployment, so the forum stays readable anonymously, and
+`login_required` remains the tenant's. Discourse manages its own members, so
+the template fixes `auth.access: anyone`: a Freepod access list would be a
+second gate the forum knows nothing about. The forum decides who joins through
+`allow_new_registrations`, `invite_only` and `must_approve_users`, and Suspend
+removes someone everywhere, including their API keys.
+
+Accounts link to Freepod accounts by email on first sign-in, which is what lets
+a forum restored from a backup made elsewhere keep its members. Discourse then
+re-links an account to whichever Freepod account next presents that email, and
+takes the email from Freepod on every sign-in (`auth_overrides_email`).
+
+Discourse has no back-channel logout, so the chart adds it with a small plugin,
+`chart/files/freepod-backchannel-logout/plugin.rb`, mounted into `plugins/`
+from `<release>-plugin`. It verifies the provider's logout token and ends the
+user's browser sessions. Discourse has no record tying a session to the
+provider's `sid`, so signing out in one browser ends all of that user's forum
+sessions; their user API keys, which the Discourse Hub app uses, stay.
+
+Two-factor authentication is Freepod's. With local logins off Discourse offers
+no 2FA and counts any method already set up as off. A forum restored from a
+backup that requires 2FA would still send its members to a setup page that no
+longer works, so the chart pins `enforce_second_factor_on_external_auth` off.
+
+If sign-in ever breaks, the only way in is `rails runner`: `/u/admin-login`
+needs the email login that SSO turns off.
+
+The template's system values carry the protocol, access mode and paths, but not
+`auth.enabled`: tenants choose that when they deploy, from a checkbox that is on
+by default and marked `x-caelus-immutable`
+([deployment-immutable-values](../../openspec/specs/deployment-immutable-values/spec.md)).
+A deployment that holds no `auth.enabled` renders without SSO and keeps
+Discourse's own accounts. Spec:
+[app-oidc-chart-contract](../../openspec/specs/app-oidc-chart-contract/spec.md).
 
 ## What the tenant can change
 
@@ -106,6 +159,9 @@ POP3 polling of an external mailbox, Discourse AI and its LLM credentials,
 webhooks and the API. Those that make outbound requests are subject to the
 tenant network policy.
 
+The chart renders no SSH sidecar and no `-ssh` Service: Discourse's own backup
+and restore is how data moves in and out.
+
 Backups are written to `/shared/backups`, on the same volume as the data they
 copy, and count toward the plan's storage. They are the tenant's export and
 self-service restore, not the platform's backup. Upstream backs up weekly
@@ -120,7 +176,6 @@ run.
 ## Manual install
 
 ```bash
-helm dependency build products/discourse/chart
 helm upgrade --install discourse products/discourse/chart \
   --namespace discourse --create-namespace \
   --set host=forum.example.com \

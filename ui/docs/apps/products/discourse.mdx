@@ -10,19 +10,30 @@ Discourse is a discussion forum. Conversations are organized into categories and
 
 ## Settings
 
-| Setting  | Meaning                                              |
-|----------|------------------------------------------------------|
-| Hostname | The app's address                                    |
-| Password | The password of your Discourse administrator account |
+| Setting              | Meaning                                                                                                                   |
+|----------------------|---------------------------------------------------------------------------------------------------------------------------|
+| Hostname             | The app's address                                                                                                         |
+| Sign in with Freepod | Whether people sign in with their Freepod account. On by default, and chosen once: it can't be changed after deploying. |
+| Password             | Only without Sign in with Freepod: the password of your Discourse administrator account                                   |
 
 Your Discourse account takes the name and email address of your Freepod account. The password is used once, when the app first starts. To change your name or password later, use Discourse's own account preferences. Changing the password with **Settings** afterwards has no effect.
 
 ## First sign-in
 
 1. Select **Open** on the app's row.
-2. Select **Log In** and sign in with the email address of your Freepod account and the password from the settings.
+2. Select **Log In**. With **Sign in with Freepod**, you sign in with your Freepod account. Without it, sign in with the email address of your Freepod account and the password from the settings.
 
 Your account is the forum's administrator. Discourse makes your username from your name; change it, or your name, under **Preferences → Account**. Discourse's **Launch in 3 easy steps** panel on the home page walks through choosing a theme, inviting people and starting the first topics. Set the forum's name and who may join under **Admin → Settings**.
+
+## Sign in with Freepod
+
+With Sign in with Freepod, **Log In** and **Sign Up** take everyone to Freepod, and nobody has a separate password for the forum. Anyone can read the forum, and anyone with a Freepod account can join it, unless you change that under **Admin → Settings**: **login required** keeps the forum private, **invite only** admits only people you invite, and **must approve users** holds new members until a moderator approves them.
+
+A member's forum account is linked to the Freepod account with the same email address, and follows it: when they change their email address at Freepod, the forum takes the new one the next time they sign in. To remove someone, suspend them under **Admin → Users**.
+
+Signing out of Freepod signs you out of the forum in every browser. The Discourse Hub app stays signed in.
+
+Discourse's own two-factor authentication isn't available. Your Freepod sign-in already supports passkeys and an authenticator app; see [Your account](../your-account.md).
 
 ## Changing the address
 
@@ -36,9 +47,7 @@ Freepod maintains its own automated backups for disaster recovery and guaranteei
 
 That said, Discourse allows the administrator to create their own backups that contain the whole forum, its database and its uploads, under **Admin → Backups**. These backup archives can then be downloaded and can be restored into any other Discourse forum, providing a self-service path to migrating into, or out of Freepod. Each backup file counts toward the app's storage.
 
-## File access
-
-[SFTP](../file-access.md) shows Discourse's uploads and backups, read-only: `uploads/` holds uploaded files and images, and `backups/` the backups made in **Admin → Backups**.
+With Sign in with Freepod, members of a restored forum keep their accounts when they sign in with a Freepod account that uses the same email address.
 
 ## Email
 
