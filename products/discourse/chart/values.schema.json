@@ -366,6 +366,9 @@
             },
             "name": {
               "type": "string"
+            },
+            "handle": {
+              "type": "string"
             }
           },
           "additionalProperties": true

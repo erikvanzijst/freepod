@@ -4,6 +4,12 @@ exists. Run by the setup init container after migrations, so the web server
 never starts on an instance without an owner, and Discourse's first-run
 "register admin account" page is never reachable.
 
+The username is the owner's Freepod handle, which is what Sign in with
+Freepod sends as preferred_username, so the owner's account carries the same
+username a member's sign-up would suggest. A handle shorter than Discourse's
+minimum is padded with leading underscores, as a username may not end with
+one. Without a handle, Discourse suggests a username from the name.
+
 The password goes through Discourse's own validation, with the admin rules
 applied (admin is set before the first save): a rejected password fails the
 init container with Discourse's reason in its log. With SSO on the owner has
@@ -28,10 +34,12 @@ data:
     end
 
     name = ENV.fetch("DISCOURSE_ADMIN_NAME")
+    handle = ENV.fetch("DISCOURSE_ADMIN_USERNAME", "")
+    base = handle.empty? ? name : handle.rjust(User.username_length.begin, "_")
     user =
       User.new(
         email: ENV.fetch("DISCOURSE_ADMIN_EMAIL"),
-        username: UserNameSuggester.suggest(name),
+        username: UserNameSuggester.suggest(base),
         name: name,
         {{- if not (include "discourse.sso" .) }}
         password: ENV.fetch("DISCOURSE_ADMIN_PASSWORD"),

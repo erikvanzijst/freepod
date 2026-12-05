@@ -85,6 +85,10 @@ spec:
               value: {{ .Values.caelus.owner.email | default .Values.admin.email | quote }}
             - name: DISCOURSE_ADMIN_NAME
               value: {{ include "discourse.ownerName" . | quote }}
+            {{- with .Values.caelus.owner.handle }}
+            - name: DISCOURSE_ADMIN_USERNAME
+              value: {{ . | quote }}
+            {{- end }}
             {{- if not (include "discourse.sso" .) }}
             - name: DISCOURSE_ADMIN_PASSWORD
               valueFrom:

@@ -134,6 +134,28 @@ def test_without_a_name_the_owner_account_is_named_admin(tmp_path, name):
     assert _owner_name(tmp_path, name) == "Admin"
 
 
+def test_the_owner_account_is_named_after_the_owners_handle(tmp_path):
+    """Sign in with Freepod sends the handle as preferred_username, from which
+    Discourse suggests a member's username; the owner's seeded account gets the
+    same, padded at the front, since a username may not end with an underscore."""
+    docs = _render(tmp_path, {"caelus": {"owner": {"email": "owner@example.test", "handle": "ana"}}})
+    env = {e["name"]: e.get("value") for e in _containers(docs)["setup"]["env"]}
+    seed = next(d for d in docs if d["metadata"]["name"] == "t-seed")["data"]["seed_owner.rb"]
+
+    assert env["DISCOURSE_ADMIN_USERNAME"] == "ana"
+    assert 'handle.rjust(User.username_length.begin, "_")' in seed
+    assert "username: UserNameSuggester.suggest(base)" in seed
+
+
+def test_without_a_handle_the_username_is_suggested_from_the_name(tmp_path):
+    docs = _render(tmp_path, {"caelus": {"owner": {"email": "owner@example.test"}}})
+    env = {e["name"] for e in _containers(docs)["setup"]["env"]}
+    seed = next(d for d in docs if d["metadata"]["name"] == "t-seed")["data"]["seed_owner.rb"]
+
+    assert "DISCOURSE_ADMIN_USERNAME" not in env
+    assert 'handle.empty? ? name' in seed
+
+
 def test_the_deploy_dialog_does_not_ask_for_a_name():
     """The owner's name comes from their Freepod account. A deployment still
     holding the old `admin` value must drop it when it moves to this template."""
