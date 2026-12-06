@@ -16,7 +16,9 @@ const getMyHandleMock = vi.fn()
 const handleMock = vi.hoisted(() => ({ suffix: undefined as string | undefined }))
 // Default: user has NOT accepted the Terms -> checkbox is shown. Individual
 // tests override to simulate an already-accepted user.
-const getTosAcceptanceMock = vi.fn().mockResolvedValue({ version: null, accepted_at: null })
+const NOT_ACCEPTED = { version: null, accepted_at: null, current_version: '2026-07-01' }
+const ACCEPTED = { version: '2026-07-01', accepted_at: '2026-07-01T00:00:00Z', current_version: '2026-07-01' }
+const getTosAcceptanceMock = vi.fn().mockResolvedValue(NOT_ACCEPTED)
 const recordTosAcceptanceMock = vi.fn().mockResolvedValue({ version: '2026-07-01', accepted_at: '2026-07-01T00:00:00Z' })
 
 vi.mock('../api/endpoints', () => ({
@@ -102,7 +104,10 @@ vi.mock('./handle/useMyHandle', () => ({
 
 // The hostname check is debounced; on fake timers waitFor runs that clock
 // itself, so no test depends on how fast the machine is.
-beforeEach(() => vi.useFakeTimers())
+beforeEach(() => {
+  vi.useFakeTimers()
+  getTosAcceptanceMock.mockResolvedValue(NOT_ACCEPTED)
+})
 afterEach(() => {
   vi.useRealTimers()
   handleMock.suffix = undefined
@@ -276,7 +281,7 @@ describe('DeployDialog', () => {
     checkHostnameMock.mockResolvedValue({ fqdn: 'accepted.example.com', usable: true, reason: null })
     createDeploymentMock.mockResolvedValue({ deployment: { id: '1' }, checkout_url: null })
     // This user already accepted the current Terms.
-    getTosAcceptanceMock.mockResolvedValueOnce({ version: '2026-07-01', accepted_at: '2026-07-01T00:00:00Z' })
+    getTosAcceptanceMock.mockResolvedValue(ACCEPTED)
     recordTosAcceptanceMock.mockClear()
     const onClose = vi.fn()
 
@@ -373,6 +378,7 @@ describe('DeployDialog', () => {
   })
 
   it('edit mode uses deployment template, not product canonical template', async () => {
+    getTosAcceptanceMock.mockResolvedValue(ACCEPTED)
     // The deployment was created with template 5, but the product's canonical
     // template has since moved to 10. The edit dialog must use template 5.
     const oldTemplate: ProductTemplate = {
@@ -451,7 +457,65 @@ describe('DeployDialog', () => {
     expect(listTemplatesMock).not.toHaveBeenCalled()
   })
 
+  it('edit mode asks for terms that changed since they were accepted, and records them first', async () => {
+    getTosAcceptanceMock.mockResolvedValue({ ...ACCEPTED, version: '2026-01-01' })
+    const template: ProductTemplate = {
+      id: 5,
+      product_id: 1,
+      chart_ref: 'oci://registry/hello',
+      chart_version: '0.0.9',
+      system_values_json: null,
+      values_schema_json: {
+        type: 'object',
+        properties: { hostname: { title: 'hostname', type: 'string', minLength: 1 } },
+        required: ['hostname'],
+        additionalProperties: false,
+      },
+      created_at: '2025-12-01T00:00:00Z',
+      product: helloWorld,
+    }
+    const deployment: Deployment = {
+      id: '00000000-0000-0000-0000-00000000002b',
+      user_id: 1,
+      desired_template_id: 5,
+      name: 'hello-world-tos',
+      namespace: 'test-example-tos',
+      hostname: 'tos-test.example.com',
+      user_values_json: { hostname: 'tos-test.example.com' },
+      desired_template: template,
+      status: 'ready',
+      power: { desired: 'running', applied: 'running' },
+      generation: 1,
+      created_at: '2026-01-15T00:00:00Z',
+      user: { id: 1, email: 'test@example.com', is_admin: false, created_at: '2026-01-01T00:00:00Z' },
+    }
+    getMyHandleMock.mockResolvedValue({ handle: 'erik', suffix: '-erik.freepod.app', domain: 'freepod.app' })
+    checkHostnameMock.mockResolvedValue({ fqdn: 'tos-test.example.com', usable: true, reason: null })
+    recordTosAcceptanceMock.mockClear()
+    updateDeploymentMock.mockClear()
+    updateDeploymentMock.mockResolvedValue({ id: 43 })
+
+    renderWithQuery(
+      <DeployDialog product={helloWorld} userId={1} onClose={vi.fn()} deployment={deployment} />,
+    )
+
+    expect(await screen.findByText(/terms have changed since you accepted them/)).toBeInTheDocument()
+    const updateBtn = screen.getByRole('button', { name: 'Update' })
+    expect(updateBtn).toBeDisabled()
+
+    fireEvent.click(screen.getByRole('checkbox'))
+    await waitFor(() => expect(updateBtn).toBeEnabled())
+    fireEvent.click(updateBtn)
+
+    await waitFor(() => expect(updateDeploymentMock).toHaveBeenCalled())
+    expect(recordTosAcceptanceMock).toHaveBeenCalled()
+    expect(recordTosAcceptanceMock.mock.invocationCallOrder[0]).toBeLessThan(
+      updateDeploymentMock.mock.invocationCallOrder[0],
+    )
+  })
+
   it('edit mode names the field an immutable_value refusal is about', async () => {
+    getTosAcceptanceMock.mockResolvedValue(ACCEPTED)
     const template: ProductTemplate = {
       id: 7,
       product_id: 1,
@@ -550,7 +614,7 @@ describe('DeployDialog', () => {
       domain: 'freepod.app',
     })
     checkHostnameMock.mockResolvedValue({ fqdn: 'p.example.com', usable: true, reason: null })
-    getTosAcceptanceMock.mockResolvedValue({ version: '2026-07-01', accepted_at: '2026-07-01T00:00:00Z' })
+    getTosAcceptanceMock.mockResolvedValue(ACCEPTED)
     createDeploymentMock.mockRejectedValue(
       new Error('vars.PHOTOPRISM_ADMIN_PASSWORD: failed constraint "minLength"'),
     )
@@ -592,7 +656,7 @@ describe('DeployDialog', () => {
       domain: 'freepod.app',
     })
     checkHostnameMock.mockResolvedValue({ fqdn: 'p.example.com', usable: true, reason: null })
-    getTosAcceptanceMock.mockResolvedValue({ version: '2026-07-01', accepted_at: '2026-07-01T00:00:00Z' })
+    getTosAcceptanceMock.mockResolvedValue(ACCEPTED)
 
     renderWithQuery(<DeployDialog product={varsProduct} userId={1} onClose={vi.fn()} />)
 
@@ -620,6 +684,7 @@ describe('DeployDialog', () => {
     expect(screen.getByText(hint)).toBeInTheDocument()
   })
   it('edit mode leaves a stored var in a hidden field untouched', async () => {
+    getTosAcceptanceMock.mockResolvedValue(ACCEPTED)
     const nextcloudTemplate: ProductTemplate = {
       id: 7,
       product_id: 1,

@@ -13,10 +13,18 @@ export interface User {
 }
 
 // The current user's Terms of Service acceptance status. `version` is null until
-// they have accepted. Sourced from GET /api/me/tos-acceptance.
+// they have accepted; `current_version` is the version deploying requires.
+// Sourced from GET /api/me/tos-acceptance.
 export interface TosAcceptance {
   version: string | null
   accepted_at: IsoDate | null
+  current_version?: string
+}
+
+/** Whether the version deploying requires is the one accepted. */
+export function acceptedCurrentTos(record: TosAcceptance | undefined): boolean {
+  if (!record?.version) return false
+  return !record.current_version || record.version === record.current_version
 }
 
 /**

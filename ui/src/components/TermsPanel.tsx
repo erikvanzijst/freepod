@@ -3,6 +3,7 @@ import { Alert, Box, Button, Card, CircularProgress, Link, Stack, Typography } f
 import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlineRounded'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getTosAcceptance, recordTosAcceptance } from '../api/endpoints'
+import { acceptedCurrentTos } from '../api/types'
 import { LEGAL_DOCS } from '../content/legal'
 import { formatDateTime } from '../utils/format'
 import { LegalDocModal } from './LegalDocModal'
@@ -45,7 +46,7 @@ export function TermsPanel() {
 
   const record = acceptance.data
   const acceptedVersion = record?.version ?? null
-  const current = acceptedVersion === TOS_VERSION
+  const current = acceptedCurrentTos(record)
   const cli = (
     <Box component="span" sx={{ fontFamily: MONO, fontSize: '0.9em' }}>
       freepod

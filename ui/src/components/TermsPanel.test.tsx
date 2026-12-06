@@ -30,8 +30,8 @@ describe('TermsPanel', () => {
   })
 
   it('records the current version once the agreement is ticked', async () => {
-    getTosAcceptanceMock.mockResolvedValue({ version: null, accepted_at: null })
-    recordTosAcceptanceMock.mockResolvedValue({ version: CURRENT, accepted_at: '2026-12-06T15:12:00Z' })
+    getTosAcceptanceMock.mockResolvedValue({ version: null, accepted_at: null, current_version: CURRENT })
+    recordTosAcceptanceMock.mockResolvedValue({ version: CURRENT, accepted_at: '2026-12-06T15:12:00Z', current_version: CURRENT })
     renderPanel()
 
     const accept = await screen.findByRole('button', { name: 'Accept the terms' })
@@ -46,7 +46,7 @@ describe('TermsPanel', () => {
   })
 
   it('shows an acceptance of the current terms without asking again', async () => {
-    getTosAcceptanceMock.mockResolvedValue({ version: CURRENT, accepted_at: '2026-08-01T10:00:00Z' })
+    getTosAcceptanceMock.mockResolvedValue({ version: CURRENT, accepted_at: '2026-08-01T10:00:00Z', current_version: CURRENT })
     renderPanel()
 
     expect(await screen.findByText(/You accepted the terms effective/)).toBeInTheDocument()
@@ -54,7 +54,7 @@ describe('TermsPanel', () => {
   })
 
   it('offers the current terms to an account that accepted older ones', async () => {
-    getTosAcceptanceMock.mockResolvedValue({ version: '2020-01-01', accepted_at: '2020-01-02T10:00:00Z' })
+    getTosAcceptanceMock.mockResolvedValue({ version: '2020-01-01', accepted_at: '2020-01-02T10:00:00Z', current_version: CURRENT })
     renderPanel()
 
     expect(await screen.findByText(/have changed since you accepted/)).toBeInTheDocument()

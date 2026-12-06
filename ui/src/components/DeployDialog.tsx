@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useMemo, useState } from 'react'
 import { createDeployment, updateDeployment, listTemplates, listPlans, getDeployment, getTosAcceptance, recordTosAcceptance } from '../api/endpoints'
 import { ApiError } from '../api/client'
+import { acceptedCurrentTos } from '../api/types'
 import type { Deployment, Plan, ProductSummary, ProductTemplate } from '../api/types'
 import { validateUserValues } from './UserValuesForm'
 import type { VarSubmission } from './UserValuesForm'
@@ -66,14 +67,24 @@ export function DeployDialog({ product, userId, onClose, deployment, initialPlan
     enabled: !isEditMode,
   })
 
-  // Whether the current user has already accepted the current Terms. Only new
-  // launches care; a null version means "not yet accepted" -> show the checkbox.
+  // Launching and updating both need the current terms accepted; an older
+  // acceptance stops counting once they change.
   const tosAcceptanceQuery = useQuery({
     queryKey: ['tos-acceptance'],
     queryFn: getTosAcceptance,
-    enabled: !isEditMode,
   })
-  const hasAcceptedTos = tosAcceptanceQuery.data?.version != null
+  const hasAcceptedTos = acceptedCurrentTos(tosAcceptanceQuery.data)
+  const tosChanged = Boolean(tosAcceptanceQuery.data?.version) && !hasAcceptedTos
+
+  // Recorded as its own user-level resource before the deployment request.
+  // If recording fails (the terms changed again -> 409), the error surfaces
+  // and nothing is deployed.
+  const settleTos = async () => {
+    if (hasAcceptedTos) return
+    if (!tosAccepted) throw new Error('Agree to the terms below to continue.')
+    await recordTosAcceptance(TOS_VERSION)
+    queryClient.invalidateQueries({ queryKey: ['tos-acceptance'] })
+  }
 
   // The deployment's own read, which the listing cannot answer: vars and
   // `pending` are reported per deployment, not inlined into a list. Needed
@@ -123,14 +134,7 @@ export function DeployDialog({ product, userId, onClose, deployment, initialPlan
       planTemplateId?: number
       vars?: Record<string, VarSubmission>
     }) => {
-      // First launch: record ToS acceptance (a separate user-level resource)
-      // before creating the deployment. Already-accepted users skip this. If
-      // acceptance fails (e.g. the terms changed -> 409), the error surfaces and
-      // no deployment is created.
-      if (!hasAcceptedTos) {
-        await recordTosAcceptance(TOS_VERSION)
-        queryClient.invalidateQueries({ queryKey: ['tos-acceptance'] })
-      }
+      await settleTos()
       return createDeployment(userId, {
         desired_template_id: payload.templateId,
         user_values_json: payload.userValuesJson,
@@ -168,18 +172,20 @@ export function DeployDialog({ product, userId, onClose, deployment, initialPlan
   })
 
   const updateMutation = useMutation({
-    mutationFn: (payload: {
+    mutationFn: async (payload: {
       templateId: number
       userValuesJson?: Record<string, unknown>
       vars?: Record<string, VarSubmission>
       identity?: ReturnType<typeof identityPayload>
-    }) =>
-      updateDeployment(userId, deployment!.id, {
+    }) => {
+      await settleTos()
+      return updateDeployment(userId, deployment!.id, {
         desired_template_id: payload.templateId,
         user_values_json: payload.userValuesJson && current ? withManagedValues(current, payload.userValuesJson) : undefined,
         vars: payload.vars,
         ...payload.identity,
-      }),
+      })
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['deployments'] })
       queryClient.invalidateQueries({ queryKey: ['deployment', userId, deployment?.id] })
@@ -307,7 +313,8 @@ export function DeployDialog({ product, userId, onClose, deployment, initialPlan
             !hostnameValid ||
             !requiredFilled ||
             (!isEditMode && !effectivePlanTemplateId) ||
-            (!isEditMode && !hasAcceptedTos && !tosAccepted)
+            tosAcceptanceQuery.isLoading ||
+            (!hasAcceptedTos && !tosAccepted)
           }
           launchHint={requiredFilled ? undefined : 'Fill in every field marked * to continue.'}
           launchPending={activeMutation.isPending}
@@ -323,7 +330,8 @@ export function DeployDialog({ product, userId, onClose, deployment, initialPlan
           plans={plans}
           selectedPlanTemplateId={isEditMode ? (deployment?.subscription?.plan_template?.id ?? null) : effectivePlanTemplateId}
           onSelectPlan={isEditMode ? undefined : (planTemplateId) => setSelectedPlanTemplateId(planTemplateId)}
-          showTosAgreement={!isEditMode && !hasAcceptedTos}
+          showTosAgreement={!tosAcceptanceQuery.isLoading && !hasAcceptedTos}
+          tosChanged={tosChanged}
           tosAccepted={tosAccepted}
           onTosAcceptedChange={setTosAccepted}
           beforeValues={

@@ -56,6 +56,8 @@ interface DeployDialogContentProps {
   onSelectPlan?: (planTemplateId: number) => void
   showTosAgreement?: boolean
   tosAccepted?: boolean
+  /** The terms were accepted once and have changed since. */
+  tosChanged?: boolean
   onTosAcceptedChange?: (accepted: boolean) => void
   /** Rendered above the app settings, e.g. the deployment's identity. */
   beforeValues?: ReactNode
@@ -96,6 +98,7 @@ export function DeployDialogContent({
   onSelectPlan,
   showTosAgreement,
   tosAccepted = false,
+  tosChanged = false,
   onTosAcceptedChange,
   beforeValues,
   managedKeys,
@@ -229,6 +232,12 @@ export function DeployDialogContent({
       </Stack>
       {showTosAgreement && !loading && (
         <Box sx={{ mt: 2.5 }}>
+          {tosChanged && (
+            <Typography variant="body2" sx={{ mb: 1 }}>
+              Freepod's terms have changed since you accepted them. Please review and accept them
+              to continue.
+            </Typography>
+          )}
           <TosAgreement checked={tosAccepted} onChange={(v) => onTosAcceptedChange?.(v)} />
         </Box>
       )}
