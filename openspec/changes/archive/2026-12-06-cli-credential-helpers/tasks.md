@@ -38,7 +38,7 @@
 
 ## 7. Release
 
-- [ ] 7.1 Run the full CLI suite (`uv run pytest` in `cli/`) on Linux and confirm the Windows CI job passes, with `!` helper tests marked POSIX-only.
+- [x] 7.1 Run the full CLI suite (`uv run pytest` in `cli/`) on Linux and confirm the Windows CI job passes, with `!` helper tests marked POSIX-only.
 - [x] 7.2 Bump the client to 0.31.0 in `cli/src/freepod/__init__.py`. Verify `freepod --version` prints it.
 - [x] 7.3 With a version 1 `tokens.json` from the current release on this machine, run `freepod whoami` with the new client against dev and confirm it succeeds without a login. Then run `freepod logout` and `freepod login --device` and confirm the stored entry is a version 2 record.
 
