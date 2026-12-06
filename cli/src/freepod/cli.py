@@ -271,7 +271,7 @@ def login(context: Context, flow: Optional[str], force: bool) -> None:
         me = api.me()
 
         context.say(
-            f"Signed in as {me.get('email')} (user id {me.get('id')})"
+            f"Signed in as {me.get('email')}"
             f"{env_suffix(context.env.name)}."
         )
         context.say(f"  flow       : {session.flow_used or 'none — reused a cached credential'}")
@@ -327,9 +327,8 @@ def whoami(context: Context) -> None:
         me = api.me()
 
     click.echo(f"{me.get('email')}")
-    click.echo(f"user id: {me.get('id')}")
     if me.get("is_admin"):
-        click.echo("admin:   yes")
+        click.echo("admin: yes")
     if context.verbose and session.access_token:
         context.say(format_claims(session.access_token))
 

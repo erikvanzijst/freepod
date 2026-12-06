@@ -250,7 +250,7 @@ def test_whoami_reports_the_identity(stub_api, cached_credential, capsys):
 
     stdout = capsys.readouterr().out
     assert "erik@example.com" in stdout
-    assert "user id: 7" in stdout
+    assert "user id" not in stdout
 
 
 def test_whoami_without_a_credential_exits_three(capsys):
@@ -275,7 +275,7 @@ def test_whoami_keeps_diagnostics_off_stdout(stub_api, cached_credential, capsys
     main(["whoami"])
 
     captured = capsys.readouterr()
-    assert captured.out == "erik@example.com\nuser id: 7\n"
+    assert captured.out == "erik@example.com\n"
 
 
 def test_whoami_does_not_name_the_environment(stub_api, cached_credential, capsys):
