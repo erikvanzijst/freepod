@@ -846,9 +846,10 @@ def _refuse_unreachable(deployment, project_file, env_name) -> dict:
     """The deployment, or a refusal when it has no container to connect to.
 
     A settled deployment — ready or error — has a stable container, and `error`
-    is precisely the state a shell exists for. Every other state is transitional
-    or gone, and a connection there would be refused for a reason the platform
-    already told us, so it is said rather than discovered the hard way.
+    is precisely the state a shell exists for, unless it is stopped or starting.
+    Every other state is transitional or gone. A connection to any of these would
+    hang until the edge's dial to the container times out, for a reason the
+    platform already told us, so it is said rather than discovered the hard way.
     """
     name = (deployment or {}).get("name") or project_file.deployment_id
     if deployment is None:
@@ -866,6 +867,27 @@ def _refuse_unreachable(deployment, project_file, env_name) -> dict:
         raise FreepodError(
             f"deployment '{name}' is {status}, so it has no container to connect "
             f"to right now — {hint}."
+        )
+    power = power_module.power(deployment)
+    if power.get("desired") == power_module.STOPPED:
+        reason = power.get("reason")
+        if reason == "payment":
+            remedy = power_module.PAYMENT_REMEDY
+            state = power_module.PAYMENT_STOP
+        elif reason == "maintenance":
+            remedy = f"It {power_module.MAINTENANCE_END}."
+            state = power_module.MAINTENANCE_STOP
+        else:
+            remedy = "Run `freepod start` to run it again."
+            state = "stopped"
+        raise FreepodError(
+            f"deployment '{name}' is {state}, so it has no container to connect to.\n"
+            f"  {remedy}"
+        )
+    if power.get("applied") == power_module.STOPPED:
+        raise FreepodError(
+            f"deployment '{name}' is starting, so it has no container to connect "
+            f"to yet — wait for it to start and try again."
         )
     return deployment
 

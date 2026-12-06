@@ -246,6 +246,31 @@ def test_shell_refuses_a_deployment_that_is_not_settled(
     assert "provisioning" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    "power, expected",
+    [
+        ({"desired": "stopped", "applied": "stopped", "reason": "manual"}, "freepod start"),
+        ({"desired": "stopped", "applied": "running", "reason": "manual"}, "is stopped"),
+        ({"desired": "stopped", "applied": "stopped", "reason": "payment"}, "for payment"),
+        ({"desired": "stopped", "applied": "stopped", "reason": "maintenance"}, "maintenance"),
+        ({"desired": "running", "applied": "stopped"}, "is starting"),
+    ],
+)
+def test_shell_refuses_a_deployment_that_is_not_running(
+    stub_api, cached_credential, no_ssh, capture_interactive, tmp_path, monkeypatch, capsys,
+    power, expected,
+):
+    project_at(tmp_path)
+    keys_module.generate_keypair(keys_module.generated_key_path())
+    deployment = {"id": DEPLOYMENT_ID, "name": DEPLOYMENT_NAME, "status": "ready", "power": power}
+    stub_api(Platform(deployment=deployment, keys=[key_entry()]))
+    monkeypatch.chdir(tmp_path)
+
+    assert main(["shell"]) == EXIT_ERROR
+    assert not capture_interactive
+    assert expected in capsys.readouterr().err
+
+
 def test_shell_refuses_a_deployment_that_is_gone(
     stub_api, cached_credential, no_ssh, capture_interactive, tmp_path, monkeypatch, capsys
 ):
