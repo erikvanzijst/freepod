@@ -220,3 +220,86 @@ def test_deploy_succeeds_after_acceptance(client, db_session):
     assert resp.status_code == 201
     # ToS is no longer part of the deployment payload or response.
     assert "tos_version" not in resp.json()["deployment"]
+
+
+# --- An older acceptance once the terms change -------------------------------
+
+
+def _stale(db_session, user_id):
+    """Leave the user on an acceptance of terms that have since changed."""
+    user = db_session.get(UserORM, user_id)
+    user.tos_accepted_version = "2020-01-01"
+    db_session.add(user)
+    db_session.commit()
+
+
+def _deployed(client, db_session, email, name):
+    """A user with a deployment, created while their acceptance was current."""
+    user = create_user(client, email)
+    template_id, ptv_id = _setup_product_template_plan(client, db_session, name)
+    resp = client.post(
+        f"/api/users/{user['id']}/deployments",
+        json=_create_body(template_id, ptv_id, f"{name}.example.com"),
+    )
+    assert resp.status_code == 201
+    return user, resp.json()["deployment"], template_id, ptv_id
+
+
+def test_creating_needs_the_current_terms_not_older_ones(client, db_session):
+    user = create_user(client, "tos-stale-create@example.com")
+    _stale(db_session, user["id"])
+    template_id, ptv_id = _setup_product_template_plan(client, db_session, "tos-stale-create")
+
+    resp = client.post(
+        f"/api/users/{user['id']}/deployments",
+        json=_create_body(template_id, ptv_id, "tos-stale-create.example.com"),
+    )
+
+    assert resp.status_code == 400
+    assert resp.json()["detail"] == "Terms of Service must be accepted before deploying"
+
+
+def test_an_owners_update_needs_the_current_terms(client, db_session):
+    email = "tos-stale-update@example.com"
+    user, deployment, _t, _p = _deployed(client, db_session, email, "tos-stale-update")
+    _stale(db_session, user["id"])
+
+    resp = client.put(
+        f"/api/users/{user['id']}/deployments/{deployment['id']}",
+        json={"name": "renamed"},
+        headers=_headers(email),
+    )
+
+    assert resp.status_code == 400
+    assert resp.json()["detail"] == "Terms of Service must be accepted before deploying"
+
+
+def test_an_owners_update_goes_through_once_the_current_terms_are_accepted(client, db_session):
+    email = "tos-reaccept@example.com"
+    user, deployment, _t, _p = _deployed(client, db_session, email, "tos-reaccept")
+    _stale(db_session, user["id"])
+
+    client.post("/api/me/tos-acceptance", json={"version": CURRENT}, headers=_headers(email))
+    resp = client.put(
+        f"/api/users/{user['id']}/deployments/{deployment['id']}",
+        json={"name": "renamed"},
+        headers=_headers(email),
+    )
+
+    assert resp.status_code == 200
+
+
+def test_an_administrator_updating_someone_elses_deployment_is_not_held_to_their_terms(
+    client, db_session
+):
+    user, deployment, _t, _p = _deployed(
+        client, db_session, "tos-admin-update@example.com", "tos-admin-update"
+    )
+    _stale(db_session, user["id"])
+
+    resp = client.put(
+        f"/api/users/{user['id']}/deployments/{deployment['id']}",
+        json={"name": "renamed"},
+    )
+
+    assert resp.status_code == 200

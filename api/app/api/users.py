@@ -363,7 +363,9 @@ def create_deployment(
       at the payment page; provisioning begins once payment succeeds.
 
     ## Errors
-    - **400 Bad Request** — a var fails validation, or the plan template is
+    - **400 Bad Request** — the owner has not accepted the current Terms of
+      Service (detail `Terms of Service must be accepted before deploying`), a
+      var fails validation, or the plan template is
       invalid. Code `image_not_retained` — the values carry one of the owner's
       images that is no longer retained; rebuild to deploy it. Codes
       `invalid_name`, `invalid_description`, `invalid_icon` and
@@ -663,7 +665,7 @@ def get_deployment_bucket(
     summary="Update a deployment",
     response_description="The updated deployment.",
     responses={
-        400: {"description": "`user_values_json` fails validation against the target template schema, `build_id` does not belong to the deployment, or (code `image_not_retained`) a referenced image is no longer retained."},
+        400: {"description": "The owner, updating their own deployment, has not accepted the current Terms of Service; `user_values_json` fails validation against the target template schema, `build_id` does not belong to the deployment, or (code `image_not_retained`) a referenced image is no longer retained."},
         403: {"description": "Caller may only update their own deployments."},
         404: {"description": "No such deployment exists for this user, or the target template does not exist."},
         409: {"description": "Downgrade attempt, cross-product template, an operation is already in progress, a releasing update to a deployment not in a ready/error state, a deployment being deleted, (code `under_maintenance`) the platform holds it for maintenance, (code `name_in_use`) the name is taken, (code `managed_by_project_file`) a managed field would change, or (code `immutable_value`) a held value the target template marks immutable would change."},
@@ -711,7 +713,10 @@ def update_deployment(
     `deleting`, and creates no release.
 
     ## Errors
-    - **400 Bad Request** — a var fails validation, or `build_id` names
+    - **400 Bad Request** — an owner updating their own deployment has not
+      accepted the current Terms of Service (detail `Terms of Service must be
+      accepted before deploying`); an administrator updating another account's
+      deployment is not held to it. Or a var fails validation, or `build_id` names
       another deployment's build or none at all. Code `image_not_retained` —
       the named build's image, or one of the owner's images in the values, is
       no longer retained: only the running image, the one being rolled out,
@@ -736,6 +741,8 @@ def update_deployment(
       deployment holds at a path the target template marks
       `x-caelus-immutable`; the detail names the path.
     """
+    if current_user.id == user_id:
+        deployment_service.require_current_tos(current_user)
     deployment.user_id = user_id
     deployment.id = deployment_id
     return deployment_service.update_deployment(session, deployment)

@@ -356,6 +356,17 @@ def _choose_storage_class() -> str | None:
     return settings.storage_class
 
 
+def require_current_tos(user: UserORM) -> None:
+    """Refuse a deploy by an owner who has not accepted the current terms.
+
+    Acceptance is recorded separately, via POST /api/me/tos-acceptance; this
+    keeps a direct API client from skipping it. An older acceptance does not
+    count once the terms change.
+    """
+    if user.tos_accepted_version != get_settings().current_tos_version:
+        raise ValidationException("Terms of Service must be accepted before deploying")
+
+
 def create_deployment(
     session: Session,
     *,
@@ -400,12 +411,7 @@ def create_deployment(
     # Validate the plan template: must exist, belong to the same product, and be canonical.
     plan_template: PlanTemplateVersionORM = _validate_plan_template(session, payload.plan_template_id, template.product_id)
 
-    # Terms of Service acceptance is a precondition, recorded separately on the
-    # user via POST /api/me/tos-acceptance. Deploying without having accepted is
-    # rejected here (defense-in-depth: the two-step flow cannot be skipped by a
-    # direct API client).
-    if user.tos_accepted_version is None:
-        raise ValidationException("Terms of Service must be accepted before deploying")
+    require_current_tos(user)
 
     # No deployment exists yet, so any named build is refused -- see
     # `_validate_build_reference`.
