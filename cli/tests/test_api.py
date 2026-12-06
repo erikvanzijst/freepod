@@ -14,6 +14,10 @@ from freepod.config import ENVIRONMENTS
 
 from conftest import (
     StubSession,
+    refresh_record,
+    store_credential,
+    stored_refresh_token,
+    write_user_config,
     edge_refusal,
     expired,
     json_response,
@@ -81,7 +85,60 @@ def test_an_expired_access_token_is_recovered_silently(make_api):
     assert recorder.auth_headers() == ["Bearer token-1", "Bearer token-2"]
 
 
-def test_a_rejected_refresh_falls_back_to_a_full_login(make_api):
+def redeem_by_refresh_token(monkeypatch, rejected=()):
+    """A token endpoint that issues `at-<refresh token>`, and rejects some."""
+    from freepod import auth
+    from freepod.auth import OAuthError
+
+    def post_form(url, fields, timeout=30):
+        if fields["refresh_token"] in rejected:
+            raise OAuthError("Token is not active", code="invalid_grant", status=400)
+        return {"access_token": f"at-{fields['refresh_token']}"}
+
+    monkeypatch.setattr(auth, "post_form", post_form)
+
+
+def test_a_credential_replaced_during_a_command_is_picked_up(make_api, monkeypatch, fake_helper):
+    from freepod.auth import Session
+
+    helper = fake_helper().answer(refresh_record("prod", "before"))
+    write_user_config([helper.string])
+    redeem_by_refresh_token(monkeypatch)
+    session = Session(ENVIRONMENTS["prod"], timeout=10)
+    session.authenticate(interactive=False)
+    api, recorder, _ = make_api(sequence(expired(), json_response(200, {"id": 7})), session=session)
+
+    helper.answer(refresh_record("prod", "after"))
+    assert api.me()["id"] == 7
+
+    assert recorder.auth_headers() == ["Bearer at-before", "Bearer at-after"]
+
+
+def test_a_rejected_refresh_falls_back_to_a_full_login(make_api, monkeypatch):
+    from freepod.auth import Session
+
+    store_credential("prod", "revoked")
+    redeem_by_refresh_token(monkeypatch)
+    session = Session(ENVIRONMENTS["prod"], timeout=10)
+    session.authenticate(interactive=False)
+    redeem_by_refresh_token(monkeypatch, rejected={"revoked"})
+    logins = []
+
+    def login(self):
+        logins.append(True)
+        self.access_token = "login-token"
+
+    monkeypatch.setattr(Session, "login", login)
+    api, recorder, _ = make_api(sequence(expired(), json_response(200, {"id": 7})), session=session)
+
+    assert api.me()["id"] == 7
+
+    assert logins == [True]
+    assert stored_refresh_token("prod") is None
+    assert recorder.auth_headers() == ["Bearer at-revoked", "Bearer login-token"]
+
+
+def test_a_failed_renewal_falls_back_to_a_full_login(make_api):
     session = StubSession(refresh_succeeds=False)
     api, recorder, _ = make_api(sequence(expired(), json_response(200, {"id": 7})), session=session)
 

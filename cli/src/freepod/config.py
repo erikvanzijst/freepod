@@ -88,18 +88,6 @@ class Environment:
         self.issuer = issuer
 
     @property
-    def authorization_endpoint(self) -> str:
-        return f"{self.issuer}/protocol/openid-connect/auth"
-
-    @property
-    def device_endpoint(self) -> str:
-        return f"{self.issuer}/protocol/openid-connect/auth/device"
-
-    @property
-    def token_endpoint(self) -> str:
-        return f"{self.issuer}/protocol/openid-connect/token"
-
-    @property
     def requires_group(self) -> Optional[str]:
         """The Keycloak group this environment gates access on, if any.
 
@@ -198,8 +186,3 @@ def ensure_config_dir() -> Path:
 def token_cache_path() -> Path:
     """Where the credential cache lives. Reading it must not create anything."""
     return config_dir() / "tokens.json"
-
-
-def cache_path_hint() -> str:
-    """The cache path as a string, for messages. Creates nothing."""
-    return str(token_cache_path())

@@ -13,13 +13,13 @@ title: CI deploys
 
 ## Credential
 
-`freepod login` stores a credential in `~/.config/freepod/tokens.json`. CI uses a copy of that file. Create a separate credential for CI so it can be revoked on its own:
+CI uses a credential stored as a secret. Create a separate one for CI, so it can be revoked on its own, and print it:
 
 ```bash
-XDG_CONFIG_HOME=$(mktemp -d) sh -c 'freepod login --device && cat "$XDG_CONFIG_HOME/freepod/tokens.json"'
+XDG_CONFIG_HOME=$(mktemp -d) sh -c 'freepod login --device && jq -c .environments.prod "$XDG_CONFIG_HOME/freepod/tokens.json"'
 ```
 
-Store the printed JSON as a secret in the CI system, for example `FREEPOD_TOKENS`.
+This needs freepod 0.31.0 or later and `jq`. Store the printed JSON as a secret in the CI system, for example `FREEPOD_CREDENTIAL`. In the workflow, `FREEPOD_CREDENTIAL_HELPER` tells `freepod` to read the credential from that variable.
 
 - The credential has the same access as your account: it can change or delete any of your deployments.
 - It stays valid as long as it is used at least once every 30 days.
@@ -45,15 +45,10 @@ jobs:
       - name: Install freepod
         run: pipx install freepod
 
-      - name: Restore credential
-        env:
-          FREEPOD_TOKENS: ${{ secrets.FREEPOD_TOKENS }}
-        run: |
-          mkdir -p -m 700 ~/.config/freepod
-          printf '%s' "$FREEPOD_TOKENS" > ~/.config/freepod/tokens.json
-          chmod 600 ~/.config/freepod/tokens.json
-
       - name: Deploy
+        env:
+          FREEPOD_CREDENTIAL: ${{ secrets.FREEPOD_CREDENTIAL }}
+          FREEPOD_CREDENTIAL_HELPER: '!printf %s "$FREEPOD_CREDENTIAL"'
         run: freepod deploy
 ```
 

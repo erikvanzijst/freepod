@@ -1,4 +1,4 @@
-"""OAuth2 flows, the token cache, and the session that renews a credential.
+"""OAuth2 flows, token redemption, and the session that renews a credential.
 
 Lifted from the dependency-free demo client this package replaced, with three
 changes: the Keycloak calls go over `httpx` so the package has one HTTP stack,
@@ -29,23 +29,22 @@ import time
 import urllib.parse
 import webbrowser
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from dataclasses import dataclass
+from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 
-from . import AuthenticationError, FreepodError
+from . import AuthenticationError, FreepodError, credentials
 from .config import (
     DEFAULT_HTTP_TIMEOUT,
     DEVICE_GRANT,
     SCOPES,
     USER_AGENT,
     Environment,
-    ensure_config_dir,
     env_suffix,
     login_command,
-    token_cache_path,
 )
+from .credentials import Record
 
 # The registered redirect URIs are the port-less forms http://127.0.0.1/callback
 # and http://localhost/callback. Keycloak relaxes *port* matching for loopback
@@ -54,7 +53,9 @@ from .config import (
 CALLBACK_PATH = "/callback"
 CALLBACK_HOST = "127.0.0.1"
 
-CACHE_VERSION = 1
+#: Token endpoint errors that mean the credential itself is dead. Anything
+#: else may be the endpoint's fault, so the credential is kept.
+REJECTIONS = ("invalid_grant", "invalid_client")
 
 
 class OAuthError(FreepodError):
@@ -166,80 +167,89 @@ def post_form(url: str, fields: Dict[str, str], timeout: int = DEFAULT_HTTP_TIME
     raise OAuthError(description, code=code, status=response.status_code)
 
 
-# --------------------------------------------------------------------------
-# Token cache
-# --------------------------------------------------------------------------
-#
-# Keyed by environment, because an access token is audience-bound to exactly
-# one of them: material obtained for dev must never be presented to prod.
-
-
-def cache_path() -> Path:
-    return token_cache_path()
-
-
-def load_cache() -> dict:
+def get_json(url: str, timeout: int = DEFAULT_HTTP_TIMEOUT) -> Any:
     try:
-        with open(cache_path(), "r", encoding="utf-8") as handle:
-            data = json.load(handle)
-    except (OSError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}
-
-
-def save_cache(data: dict) -> None:
-    """Write the cache atomically at mode 0600, in a 0700 directory.
-
-    Atomic-replace rather than truncate-and-write: an interrupted write must
-    not destroy a working credential.
-    """
-    ensure_config_dir()
-    path = cache_path()
-    temporary = f"{path}.{os.getpid()}.tmp"
-    descriptor = os.open(temporary, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        response = httpx.get(
+            url,
+            headers={"Accept": "application/json", "User-Agent": USER_AGENT},
+            timeout=timeout,
+        )
+    except httpx.HTTPError as exc:
+        raise FreepodError(f"cannot reach {url}: {exc}") from None
+    if not response.is_success:
+        raise FreepodError(f"HTTP {response.status_code} from {url}")
     try:
-        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-            json.dump(data, handle, indent=2)
-            handle.write("\n")
-        os.replace(temporary, path)
-    except BaseException:
-        try:
-            os.unlink(temporary)
-        except OSError:
-            pass
+        return response.json()
+    except ValueError:
+        raise FreepodError(f"unparseable response from {url}") from None
+
+
+# --------------------------------------------------------------------------
+# Discovery
+# --------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Endpoints:
+    issuer: str
+    authorization_endpoint: Optional[str]
+    device_authorization_endpoint: Optional[str]
+    token_endpoint: Optional[str]
+
+    def require(self, *names: str) -> None:
+        missing = [name for name in names if not getattr(self, name)]
+        if missing:
+            raise FreepodError(
+                f"the discovery document of {self.issuer} names no {', '.join(missing)}"
+            )
+
+
+def discover(env: Environment) -> Endpoints:
+    """The sign-in endpoints from the issuer's OpenID Connect discovery document."""
+    try:
+        document = get_json(f"{env.issuer}/.well-known/openid-configuration")
+    except FreepodError as exc:
+        raise FreepodError(f"cannot discover the sign-in endpoints of {env.issuer}: {exc}") from None
+    if not isinstance(document, dict):
+        raise FreepodError(f"the discovery document of {env.issuer} is not a JSON object")
+
+    def endpoint(name: str) -> Optional[str]:
+        value = document.get(name)
+        return value if isinstance(value, str) and value else None
+
+    return Endpoints(
+        env.issuer,
+        endpoint("authorization_endpoint"),
+        endpoint("device_authorization_endpoint"),
+        endpoint("token_endpoint"),
+    )
+
+
+# --------------------------------------------------------------------------
+# Redemption
+# --------------------------------------------------------------------------
+
+
+class CredentialRejected(FreepodError):
+    """The token endpoint refused the credential itself."""
+
+    def __init__(self, message: str, code: str):
+        super().__init__(message)
+        self.code = code
+
+
+def redeem(record: Record) -> dict:
+    """Post the record's token request and return the token response."""
+    try:
+        tokens = post_form(record.token_endpoint, dict(record.request))
+    except OAuthError as exc:
+        if exc.status in (400, 401) and exc.code in REJECTIONS:
+            raise CredentialRejected(str(exc), exc.code) from None
         raise
-    os.chmod(path, 0o600)
-
-
-def load_refresh_token(env: str) -> Optional[str]:
-    entry = load_cache().get("environments", {}).get(env) or {}
-    token = entry.get("refresh_token")
-    return token if isinstance(token, str) and token else None
-
-
-def store_refresh_token(env: str, client_id: str, refresh_token: Optional[str]) -> None:
-    if not refresh_token:
-        return
-    data = load_cache()
-    environments = data.setdefault("environments", {})
-    environments[env] = {
-        "client_id": client_id,
-        "refresh_token": refresh_token,
-        "stored_at": int(time.time()),
-    }
-    data["version"] = CACHE_VERSION
-    save_cache(data)
-
-
-def forget_environment(env: str) -> bool:
-    """Drop one environment's cached credential. Others are untouched."""
-    data = load_cache()
-    environments = data.get("environments", {})
-    if env not in environments:
-        return False
-    del environments[env]
-    save_cache(data)
-    return True
+    access_token = tokens.get("access_token") if isinstance(tokens, dict) else None
+    if not isinstance(access_token, str) or not access_token:
+        raise FreepodError(f"{record.token_endpoint} answered without an access token")
+    return tokens
 
 
 # --------------------------------------------------------------------------
@@ -325,7 +335,8 @@ class _CallbackHandler(BaseHTTPRequestHandler):
         """Silence the default stderr access log."""
 
 
-def loopback_flow(env: Environment, timeout: int, verbose: bool = False) -> dict:
+def loopback_flow(env: Environment, endpoints: Endpoints, timeout: int, verbose: bool = False) -> dict:
+    endpoints.require("authorization_endpoint", "token_endpoint")
     verifier, challenge = pkce_pair()
     state = secrets.token_hex(32)
 
@@ -338,7 +349,7 @@ def loopback_flow(env: Environment, timeout: int, verbose: bool = False) -> dict
     redirect_uri = f"http://{CALLBACK_HOST}:{port}{CALLBACK_PATH}"
 
     authorization_url = (
-        env.authorization_endpoint
+        endpoints.authorization_endpoint
         + "?"
         + urllib.parse.urlencode(
             {
@@ -386,7 +397,7 @@ def loopback_flow(env: Environment, timeout: int, verbose: bool = False) -> dict
 
     log("Received the authorization code; exchanging it for tokens.")
     return post_form(
-        env.token_endpoint,
+        endpoints.token_endpoint,
         {
             "grant_type": "authorization_code",
             "client_id": env.client_id,
@@ -402,14 +413,15 @@ def loopback_flow(env: Environment, timeout: int, verbose: bool = False) -> dict
 # --------------------------------------------------------------------------
 
 
-def device_flow(env: Environment, verbose: bool = False) -> dict:
+def device_flow(env: Environment, endpoints: Endpoints, verbose: bool = False) -> dict:
+    endpoints.require("device_authorization_endpoint", "token_endpoint")
     verifier, challenge = pkce_pair()
 
     # RFC 8628 has no redirect and therefore no PKCE, but these clients mandate
     # PKCE and Keycloak enforces it on the device endpoint too. Omitting the
     # challenge here fails with "Missing parameter: code_challenge_method".
     authorization = post_form(
-        env.device_endpoint,
+        endpoints.device_authorization_endpoint,
         {
             "client_id": env.client_id,
             "scope": SCOPES,
@@ -449,7 +461,7 @@ def device_flow(env: Environment, verbose: bool = False) -> dict:
 
         try:
             tokens = post_form(
-                env.token_endpoint,
+                endpoints.token_endpoint,
                 {
                     "grant_type": DEVICE_GRANT,
                     "client_id": env.client_id,
@@ -484,11 +496,12 @@ def device_flow(env: Environment, verbose: bool = False) -> dict:
 
 
 class Session:
-    """Holds the credential for one environment and knows how to renew it.
+    """Holds the access token for one environment and knows how to renew it.
 
-    This class owns token acquisition only. Interpreting the API's responses —
-    the 401/403 contract — belongs to `api.py`, which drives `refresh()` and
-    `login()` from here.
+    The credential behind it comes from the credential helpers, asked again on
+    every renewal. This class owns token acquisition only. Interpreting the
+    API's responses -- the 401/403 contract -- belongs to `api.py`, which
+    drives `refresh()` and `login()` from here.
     """
 
     def __init__(
@@ -504,56 +517,116 @@ class Session:
         self.force_flow = force_flow
         self.verbose = verbose
         self.access_token: Optional[str] = None
-        self.refresh_token: Optional[str] = None
         self.credential_source = "none"
         self.flow_used: Optional[str] = None
+        self.rejected = False
 
     # -- acquisition ------------------------------------------------------
 
     def authenticate(self, *, force_login: bool = False, interactive: bool = True) -> None:
-        """Reuse a cached refresh token when possible, else run a full login.
+        """Redeem a credential from the helpers when possible, else log in.
 
-        With `interactive=False` a missing or unusable cached credential is an
+        With `interactive=False` a missing or rejected credential is an
         `AuthenticationError` rather than a browser prompt, so commands that
         merely *use* a credential never silently start a login.
         """
         if not force_login:
-            cached = load_refresh_token(self.env.name)
-            if cached:
-                if self.verbose:
-                    log(f"Found a cached refresh token{env_suffix(self.env.name, 'for')}; refreshing.")
-                self.refresh_token = cached
-                if self.refresh():
-                    self.credential_source = "cached refresh token"
-                    return
-                if not interactive:
+            if self.resolve():
+                return
+            scope = env_suffix(self.env.name, "for")
+            if not interactive:
+                if self.rejected:
                     raise AuthenticationError(
-                        f"the cached credential{env_suffix(self.env.name, 'for')} is no "
-                        f"longer valid — run `{login_command(self.env.name)}`"
-                    )
-                log("Refresh failed; falling back to a full login.")
-            else:
-                if not interactive:
-                    raise AuthenticationError(
-                        f"not authenticated{env_suffix(self.env.name, 'for')} — "
+                        f"the stored credential{scope} is no longer valid — "
                         f"run `{login_command(self.env.name)}`"
                     )
-                log(f"No cached credential{env_suffix(self.env.name, 'for')}.")
+                raise AuthenticationError(
+                    f"not authenticated{scope} — run `{login_command(self.env.name)}`"
+                )
+            if self.rejected:
+                log("Falling back to a full login.")
+            else:
+                log(f"No stored credential{scope}.")
 
         self.login()
-        self.credential_source = "fresh login"
+
+    def resolve(self) -> bool:
+        """Ask the helpers in order and redeem the first usable record.
+
+        A rejected record is erased through every helper and the next helper
+        is asked. Any other failure to redeem stops the command: the
+        credential may be fine and its endpoint briefly down.
+        """
+        self.rejected = False
+        helpers = credentials.configured_helpers()
+        for helper in helpers:
+            record = credentials.get(helper, self.env.name)
+            if record is None:
+                continue
+            if self.verbose:
+                log(f"Redeeming the credential from `{helper}`.")
+            try:
+                tokens = redeem(record)
+            except CredentialRejected as exc:
+                self.rejected = True
+                log(f"The credential from `{helper}` was rejected ({exc.code}); erasing it.")
+                credentials.erase_everywhere(helpers, record)
+                continue
+            except FreepodError as exc:
+                raise FreepodError(f"cannot redeem the credential from `{helper}`: {exc}") from None
+
+            self.access_token = tokens["access_token"]
+            self.credential_source = helper
+            self._store_rotated(helpers, record, tokens)
+            return True
+        return False
+
+    def _store_rotated(self, helpers: List[str], record: Record, tokens: dict) -> None:
+        """Hand a rotated refresh token to every helper. Nothing else in a
+        token response changes a record, and an access token is never stored."""
+        if record.grant_type != "refresh_token":
+            return
+        rotated = tokens.get("refresh_token")
+        if not isinstance(rotated, str) or not rotated or rotated == record.request.get("refresh_token"):
+            return
+        record = record.with_request(refresh_token=rotated)
+        for helper in helpers:
+            credentials.store(helper, record)
+
+    def refresh(self) -> bool:
+        """Renew the access token by asking the helpers again."""
+        return self.resolve()
 
     def login(self) -> None:
+        endpoints = discover(self.env)
         flow, reason = self.choose_flow()
         log(f"Using the {flow} flow — {reason}.")
         self.flow_used = flow
 
         tokens = (
-            loopback_flow(self.env, self.timeout, self.verbose)
+            loopback_flow(self.env, endpoints, self.timeout, self.verbose)
             if flow == "loopback"
-            else device_flow(self.env, self.verbose)
+            else device_flow(self.env, endpoints, self.verbose)
         )
-        self.apply(tokens)
+        access_token = tokens.get("access_token")
+        if not isinstance(access_token, str) or not access_token:
+            raise FreepodError(f"{endpoints.token_endpoint} answered without an access token")
+        self.access_token = access_token
+        self.credential_source = "fresh login"
+
+        refresh_token = tokens.get("refresh_token")
+        if isinstance(refresh_token, str) and refresh_token:
+            record = Record(
+                self.env.name,
+                endpoints.token_endpoint,
+                {
+                    "grant_type": "refresh_token",
+                    "client_id": self.env.client_id,
+                    "refresh_token": refresh_token,
+                },
+            )
+            for helper in credentials.configured_helpers():
+                credentials.store(helper, record)
 
     def choose_flow(self) -> Tuple[str, str]:
         if self.force_flow == "loopback":
@@ -562,30 +635,3 @@ class Session:
             return "device", "forced with --device"
         usable, reason = detect_browser()
         return ("loopback", reason) if usable else ("device", reason)
-
-    def refresh(self) -> bool:
-        """Exchange the refresh token for a new access token. False on failure."""
-        if not self.refresh_token:
-            return False
-        try:
-            tokens = post_form(
-                self.env.token_endpoint,
-                {
-                    "grant_type": "refresh_token",
-                    "client_id": self.env.client_id,
-                    "refresh_token": self.refresh_token,
-                },
-            )
-        except OAuthError as exc:
-            if self.verbose:
-                log(f"Refresh rejected: {exc}")
-            return False
-        self.apply(tokens)
-        return True
-
-    def apply(self, tokens: dict) -> None:
-        self.access_token = tokens["access_token"]
-        # revokeRefreshToken is false on this realm, so a refresh response may
-        # omit a new refresh token; keep the one we already hold in that case.
-        self.refresh_token = tokens.get("refresh_token") or self.refresh_token
-        store_refresh_token(self.env.name, self.env.client_id, self.refresh_token)

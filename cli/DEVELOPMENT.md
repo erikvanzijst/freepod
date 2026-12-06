@@ -91,7 +91,8 @@ that locks users out until they upgrade.
 | `__init__.py` | The error hierarchy and the exit codes. A leaf module, so the imports stay acyclic.                                                    |
 | `cli.py`      | The `click` entry point: flags, per-command wiring, and `main()`'s error→exit-code mapping.                                            |
 | `config.py`   | The two environments, the OAuth client ids, wait defaults, and on-disk paths.                                                          |
-| `auth.py`     | Both OAuth2 flows, the token cache, and `Session` — acquisition and renewal only.                                                      |
+| `auth.py`     | Both OAuth2 flows, issuer discovery, redeeming a token request, and `Session` — acquisition and renewal only.                           |
+| `credentials.py` | Credential helpers: token request records, `config.json`, running helpers, and the built-in `store` (`tokens.json`).               |
 | `api.py`      | The HTTP client, the 401/403 contract, and retries for safe methods.                                                                   |
 | `project.py`  | `.freepod.json`: load, save, format 1 migration, project-root discovery.                                                               |
 | `fields.py`   | What a project file sends: identity, icon, `managed_fields`; the caller's deployment names.                                            |
@@ -150,9 +151,9 @@ Spec: [cli-environments](../openspec/specs/cli-environments/spec.md) · Rational
 
 | Command  | What it does                                                                                                 | Adds                                |
 |----------|--------------------------------------------------------------------------------------------------------------|-------------------------------------|
-| `login`  | Authenticate and cache the credential. Offers the terms if outstanding.                                      | `--loopback`, `--device`, `--force` |
-| `logout` | Discard the **local** credential for the selected environment.                                               |                                     |
-| `whoami` | Report who the cached credential authenticates as. Never opens a browser.                                    |                                     |
+| `login`  | Authenticate and hand the credential to the helpers, unless one already yields a token. Offers the terms.    | `--loopback`, `--device`, `--force` |
+| `logout` | Send `erase` for the selected environment's credential to every helper. Revokes nothing on the platform.    |                                     |
+| `whoami` | Report who the stored credential authenticates as. Never opens a browser. `--verbose` names its helper.      |                                     |
 | `init`   | Name the app, claim its hostname, create its deployment, and write `.freepod.json`.                          | `--name`, `--hostname`, `--force`   |
 | `link`   | Point `.freepod.json` at an existing deployment, by name or id, or picked from a list.                      | `--force`                           |
 | `apply`  | Send `.freepod.json` to the deployment without building; rolls out staged vars.                              |                                     |
@@ -221,6 +222,10 @@ Override with `--loopback` or `--device`.
 
 `Session` (`auth.py`) owns acquisition and renewal only. Interpreting the API's
 responses is `api.py`'s job, which drives `refresh()` and `login()` from there.
+
+A login reads its authorization, device and token endpoints from
+`<issuer>/.well-known/openid-configuration`, fetched once per login. The issuer
+and each environment's client id stay fixed in `config.py`.
 
 Spec: [cli-authentication](../openspec/specs/cli-authentication/spec.md) ·
 Rationale: [add-freepod-cli](../openspec/changes/archive/2026-08-15-add-freepod-cli/design.md)
@@ -291,15 +296,45 @@ Scopes requested: `openid email profile offline_access`. Access tokens live
 Offline`) with no absolute expiry, valid as long as it is used at least once
 every 30 days.
 
-The refresh token is cached at `${XDG_CONFIG_HOME:-~/.config}/freepod/tokens.json`,
-in a directory created `0700` — and re-`chmod`ed on every use, because `mkdir`
-applies its mode only when it creates the directory and one earlier loose
-creation would otherwise be inherited forever. Reading the cache must never
-create anything.
+Access tokens live in memory only. What is stored is a **token request
+record**: the environment, the token endpoint, and `request`, the form fields
+to post there (`grant_type` among them). The client redeems every record the
+same way and never picks the endpoint or the grant itself.
 
-`revokeRefreshToken` is false on this realm, so a refresh response may omit a
-new refresh token; `Session.apply()` keeps the one it already holds in that
-case.
+### Credential helpers
+
+Records come from credential helpers, modeled on git's. The list is
+`credential.helpers` in `/etc/freepod/config.json` (POSIX only), then in
+`${XDG_CONFIG_HOME:-~/.config}/freepod/config.json`, concatenated; `""` clears
+what came before. `FREEPOD_CREDENTIAL_HELPER` replaces both with one helper. An
+empty list means `["store"]`.
+
+```json
+{"credential": {"helpers": ["store", "!cat /run/secrets/freepod/credential.json"]}}
+```
+
+A helper string is `store` (built in), `!<snippet>` (run with `sh -c`, the
+operation as `$1`, refused on Windows), an absolute path, or a name `<n>` run as
+`freepod-credential-<n>` from `PATH`. Arguments split by POSIX shell rules.
+The operation (`get`, `store`, `erase`) is the last argument; stdin carries one
+JSON object, `{"environment": …}` for `get` and the record otherwise; stdout is
+read for `get` only; stderr passes through.
+
+Helpers are asked in order. A record for another environment, a refused or
+malformed answer, or a failing helper is skipped with a warning that names the
+helper and never the output. A record the token endpoint rejects
+(`invalid_grant`, `invalid_client`) is sent to every helper with `erase`, and
+the next helper is asked; any other redemption failure stops the command.
+Renewal after a `401 invalid_token` asks the helpers again. A login, and a
+rotated refresh token, go to every helper with `store`.
+
+The built-in `store` keeps one record per environment in
+`${XDG_CONFIG_HOME:-~/.config}/freepod/tokens.json` (version 2), written
+atomically at `0600` in a directory created `0700` — and re-`chmod`ed on every
+use, because `mkdir` applies its mode only when it creates the directory.
+Reading never creates anything. An entry in the version 1 shape (`client_id`,
+`refresh_token`) is answered as a refresh token record for the issuer's token
+endpoint. `erase` removes an entry only when its `request` matches.
 
 Raw tokens are never printed. `--verbose` shows decoded *claims* (`aud`, `azp`,
 `email`, `exp`, `groups`, …) — decoded for display only, never used to make a
@@ -310,7 +345,7 @@ alone and has no notion of OAuth scopes, so a token cannot be narrowed to
 read-only or to a single deployment — it is equivalent to a browser session for
 that user. Worth weighing before one goes into CI.
 
-`freepod logout` discards only the **local** copy. Server-side revocation is
+`freepod logout` erases only the **local** copies. Server-side revocation is
 through the Keycloak account console (Applications → offline sessions), which
 lists sessions issued to `freepod-cli-*`. Revoking stops further refresh; an
 already-issued access token stays valid for up to its remaining 300 seconds.

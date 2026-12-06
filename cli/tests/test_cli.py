@@ -5,10 +5,18 @@ from __future__ import annotations
 import pytest
 
 from freepod import EXIT_NOT_AUTHENTICATED, EXIT_OK, EXIT_USAGE
-from freepod.auth import load_refresh_token, store_refresh_token
 from freepod.cli import main
 
-from conftest import json_response, no_credential, sequence
+from conftest import (
+    DISCOVERY,
+    json_response,
+    no_credential,
+    refresh_record,
+    sequence,
+    store_credential,
+    stored_refresh_token,
+    write_user_config,
+)
 
 
 ME = {"id": 7, "email": "erik@example.com", "is_admin": False}
@@ -118,17 +126,17 @@ def test_delete_confirms_unless_yes_is_given(capture_delete, capsys):
 
 
 def test_logout_discards_the_cached_credential(capsys):
-    store_refresh_token("prod", "freepod-cli-prod", "prod-refresh")
+    store_credential("prod", "prod-refresh")
 
     assert main(["logout"]) == EXIT_OK
 
-    assert load_refresh_token("prod") is None
-    assert "Removed the stored credential from" in capsys.readouterr().err
+    assert stored_refresh_token("prod") is None
+    assert "Removed the stored credential." in capsys.readouterr().err
 
 
 def test_logout_with_nothing_cached_says_so(capsys):
     assert main(["logout"]) == EXIT_OK
-    assert "No stored credential in" in capsys.readouterr().err
+    assert "No stored credential." in capsys.readouterr().err
 
 
 def test_logout_states_that_it_revokes_nothing(capsys):
@@ -139,13 +147,13 @@ def test_logout_states_that_it_revokes_nothing(capsys):
 
 
 def test_logout_targets_only_the_selected_environment(capsys):
-    store_refresh_token("prod", "freepod-cli-prod", "prod-refresh")
-    store_refresh_token("dev", "freepod-cli-dev", "dev-refresh")
+    store_credential("prod", "prod-refresh")
+    store_credential("dev", "dev-refresh")
 
     assert main(["--env", "dev", "logout"]) == EXIT_OK
 
-    assert load_refresh_token("dev") is None
-    assert load_refresh_token("prod") == "prod-refresh"
+    assert stored_refresh_token("dev") is None
+    assert stored_refresh_token("prod") == "prod-refresh"
     capsys.readouterr()
 
 
@@ -158,30 +166,30 @@ def test_the_project_file_selects_the_environment(capsys, tmp_path, monkeypatch)
     """The reported friction: a project on dev must not need `--env dev`."""
     from freepod.project import Project
 
-    store_refresh_token("prod", "freepod-cli-prod", "prod-refresh")
-    store_refresh_token("dev", "freepod-cli-dev", "dev-refresh")
+    store_credential("prod", "prod-refresh")
+    store_credential("dev", "dev-refresh")
     Project(root=tmp_path, env="dev", fields={"hostname": "a"}).save()
     monkeypatch.chdir(tmp_path)
 
     assert main(["logout"]) == EXIT_OK
 
-    assert load_refresh_token("dev") is None
-    assert load_refresh_token("prod") == "prod-refresh"
+    assert stored_refresh_token("dev") is None
+    assert stored_refresh_token("prod") == "prod-refresh"
     capsys.readouterr()
 
 
 def test_an_explicit_env_overrides_the_project_file(capsys, tmp_path, monkeypatch):
     from freepod.project import Project
 
-    store_refresh_token("prod", "freepod-cli-prod", "prod-refresh")
-    store_refresh_token("dev", "freepod-cli-dev", "dev-refresh")
+    store_credential("prod", "prod-refresh")
+    store_credential("dev", "dev-refresh")
     Project(root=tmp_path, env="dev", fields={"hostname": "a"}).save()
     monkeypatch.chdir(tmp_path)
 
     assert main(["--env", "prod", "logout"]) == EXIT_OK
 
-    assert load_refresh_token("prod") is None
-    assert load_refresh_token("dev") == "dev-refresh"
+    assert stored_refresh_token("prod") is None
+    assert stored_refresh_token("dev") == "dev-refresh"
     capsys.readouterr()
 
 
@@ -189,16 +197,16 @@ def test_a_project_file_without_an_environment_stays_on_prod(capsys, tmp_path, m
     """Absent means prod, so the variable cannot pull the project elsewhere."""
     from freepod.project import Project
 
-    store_refresh_token("prod", "freepod-cli-prod", "prod-refresh")
-    store_refresh_token("dev", "freepod-cli-dev", "dev-refresh")
+    store_credential("prod", "prod-refresh")
+    store_credential("dev", "dev-refresh")
     Project(root=tmp_path, fields={"hostname": "a"}).save()
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("FREEPOD_ENV", "dev")
 
     assert main(["logout"]) == EXIT_OK
 
-    assert load_refresh_token("prod") is None
-    assert load_refresh_token("dev") == "dev-refresh"
+    assert stored_refresh_token("prod") is None
+    assert stored_refresh_token("dev") == "dev-refresh"
     capsys.readouterr()
 
 
@@ -209,7 +217,7 @@ def test_a_broken_project_file_does_not_break_a_command_without_one(capsys, tmp_
     monkeypatch.chdir(tmp_path)
 
     assert main(["logout"]) == EXIT_OK
-    assert "No stored credential in" in capsys.readouterr().err
+    assert "No stored credential." in capsys.readouterr().err
 
 
 def test_an_unknown_environment_in_the_file_does_not_break_other_commands(
@@ -224,7 +232,7 @@ def test_an_unknown_environment_in_the_file_does_not_break_other_commands(
     monkeypatch.chdir(tmp_path)
 
     assert main(["logout"]) == EXIT_OK
-    assert "No stored credential in" in capsys.readouterr().err
+    assert "No stored credential." in capsys.readouterr().err
 
 
 def test_an_empty_env_is_a_usage_error(capsys, tmp_path, monkeypatch):
@@ -322,7 +330,7 @@ def test_login_reuses_a_valid_cached_credential(stub_api, cached_credential, mon
 
     stderr = capsys.readouterr().err
     assert "Signed in as erik@example.com" in stderr
-    assert "cached refresh token" in stderr
+    assert "credential : store" in stderr
 
 
 def test_login_force_ignores_the_cache(stub_api, cached_credential, monkeypatch, capsys):
@@ -427,3 +435,235 @@ def test_the_login_wait_defaults_to_its_own_value(monkeypatch, stub_api, capsys)
 
     assert seen["timeout"] == LOGIN_WAIT_SECONDS
     capsys.readouterr()
+
+
+# --------------------------------------------------------------------------
+# Credential helpers at the command surface
+# --------------------------------------------------------------------------
+
+
+PROVISIONED = {
+    "environment": "prod",
+    "token_endpoint": "https://freepod.eu/api/oauth/token",
+    "request": {
+        "grant_type": "client_credentials",
+        "client_id": "fpd-client",
+        "client_secret": "CLIENT-SECRET-VALUE",
+    },
+}
+
+
+def token_endpoint(monkeypatch, issued="PROVISIONED-ACCESS-TOKEN"):
+    from freepod import auth
+
+    posted = []
+
+    def post_form(url, fields, timeout=30):
+        posted.append({"url": url, **fields})
+        return {"access_token": issued, "token_type": "Bearer", "expires_in": 300}
+
+    monkeypatch.setattr(auth, "post_form", post_form)
+    return posted
+
+
+def recording_api(stub_api):
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        return json_response(200, ME)
+
+    stub_api(handler)
+    return requests
+
+
+def test_a_client_credentials_helper_needs_no_login(stub_api, monkeypatch, fake_helper, capsys):
+    from freepod.auth import Session
+
+    helper = fake_helper("provisioned").answer(PROVISIONED)
+    monkeypatch.setenv("FREEPOD_CREDENTIAL_HELPER", helper.string)
+    monkeypatch.setattr(Session, "login", lambda self: pytest.fail("no login"))
+    posted = token_endpoint(monkeypatch)
+    requests = recording_api(stub_api)
+
+    assert main(["whoami"]) == EXIT_OK
+
+    assert capsys.readouterr().out.strip() == "erik@example.com"
+    assert posted == [{"url": PROVISIONED["token_endpoint"], **PROVISIONED["request"]}]
+    assert requests[0].headers["authorization"] == "Bearer PROVISIONED-ACCESS-TOKEN"
+    assert helper.operations() == ["get"]
+
+
+def test_a_sign_in_from_an_earlier_client_survives_the_upgrade(stub_api, monkeypatch, capsys):
+    import json
+
+    from freepod import auth
+    from freepod.auth import Session
+    from freepod.config import ensure_config_dir, token_cache_path
+
+    ensure_config_dir()
+    token_cache_path().write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "environments": {
+                    "prod": {
+                        "client_id": "freepod-cli-prod",
+                        "refresh_token": "v1-refresh",
+                        "stored_at": 1700000000,
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(Session, "login", lambda self: pytest.fail("no login after an upgrade"))
+    posted = []
+
+    def post_form(url, fields, timeout=30):
+        posted.append({"url": url, **fields})
+        return {"access_token": "at", "refresh_token": "rotated"}
+
+    monkeypatch.setattr(auth, "post_form", post_form)
+    stub_api(sequence(json_response(200, ME)))
+
+    assert main(["whoami"]) == EXIT_OK
+
+    assert posted[0]["url"] == DISCOVERY["token_endpoint"]
+    assert posted[0]["refresh_token"] == "v1-refresh"
+    cache = json.loads(token_cache_path().read_text(encoding="utf-8"))
+    assert cache["version"] == 2
+    assert cache["environments"]["prod"]["request"]["refresh_token"] == "rotated"
+    capsys.readouterr()
+
+
+def fresh_login(monkeypatch, discovery):
+    """Let `Session.login` run for real, with the browser flow stubbed."""
+    from freepod import auth
+
+    flows = []
+
+    def flow(env, endpoints, timeout, verbose=False):
+        flows.append(env.name)
+        return {"access_token": "LOGIN-ACCESS-TOKEN", "refresh_token": "LOGIN-REFRESH-TOKEN"}
+
+    monkeypatch.setattr(auth, "loopback_flow", flow)
+    monkeypatch.setattr(auth, "detect_browser", lambda: (True, "browser available (test)"))
+    return flows
+
+
+def test_login_stores_the_credential(stub_api, monkeypatch, discovery, capsys):
+    flows = fresh_login(monkeypatch, discovery)
+    stub_api(sequence(json_response(200, ME)))
+
+    assert main(["login"]) == EXIT_OK
+
+    assert flows == ["prod"]
+    assert stored_refresh_token("prod") == "LOGIN-REFRESH-TOKEN"
+    stderr = capsys.readouterr().err
+    assert "credential : fresh login" in stderr
+    assert "LOGIN-REFRESH-TOKEN" not in stderr and "LOGIN-ACCESS-TOKEN" not in stderr
+
+
+def test_login_reaches_two_helpers(stub_api, monkeypatch, discovery, fake_helper, capsys):
+    first, second = fake_helper("first"), fake_helper("second")
+    write_user_config([first.string, second.string])
+    fresh_login(monkeypatch, discovery)
+    stub_api(sequence(json_response(200, ME)))
+
+    assert main(["login"]) == EXIT_OK
+
+    expected = refresh_record("prod", "LOGIN-REFRESH-TOKEN").to_json()
+    expected["token_endpoint"] = DISCOVERY["token_endpoint"]
+    for helper in (first, second):
+        assert [call["input"] for call in helper.calls("store")] == [expected]
+    assert stored_refresh_token("prod") is None
+    capsys.readouterr()
+
+
+def test_login_names_the_helper_it_reused(stub_api, monkeypatch, fake_helper, capsys):
+    from freepod.auth import Session
+
+    empty = fake_helper("empty")
+    provisioned = fake_helper("provisioned").answer(PROVISIONED)
+    write_user_config([empty.string, provisioned.string])
+    token_endpoint(monkeypatch)
+    monkeypatch.setattr(Session, "login", lambda self: pytest.fail("no flow may start"))
+    stub_api(sequence(json_response(200, ME)))
+
+    assert main(["login"]) == EXIT_OK
+
+    stderr = capsys.readouterr().err
+    assert "Signed in as erik@example.com" in stderr
+    assert f"credential : {provisioned.string}" in stderr
+    assert "CLIENT-SECRET-VALUE" not in stderr
+    assert "PROVISIONED-ACCESS-TOKEN" not in stderr
+
+
+def test_login_force_starts_a_flow_and_stores_it(stub_api, monkeypatch, discovery, fake_helper, capsys):
+    provisioned = fake_helper("provisioned").answer(PROVISIONED)
+    write_user_config(["store", provisioned.string])
+    flows = fresh_login(monkeypatch, discovery)
+    stub_api(sequence(json_response(200, ME)))
+
+    assert main(["login", "--force"]) == EXIT_OK
+
+    assert flows == ["prod"]
+    assert stored_refresh_token("prod") == "LOGIN-REFRESH-TOKEN"
+    assert provisioned.operations() == ["store"]
+    capsys.readouterr()
+
+
+def test_whoami_verbose_names_the_credential_source(stub_api, monkeypatch, fake_helper, capsys):
+    provisioned = fake_helper("provisioned").answer(PROVISIONED)
+    monkeypatch.setenv("FREEPOD_CREDENTIAL_HELPER", provisioned.string)
+    token_endpoint(monkeypatch)
+    stub_api(sequence(json_response(200, ME)))
+
+    assert main(["--verbose", "whoami"]) == EXIT_OK
+
+    captured = capsys.readouterr()
+    assert f"credential : {provisioned.string}" in captured.err
+    combined = captured.out + captured.err
+    assert "CLIENT-SECRET-VALUE" not in combined
+    assert "PROVISIONED-ACCESS-TOKEN" not in combined
+
+
+def test_logout_asks_another_helper_to_erase(monkeypatch, fake_helper, capsys):
+    provisioned = fake_helper("provisioned").answer(PROVISIONED)
+    write_user_config([provisioned.string])
+
+    assert main(["logout"]) == EXIT_OK
+
+    stderr = capsys.readouterr().err
+    assert f"Asked `{provisioned.string}` to erase the credential." in stderr
+    assert "Removed" not in stderr
+    assert "stays valid until you revoke it" in stderr
+    assert [call["input"] for call in provisioned.calls("erase")] == [PROVISIONED]
+
+
+def test_logout_erases_through_every_helper(monkeypatch, fake_helper, capsys):
+    other = fake_helper("other")
+    write_user_config(["store", other.string])
+    store_credential("prod", "prod-refresh")
+
+    assert main(["logout"]) == EXIT_OK
+
+    stderr = capsys.readouterr().err
+    assert "Removed the stored credential." in stderr
+    assert "Asked" not in stderr
+    assert stored_refresh_token("prod") is None
+    assert [call["input"] for call in other.calls("erase")] == [
+        refresh_record("prod", "prod-refresh").to_json()
+    ]
+
+
+def test_logout_with_nothing_stored_erases_nothing(monkeypatch, fake_helper, capsys):
+    first, second = fake_helper("first"), fake_helper("second")
+    write_user_config([first.string, second.string])
+
+    assert main(["logout"]) == EXIT_OK
+
+    assert "No stored credential." in capsys.readouterr().err
+    assert first.operations() == ["get"]
+    assert second.operations() == ["get"]

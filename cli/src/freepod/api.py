@@ -341,15 +341,15 @@ class ApiClient:
         """Recover from an edge 401 `invalid_token` — the token is expired or
         unverifiable.
 
-        A refused refresh falls back to a full login rather than failing
-        outright, which is what makes an idle-expired offline session recover
-        without the user being told to do anything.
+        Renewal asks the credential helpers again, so a credential replaced
+        while the command ran is picked up. When none yields a token it falls
+        back to a full login rather than failing outright, which is what makes
+        an idle-expired offline session recover without the user being told
+        to do anything.
         """
         if self.session.refresh():
-            self.session.credential_source = "refreshed token"
             return
         self.session.login()
-        self.session.credential_source = "fresh login (after failed refresh)"
 
     def _refused(self, response: httpx.Response, url: str, refreshed: bool) -> bool:
         """Apply the status-code contract to one response.

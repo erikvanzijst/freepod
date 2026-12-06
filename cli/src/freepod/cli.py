@@ -47,14 +47,14 @@ from . import tos
 from . import update as update_module
 from . import vars as vars_module
 from .api import ApiClient
-from .auth import Session, detect_browser, forget_environment, format_claims, log
+from .auth import Session, detect_browser, format_claims, log
+from .credentials import is_builtin, sign_out
 from .config import (
     BUILD_WAIT_SECONDS,
     DEFAULT_HTTP_TIMEOUT,
     ENVIRONMENTS,
     LOGIN_WAIT_SECONDS,
     ROLLOUT_WAIT_SECONDS,
-    cache_path_hint,
     env_suffix,
     environment_names,
     resolve_environment,
@@ -274,7 +274,7 @@ def login(context: Context, flow: Optional[str], force: bool) -> None:
             f"Signed in as {me.get('email')}"
             f"{env_suffix(context.env.name)}."
         )
-        context.say(f"  flow       : {session.flow_used or 'none — reused a cached credential'}")
+        context.say(f"  flow       : {session.flow_used or 'none — reused a stored credential'}")
         context.say(f"  credential : {session.credential_source}")
         if context.verbose and session.access_token:
             context.say(format_claims(session.access_token))
@@ -304,12 +304,16 @@ def logout(context: Context) -> None:
     The credential stays valid until it expires or is revoked from your
     account settings.
     """
-    name = context.env.name
-    scope = env_suffix(name, "for")
-    if forget_environment(name):
-        context.say(f"Removed the stored credential{scope} from {cache_path_hint()}.")
+    scope = env_suffix(context.env.name, "for")
+    outcome = sign_out(context.env.name)
+    if outcome is None:
+        context.say(f"No stored credential{scope}.")
     else:
-        context.say(f"No stored credential{scope} in {cache_path_hint()}.")
+        helper, removed = outcome
+        if removed:
+            context.say(f"Removed the stored credential{scope}.")
+        if not is_builtin(helper):
+            context.say(f"Asked `{helper}` to erase the credential{scope}.")
     context.say(
         "Note: this only removes the local copy. The credential stays valid until "
         f"you revoke it under Applications at {context.env.issuer}/account"
@@ -331,8 +335,10 @@ def whoami(context: Context) -> None:
     click.echo(f"{me.get('email')}")
     if me.get("is_admin"):
         click.echo("admin: yes")
-    if context.verbose and session.access_token:
-        context.say(format_claims(session.access_token))
+    if context.verbose:
+        context.say(f"  credential : {session.credential_source}")
+        if session.access_token:
+            context.say(format_claims(session.access_token))
 
 
 def _linked_record(context: Context, api: ApiClient) -> Optional[Dict[str, Any]]:

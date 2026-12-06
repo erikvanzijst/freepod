@@ -195,7 +195,7 @@ def test_each_failure_reaches_its_exit_code_through_main(
     def explode(*_args, **_kwargs):
         raise error
 
-    monkeypatch.setattr(cli_module, "forget_environment", explode)
+    monkeypatch.setattr(cli_module, "sign_out", explode)
     assert main(["logout"]) == expected
     assert str(error) in capsys.readouterr().err
 
@@ -206,7 +206,7 @@ def test_an_unexpected_exception_is_reported_as_exit_one(monkeypatch, capsys):
     def explode(*_args, **_kwargs):
         raise ZeroDivisionError("something nobody anticipated")
 
-    monkeypatch.setattr(cli_module, "forget_environment", explode)
+    monkeypatch.setattr(cli_module, "sign_out", explode)
 
     assert main(["logout"]) == EXIT_ERROR
     err = capsys.readouterr().err
@@ -220,7 +220,7 @@ def test_an_interrupt_is_not_reported_as_a_crash(monkeypatch, capsys):
     def interrupt(*_args, **_kwargs):
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(cli_module, "forget_environment", interrupt)
+    monkeypatch.setattr(cli_module, "sign_out", interrupt)
 
     assert main(["logout"]) == 130
     assert "Interrupted" in capsys.readouterr().err
