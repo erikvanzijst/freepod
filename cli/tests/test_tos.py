@@ -16,6 +16,7 @@ from freepod.tos import (
     current_version,
     document_urls,
     read,
+    refusal,
     require,
     settle,
 )
@@ -162,23 +163,29 @@ def test_accepting_records_the_version_the_platform_reported(make_api):
     assert platform.bodies["tos"] == {"version": TOS_VERSION}
 
 
-def test_an_account_on_an_older_version_is_not_re_prompted(make_api):
-    """Deliberate, not an oversight. The platform's deploy gate is
-    `tos_accepted_version is not None` — it does not compare versions — so
-    re-prompting here would block a deploy the platform would happily accept,
-    and would do it in a client the platform never asked to enforce anything.
-
-    The client now has both values and could implement re-approval the moment
-    the platform requires it. Until then, refusing on its own initiative is the
-    client inventing policy.
-    """
+def test_an_account_on_an_older_version_is_asked_again(make_api):
+    """An older acceptance does not count once the terms change: the platform
+    refuses a deploy until the current version is accepted."""
     platform = Platform(tos_version="2026-01-01", tos_current="2026-07-01")
     api, _, _ = make_api(platform)
+    said = []
     asker = Asker()
 
-    assert settle(api, echo=lambda _m: None, ask=asker) == ACCEPTED
-    assert asker.questions == []
-    assert "tos" not in platform.bodies
+    assert settle(api, echo=said.append, ask=asker) == ACCEPTED
+
+    assert asker.questions == [AGREEMENT]
+    assert any("have changed since you accepted them" in line for line in said)
+    assert platform.bodies["tos"] == {"version": "2026-07-01"}
+
+
+def test_changed_terms_without_a_terminal_say_they_changed(make_api):
+    api, _, _ = make_api(Platform(tos_version="2026-01-01", tos_current="2026-07-01"))
+
+    with pytest.raises(FreepodError) as raised:
+        require(api, interactive=False, echo=lambda _m: None)
+
+    assert "have changed since you agreed to them" in str(raised.value)
+    assert f"{api.env.api_base}/settings/terms" in str(raised.value)
 
 
 def test_an_already_accepted_account_is_never_asked(make_api):
@@ -267,12 +274,31 @@ def test_no_flag_accepts_the_terms_on_the_operators_behalf(make_api, tmp_path):
     assert not any("accept" in name or "tos" in name or "terms" in name for name in flags)
 
 
-def test_an_update_never_asks_about_the_terms(make_api, tmp_path):
-    """Only a create is gated. Asking on every deploy would nag for a fact the
-    platform records once, and the answer could not change the outcome."""
+def test_a_deploy_to_an_existing_deployment_settles_the_terms_before_building(
+    make_api, tmp_path
+):
+    """Every deploy needs the current terms, not only the first. Preflight
+    settles them, so a refusal costs one read rather than a spent build."""
     from test_deploy import deployment
 
-    platform = unaccepted(
+    platform = Platform(
+        tos_version="2026-01-01",
+        tos_current=TOS_VERSION,
+        reads=[deployment(status="ready", generation=3)],
+    )
+    project_at(tmp_path, pointer={"id": deployment()["id"], "name": "custom-d8dtx4"})
+
+    with pytest.raises(FreepodError) as raised:
+        run(make_api, platform, tmp_path, interactive=False)
+
+    assert "have changed since you agreed to them" in str(raised.value)
+    assert not any("/builds" in path for path in platform.paths())
+
+
+def test_a_deploy_with_the_current_terms_accepted_asks_nothing(make_api, tmp_path):
+    from test_deploy import deployment
+
+    platform = Platform(
         reads=[
             deployment(status="ready", generation=3),
             deployment(status="ready", generation=4),
@@ -281,7 +307,22 @@ def test_an_update_never_asks_about_the_terms(make_api, tmp_path):
     )
     project_at(tmp_path, pointer={"id": deployment()["id"], "name": "custom-d8dtx4"})
 
-    run(make_api, platform, tmp_path)
+    run(make_api, platform, tmp_path, interactive=False)
 
-    assert "/api/me/tos-acceptance" not in platform.paths()
+    assert "tos" not in platform.bodies
 
+
+@pytest.mark.parametrize(
+    "platform, expected",
+    [
+        (Platform(tos_version=None), "you have not yet agreed"),
+        (Platform(tos_version="2026-01-01", tos_current="2026-07-01"), "have changed since you agreed"),
+    ],
+)
+def test_a_refused_deploy_says_whether_the_terms_are_new_or_changed(make_api, platform, expected):
+    api, _, _ = make_api(platform)
+
+    message = str(refusal(api))
+
+    assert expected in message
+    assert f"{api.env.api_base}/settings/terms" in message

@@ -47,7 +47,6 @@ from .config import (
     CUSTOM_PRODUCT_SLUG,
     ROLLOUT_WAIT_SECONDS,
     env_suffix,
-    login_command,
 )
 from .project import PROJECT_FILE, Project, require_project
 from .values import (
@@ -174,6 +173,7 @@ def preflight(
     # `/api/me` first: the reads below are on the edge's skip-auth list and are
     # answered anonymously however bad the credential is. See design D15.
     user_id = api.me()["id"]
+    tos.require(api, interactive=interactive, echo=echo)
 
     product = api.find_product(CUSTOM_PRODUCT_SLUG)
     if product is None:
@@ -522,16 +522,7 @@ def create_deployment(
             f"  Choose one at {api.env.api_base}, then re-run."
         )
     if response.status_code == 400 and _json_detail(response) == tos.DEPLOY_REFUSAL:
-        # Preflight settles this, so reaching it means the acceptance was
-        # withdrawn in between, or the client skipped the check. Either way it
-        # is not the generic "your values are wrong" that a 400 usually means,
-        # and reporting it as one would send the user to edit a correct file.
-        raise FreepodError(
-            f"the platform refused the deployment because this account has not "
-            f"accepted its terms.\n"
-            f"  Run `{login_command(api.env.name)}` to accept them, or accept "
-            f"them at {api.env.api_base}, then re-run."
-        )
+        raise tos.refusal(api)
     if response.status_code != 201:
         raise FreepodError(
             f"could not create the deployment: HTTP {response.status_code} "
@@ -561,6 +552,8 @@ def put_update(
     response = api.put(f"/api/users/{user_id}/deployments/{deployment_id}", json=body)
     if response.status_code == 409:
         raise _conflict(response, move=move, built=built)
+    if response.status_code == 400 and _json_detail(response) == tos.DEPLOY_REFUSAL:
+        raise tos.refusal(api)
     if not response.is_success:
         raise FreepodError(
             f"could not update the deployment: HTTP {response.status_code} "

@@ -291,8 +291,8 @@ def login(context: Context, flow: Optional[str], force: bool) -> None:
             )
         elif status != tos.ACCEPTED:
             context.say(
-                "  terms      : not accepted — `freepod deploy` will ask before creating "
-                f"your first deployment, or accept them at {tos.acceptance_url(context.env)}."
+                "  terms      : not accepted — `freepod deploy` will ask before your next "
+                f"deployment, or accept them at {tos.acceptance_url(context.env)}."
             )
 
 

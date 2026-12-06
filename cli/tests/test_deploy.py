@@ -366,8 +366,9 @@ def test_preflight_reads_the_credential_before_the_public_reads(make_api, tmp_pa
     preflight(api, "prod", root=tmp_path, echo=lambda _m: None)
 
     assert platform.paths()[0] == "/api/me"
-    assert platform.paths()[1] == "/api/products"
-    assert platform.paths()[2].startswith("/api/users/7/deployments/")
+    assert platform.paths()[1] == "/api/me/tos-acceptance"
+    assert platform.paths()[2] == "/api/products"
+    assert platform.paths()[3].startswith("/api/users/7/deployments/")
 
 
 def test_a_deleted_deployment_is_reported_before_a_build_is_spent(make_api, tmp_path):

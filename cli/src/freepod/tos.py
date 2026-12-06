@@ -1,28 +1,19 @@
 """Terms of Service acceptance.
 
-The platform refuses to create a deployment for an account that has never
-accepted the terms: `POST /api/users/{id}/deployments` answers **400** with the
-detail `Terms of Service must be accepted before deploying`. That refusal
-arrives at the very end of a deploy — after the archive has been packed,
-uploaded, and built — so the client settles it in preflight instead, where the
-answer costs one question rather than a spent build.
+The platform refuses to create or update a deployment for an owner who has not
+accepted the current terms: it answers **400** with the detail `Terms of
+Service must be accepted before deploying`. An acceptance of an older version
+does not count once the terms change. That refusal arrives at the very end of a
+deploy — after the archive has been packed, uploaded, and built — so `init` and
+`deploy` settle it in preflight instead, where the answer costs one question
+rather than a spent build.
 
-Two things here are deliberately separate, because they need different
-knowledge:
-
-- **The gate** is `tos_accepted_version is not None`. The platform requires
-  *some* acceptance, not the current one, so checking it needs no idea which
-  version is current.
-- **Recording** an acceptance requires submitting the exact current version, or
-  the platform answers 409. The client learns that version from
-  `current_version` on the same document and never carries its own copy: it is a
-  release constant of the API image, the client ships on its own cadence, and a
-  stale copy would 409 every user of that client until they upgraded — locking
-  them out of deploying entirely. Same reasoning as design D12.
-
-Only a *create* is gated; an update of an existing deployment is not. The client
-therefore asks only when it is about to create one, rather than nagging on every
-deploy.
+The current version comes from `current_version` on the acceptance document,
+and the client never carries its own copy: it is a release constant of the API
+image, the client ships on its own cadence, and a stale copy would 409 every
+user of that client until they upgraded — locking them out of deploying
+entirely. Same reasoning as design D12. An API too old to report it is taken
+at its old rule, where any acceptance counts.
 """
 
 from __future__ import annotations
@@ -41,9 +32,9 @@ ACCEPTANCE_PATH = "/api/me/tos-acceptance"
 #: Where a person accepts the terms in the web UI, for when the CLI cannot ask.
 ACCEPTANCE_PAGE = "/settings/terms"
 
-#: The detail the platform's create refuses with when the terms are unaccepted.
-#: Matched as a backstop for the race where acceptance is withdrawn between
-#: preflight and the create request.
+#: The detail a create or update is refused with when the current terms are
+#: unaccepted. Matched as a backstop for a request that preflight did not
+#: settle, such as `apply`, or the terms changing in between.
 DEPLOY_REFUSAL = "Terms of Service must be accepted before deploying"
 
 #: The documents, in the order the web UI names them. Slugs resolve under the
@@ -91,8 +82,17 @@ def read(api: ApiClient) -> Dict[str, Any]:
 
 
 def accepted(record: Dict[str, Any]) -> bool:
-    """Whether this account has accepted any version of the terms."""
-    return bool(record.get("version"))
+    """Whether the current terms are accepted."""
+    version = record.get("version")
+    if not version:
+        return False
+    current = current_version(record)
+    return current is None or version == current
+
+
+def changed(record: Dict[str, Any]) -> bool:
+    """Whether older terms were accepted, and have since changed."""
+    return bool(record.get("version")) and not accepted(record)
 
 
 def current_version(record: Dict[str, Any]) -> Optional[str]:
@@ -131,14 +131,17 @@ def record_acceptance(api: ApiClient, version: str) -> Dict[str, Any]:
     return response.json()
 
 
-def present(env: Environment, echo: Callable[[str], None]) -> None:
+def present(env: Environment, echo: Callable[[str], None], *, changed: bool = False) -> None:
     """Show what is being agreed to, with somewhere to read it.
 
     Links rather than the text itself: a terminal is a poor reader for a legal
     document, and the web UI links rather than inlining for the same reason.
     """
     echo("")
-    echo("Before your first deployment, Freepod needs you to accept its terms.")
+    if changed:
+        echo("Freepod's terms have changed since you accepted them. Please review and accept them.")
+    else:
+        echo("Before your first deployment, Freepod needs you to accept its terms.")
     width = max(len(title) for title, _ in DOCUMENTS)
     for title, url in document_urls(env):
         echo(f"  {title.ljust(width)}  {url}")
@@ -186,7 +189,7 @@ def settle(
         # shown and nothing is asked.
         return VERSION_UNKNOWN
 
-    present(api.env, echo)
+    present(api.env, echo, changed=changed(record))
     if not ask(AGREEMENT):
         return DECLINED
 
@@ -200,7 +203,30 @@ def acceptance_url(env: Environment) -> str:
     return f"{env.api_base}{ACCEPTANCE_PAGE}"
 
 
-def explain(status: str, env: Environment) -> str:
+def unaccepted(env: Environment, *, changed: bool) -> str:
+    """The terms need agreeing to in the browser: first ones, or changed ones."""
+    situation = (
+        "the Freepod terms of service have changed since you agreed to them."
+        if changed
+        else "you have not yet agreed to the Freepod terms of service."
+    )
+    return (
+        f"{situation}\n"
+        f"  Open this link to agree to them, then run the command again:\n"
+        f"    {acceptance_url(env)}"
+    )
+
+
+def refusal(api: ApiClient) -> FreepodError:
+    """The platform refused a deploy over the terms, which no file change fixes."""
+    try:
+        was_changed = changed(read(api))
+    except Exception:  # the refusal stands whatever the follow-up read does
+        was_changed = False
+    return FreepodError(unaccepted(api.env, changed=was_changed))
+
+
+def explain(status: str, env: Environment, *, changed: bool = False) -> str:
     """Why the deploy cannot proceed, and what would fix it."""
     url = acceptance_url(env)
     if status == VERSION_UNKNOWN:
@@ -211,14 +237,10 @@ def explain(status: str, env: Environment) -> str:
             f"built or deployed."
         )
     if status == NO_TERMINAL:
-        return (
-            f"you have not yet agreed to the Freepod terms of service.\n"
-            f"  Open this link to agree to them, then run the command again:\n"
-            f"    {url}"
-        )
+        return unaccepted(env, changed=changed)
     return (
-        "the terms were not accepted, so no deployment can be created. Nothing "
-        "has been built or deployed.\n"
+        "the terms were not accepted, so nothing can be deployed. Nothing has "
+        "been built or deployed.\n"
         f"  You can also accept them in the browser: {url}"
     )
 
@@ -231,7 +253,8 @@ def require(
     ask: Callable[[str], bool] = _ask,
 ) -> None:
     """Settle the terms, or refuse the deploy before anything is spent."""
-    status = settle(api, interactive=interactive, echo=echo, ask=ask)
+    record = read(api)
+    status = settle(api, record=record, interactive=interactive, echo=echo, ask=ask)
     if status == ACCEPTED:
         return
-    raise FreepodError(explain(status, api.env))
+    raise FreepodError(explain(status, api.env, changed=changed(record)))
