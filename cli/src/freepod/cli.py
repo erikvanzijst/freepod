@@ -500,6 +500,7 @@ def _apply(context: Context, session: Session) -> None:
         address = apply_module.apply(
             api,
             context.env.name,
+            interactive=sys.stdin.isatty(),
             timeout=wait_seconds(context.timeout, ROLLOUT_WAIT_SECONDS),
             echo=context.say,
         )

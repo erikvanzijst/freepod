@@ -74,6 +74,10 @@ class VarPlatform:
 
         if path == "/api/me":
             return json_response(200, {"id": 7, "email": "dev@example.com"})
+        if path == "/api/me/tos-acceptance":
+            return json_response(
+                200, {"version": "2026-07-01", "accepted_at": "x", "current_version": "2026-07-01"}
+            )
         if path == "/api/products":
             return json_response(200, [product()])
         if re.fullmatch(r"/api/products/\d+/plans", path):

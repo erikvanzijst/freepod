@@ -803,6 +803,7 @@ def release_current(
             f"  Run `freepod init` to create one."
         )
     user_id = api.me()["id"]
+    tos.require(api, interactive=interactive, echo=echo)
     record = read_linked(api, user_id, project)
     build = (record.get("applied_release") or {}).get("build_id")
     if not build:

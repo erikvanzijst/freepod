@@ -54,11 +54,17 @@ class Platform:
     def __init__(self, record):
         self.record = record
         self.updates = []
+        self.tos = {"version": "2026-07-01", "accepted_at": "x", "current_version": "2026-07-01"}
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         path, method = request.url.path, request.method
         if path == "/api/me":
             return json_response(200, {"id": 7, "email": "erik@example.com"})
+        if path == "/api/me/tos-acceptance" and method == "POST":
+            self.tos = {**self.tos, "version": json.loads(request.content)["version"]}
+            return json_response(200, self.tos)
+        if path == "/api/me/tos-acceptance":
+            return json_response(200, self.tos)
         if path == "/api/users/7/deployments" and method == "GET":
             return json_response(200, [self.record])
         if path == "/api/users/7/deployments/d-ark" and method == "GET":
@@ -298,3 +304,36 @@ def test_a_recovered_file_applies_as_a_no_op(platform, tmp_path, capsys):
     assert body["managed_fields"] == ["auth", "name"]
     assert scripted.record["generation"] == 3
     assert "Nothing changed." in capsys.readouterr().err
+
+
+def test_changed_terms_are_asked_about_on_a_terminal_before_applying(
+    platform, tmp_path, monkeypatch, capsys
+):
+    scripted = platform()
+    scripted.tos = {**scripted.tos, "version": "2026-01-01"}
+    write(tmp_path, name="Arkanoid")
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    asked = []
+    monkeypatch.setattr(
+        "freepod.tos.click.confirm", lambda question, **_kw: asked.append(question) or True
+    )
+
+    assert apply() == EXIT_OK
+
+    assert asked
+    assert scripted.tos["version"] == "2026-07-01"
+    assert len(scripted.updates) == 1
+
+
+def test_changed_terms_without_a_terminal_stop_apply_before_the_update(
+    platform, tmp_path, monkeypatch, capsys
+):
+    scripted = platform()
+    scripted.tos = {**scripted.tos, "version": "2026-01-01"}
+    write(tmp_path, name="Arkanoid")
+    monkeypatch.setattr("sys.stdin.isatty", lambda: False)
+
+    assert apply() != EXIT_OK
+
+    assert scripted.updates == []
+    assert "have changed since you agreed to them" in capsys.readouterr().err

@@ -17,6 +17,7 @@ import click
 
 from . import FreepodError, UsageError
 from . import deploy as deploy_module
+from . import tos
 from .api import ApiClient
 from .fields import claimed_body
 from .project import IDENTITY_KEYS, PROJECT_FILE, Project, require_project
@@ -33,6 +34,7 @@ def apply(
     *,
     root: Optional[Path] = None,
     extra: Optional[Dict[str, Any]] = None,
+    interactive: bool = True,
     timeout: int = deploy_module.ROLLOUT_WAIT_SECONDS,
     poll: float = deploy_module.POLL_SECONDS,
     echo: Callable[[str], None] = _log,
@@ -43,6 +45,7 @@ def apply(
     check_public_patterns(project.chart_values)
 
     user_id = api.me()["id"]
+    tos.require(api, interactive=interactive, echo=echo)
     record = deploy_module.read_linked(api, user_id, project)
 
     stored = dict(record.get("user_values_json") or {})
