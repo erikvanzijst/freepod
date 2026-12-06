@@ -34,9 +34,12 @@ import click
 
 from . import FreepodError
 from .api import ApiClient
-from .config import Environment, login_command
+from .config import Environment
 
 ACCEPTANCE_PATH = "/api/me/tos-acceptance"
+
+#: Where a person accepts the terms in the web UI, for when the CLI cannot ask.
+ACCEPTANCE_PAGE = "/settings/terms"
 
 #: The detail the platform's create refuses with when the terms are unaccepted.
 #: Matched as a backstop for the race where acceptance is withdrawn between
@@ -192,25 +195,31 @@ def settle(
     return ACCEPTED
 
 
+def acceptance_url(env: Environment) -> str:
+    """The signed-in web page where the terms are accepted."""
+    return f"{env.api_base}{ACCEPTANCE_PAGE}"
+
+
 def explain(status: str, env: Environment) -> str:
     """Why the deploy cannot proceed, and what would fix it."""
+    url = acceptance_url(env)
     if status == VERSION_UNKNOWN:
         return (
             f"this platform does not report which version of its terms is current, "
             f"so they cannot be accepted from the command line.\n"
-            f"  Accept them at {env.api_base} and re-run. Nothing has been built "
-            f"or deployed."
+            f"  Accept them at {url} and run the command again. Nothing has been "
+            f"built or deployed."
         )
     if status == NO_TERMINAL:
         return (
-            f"this account has not accepted the Freepod terms, and there is no "
-            f"terminal to ask on.\n"
-            f"  Run `{login_command(env.name)}` from a terminal, or accept "
-            f"them at {env.api_base}, then re-run."
+            f"you have not yet agreed to the Freepod terms of service.\n"
+            f"  Open this link to agree to them, then run the command again:\n"
+            f"    {url}"
         )
     return (
         "the terms were not accepted, so no deployment can be created. Nothing "
-        "has been built or deployed."
+        "has been built or deployed.\n"
+        f"  You can also accept them in the browser: {url}"
     )
 
 

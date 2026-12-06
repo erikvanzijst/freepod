@@ -136,7 +136,7 @@ def test_an_unreported_version_is_not_blamed_on_the_user(env):
     message = explain(VERSION_UNKNOWN, env)
 
     assert "does not report which version" in message
-    assert env.api_base in message
+    assert f"{env.api_base}/settings/terms" in message
     assert "not accepted" not in message
 
 
@@ -238,6 +238,7 @@ def test_require_refuses_a_decline_and_says_nothing_was_built(make_api):
         require(api, echo=lambda _m: None, ask=Asker(answer=False))
 
     assert "nothing" in str(raised.value).lower()
+    assert f"{api.env.api_base}/settings/terms" in str(raised.value)
 
 
 def test_require_without_a_terminal_names_how_to_accept(make_api):
@@ -246,7 +247,7 @@ def test_require_without_a_terminal_names_how_to_accept(make_api):
     with pytest.raises(FreepodError) as raised:
         require(api, interactive=False, echo=lambda _m: None)
 
-    assert "freepod login" in str(raised.value)
+    assert f"{api.env.api_base}/settings/terms" in str(raised.value)
 
 
 # --------------------------------------------------------------------------

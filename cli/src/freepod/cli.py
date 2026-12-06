@@ -286,11 +286,13 @@ def login(context: Context, flow: Optional[str], force: bool) -> None:
         # nowhere and simply leaves `deploy` to ask again.
         status = tos.settle(api, interactive=sys.stdin.isatty())
         if status == tos.VERSION_UNKNOWN:
-            context.say(f"  terms      : not accepted — accept them at {context.env.api_base}.")
+            context.say(
+                f"  terms      : not accepted — accept them at {tos.acceptance_url(context.env)}."
+            )
         elif status != tos.ACCEPTED:
             context.say(
-                "  terms      : not accepted — `freepod deploy` will ask before "
-                "creating your first deployment."
+                "  terms      : not accepted — `freepod deploy` will ask before creating "
+                f"your first deployment, or accept them at {tos.acceptance_url(context.env)}."
             )
 
 
