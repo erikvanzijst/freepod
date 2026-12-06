@@ -10,7 +10,7 @@ from prompt_toolkit.input import create_pipe_input
 from prompt_toolkit.output import DummyOutput
 
 from freepod import EXIT_OK, EXIT_USAGE
-from freepod.auth import store_refresh_token
+from conftest import store_credential
 from freepod.cli import main
 from freepod.link import pick_deployment
 from freepod.project import PROJECT_FILE
@@ -87,7 +87,7 @@ def platform(monkeypatch):
 def credential(monkeypatch, tmp_path):
     from freepod import auth
 
-    store_refresh_token("dev", "freepod-cli-dev", "dev-refresh")
+    store_credential("dev", "dev-refresh")
     monkeypatch.setattr(auth, "post_form", lambda url, fields, timeout=30: {"access_token": "at"})
     monkeypatch.chdir(tmp_path)
 

@@ -10,7 +10,7 @@ import httpx
 import pytest
 
 from freepod import EXIT_OK
-from freepod.auth import store_refresh_token
+from conftest import store_credential
 from freepod.cli import main
 from freepod.project import PROJECT_FILE
 
@@ -98,7 +98,7 @@ class Platform:
 def platform(monkeypatch, tmp_path):
     from freepod import auth
 
-    store_refresh_token("dev", "freepod-cli-dev", "dev-refresh")
+    store_credential("dev", "dev-refresh")
     monkeypatch.setattr(auth, "post_form", lambda url, fields, timeout=30: {"access_token": "at"})
     monkeypatch.chdir(tmp_path)
 

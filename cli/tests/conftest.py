@@ -48,7 +48,68 @@ def isolated_home(tmp_path, monkeypatch):
     monkeypatch.delenv("NO_COLOR", raising=False)
     monkeypatch.delenv("FREEPOD_NO_SKILL", raising=False)
     monkeypatch.delenv("FREEPOD_NO_UPDATE_CHECK", raising=False)
+    monkeypatch.delenv("FREEPOD_CREDENTIAL_HELPER", raising=False)
+    monkeypatch.setattr("freepod.credentials.SYSTEM_CONFIG", tmp_path / "etc" / "config.json")
     return home
+
+
+def refresh_record(environment: str, refresh_token: str, **request) -> "Record":
+    """A refresh token record for one of the environments, as a login stores it."""
+    from freepod.credentials import Record, legacy_token_endpoint
+
+    return Record(
+        environment,
+        legacy_token_endpoint(environment),
+        {
+            "grant_type": "refresh_token",
+            "client_id": ENVIRONMENTS[environment].client_id,
+            "refresh_token": refresh_token,
+            **request,
+        },
+    )
+
+
+def store_credential(environment: str, refresh_token: str) -> None:
+    """Put a refresh token record for `environment` in the built-in helper."""
+    from freepod.credentials import cache_store
+
+    cache_store(refresh_record(environment, refresh_token))
+
+
+def stored_refresh_token(environment: str) -> Optional[str]:
+    """The refresh token the built-in helper holds for `environment`."""
+    from freepod.credentials import cache_get
+
+    record = cache_get(environment)
+    return record["request"].get("refresh_token") if record else None
+
+
+DISCOVERY = {
+    "issuer": "https://keycloak.freepod.eu/realms/freepod",
+    "authorization_endpoint": "https://keycloak.freepod.eu/realms/freepod/protocol/openid-connect/auth",
+    "device_authorization_endpoint": (
+        "https://keycloak.freepod.eu/realms/freepod/protocol/openid-connect/auth/device"
+    ),
+    "token_endpoint": "https://keycloak.freepod.eu/realms/freepod/protocol/openid-connect/token",
+}
+
+
+@pytest.fixture
+def discovery(monkeypatch):
+    """Serve the issuer's discovery document; records the URLs fetched."""
+    from freepod import auth
+
+    fetched: List[str] = []
+    document = dict(DISCOVERY)
+
+    def get_json(url, timeout=30):
+        fetched.append(url)
+        if url != f"{DISCOVERY['issuer']}/.well-known/openid-configuration":
+            raise AssertionError(f"unexpected GET {url}")
+        return document
+
+    monkeypatch.setattr(auth, "get_json", get_json)
+    return type("Discovery", (), {"fetched": fetched, "document": document})
 
 
 @pytest.fixture(autouse=True)
@@ -142,7 +203,6 @@ class StubSession:
 
     def __init__(self, *, access_token: str = "token-1", refresh_succeeds: bool = True):
         self.access_token = access_token
-        self.refresh_token = "refresh-1"
         self.credential_source = "stub"
         self.refresh_succeeds = refresh_succeeds
         self.refreshes = 0
@@ -192,11 +252,10 @@ def stub_api(monkeypatch):
 
 @pytest.fixture
 def cached_credential(monkeypatch):
-    """A cached refresh token for `prod`, and a Keycloak that honors it."""
+    """A stored refresh token for `prod`, and a Keycloak that honors it."""
     from freepod import auth
-    from freepod.auth import store_refresh_token
 
-    store_refresh_token("prod", "freepod-cli-prod", "prod-refresh")
+    store_credential("prod", "prod-refresh")
     monkeypatch.setattr(
         auth, "post_form", lambda url, fields, timeout=30: {"access_token": "fresh-at"}
     )
@@ -239,3 +298,81 @@ def make_api():
 
     for api in created:
         api._client.close()
+
+
+HELPER_SCRIPT = """\
+import json, sys
+here = sys.argv[1]
+operation = sys.argv[-1]
+received = sys.stdin.read()
+with open(here + ".log", "a", encoding="utf-8") as log:
+    log.write(json.dumps({"operation": operation, "argv": sys.argv[2:], "input": received}) + "\\n")
+if operation == "get":
+    try:
+        with open(here + ".answer", encoding="utf-8") as answer:
+            sys.stdout.write(answer.read())
+    except FileNotFoundError:
+        pass
+try:
+    with open(here + ".exit", encoding="utf-8") as code:
+        sys.exit(int(code.read()))
+except FileNotFoundError:
+    pass
+"""
+
+
+class FakeHelper:
+    """An external credential helper: a Python script run as an absolute
+    path, which logs every call and answers `get` from a file."""
+
+    def __init__(self, directory, name: str):
+        import shlex
+        from pathlib import Path
+
+        self.base = Path(directory) / name
+        script = self.base.with_suffix(".py")
+        script.write_text(HELPER_SCRIPT, encoding="utf-8")
+        self.string = " ".join(shlex.quote(part) for part in (sys.executable, str(script), str(self.base)))
+
+    def answer(self, value) -> "FakeHelper":
+        """Answer `get` with a record, a dict, or raw text; None answers nothing."""
+        path = self.base.with_name(self.base.name + ".answer")
+        if value is None:
+            path.unlink(missing_ok=True)
+        else:
+            if hasattr(value, "to_json"):
+                value = value.to_json()
+            path.write_text(value if isinstance(value, str) else json.dumps(value), encoding="utf-8")
+        return self
+
+    def exit(self, code: int) -> "FakeHelper":
+        self.base.with_name(self.base.name + ".exit").write_text(str(code), encoding="utf-8")
+        return self
+
+    def calls(self, operation: Optional[str] = None) -> List[dict]:
+        path = self.base.with_name(self.base.name + ".log")
+        if not path.exists():
+            return []
+        calls = []
+        for line in path.read_text(encoding="utf-8").splitlines():
+            call = json.loads(line)
+            call["input"] = json.loads(call["input"]) if call["input"] else None
+            calls.append(call)
+        return [call for call in calls if operation in (None, call["operation"])]
+
+    def operations(self) -> List[str]:
+        return [call["operation"] for call in self.calls()]
+
+
+@pytest.fixture
+def fake_helper(tmp_path):
+    directory = tmp_path / "helpers"
+    directory.mkdir()
+    return lambda name="helper": FakeHelper(directory, name)
+
+
+def write_user_config(helpers) -> None:
+    from freepod.config import ensure_config_dir
+
+    path = ensure_config_dir() / "config.json"
+    path.write_text(json.dumps({"credential": {"helpers": helpers}}), encoding="utf-8")
