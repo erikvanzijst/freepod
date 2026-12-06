@@ -768,7 +768,7 @@ def main() -> int:
         buildkitd_flags = write_buildkitd_config(workdir / "buildkitd.toml", registry)
         os.environ["DOCKER_CONFIG"] = str(write_docker_config(workdir / "docker", registry, token))
 
-        log(f"Build {build_id} for user {user_id}")
+        log(f"Build {build_id}")
         with open_artifact(artifact_url, max_bytes=max_artifact_bytes) as stream:
             extract_stream(
                 stream, source, max_bytes=max_extracted_bytes, max_entries=max_entries
@@ -808,7 +808,7 @@ def main() -> int:
         # re-attaches the host. Withholding it is what stops a tenant pointing
         # a deployment at an arbitrary registry.
         image = f"{user_id}@{digest}"
-        log(f"Built {image}")
+        log(f"Built {digest}")
         report(termination_log, {"image": image}, meter)
         return 0
 
