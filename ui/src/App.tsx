@@ -1,5 +1,5 @@
-import { lazy, Suspense } from 'react'
-import { Navigate, Outlet, Route, Routes } from 'react-router-dom'
+import { lazy, Suspense, useEffect } from 'react'
+import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import AppShell from './components/AppShell'
 import Dashboard from './pages/Dashboard'
 import Landing from './pages/Landing'
@@ -11,6 +11,7 @@ import AppsGallery from './pages/AppsGallery'
 import ScrollToTop from './components/ScrollToTop'
 import { FeedbackProvider } from './components/feedback/FeedbackProvider'
 import { AuthProvider, useAuth } from './state/AuthContext'
+import { behindPlatformEdge, signInUrl } from './state/platformSession'
 
 // The admin area is the only consumer of Monaco (via the template tabs) and is
 // visited rarely, so the whole admin surface is code-split out of the initial
@@ -47,6 +48,9 @@ const UsagePanel = lazy(() =>
 const SshKeysPanel = lazy(() =>
   import('./components/SshKeysPanel').then((m) => ({ default: m.SshKeysPanel })),
 )
+const TermsPanel = lazy(() =>
+  import('./components/TermsPanel').then((m) => ({ default: m.TermsPanel })),
+)
 const GitPanel = lazy(() =>
   import('./components/git/GitPanel').then((m) => ({ default: m.GitPanel })),
 )
@@ -64,6 +68,18 @@ function AppShellLayout() {
       </Suspense>
     </AppShell>
   )
+}
+
+/**
+ * A signed-out visit to a page linked from outside the app, such as the CLI's
+ * link to the terms: sign in and come back to it, rather than the landing page.
+ */
+function SignInFirst() {
+  const { pathname, search } = useLocation()
+  useEffect(() => {
+    if (behindPlatformEdge) window.location.assign(signInUrl(pathname + search))
+  }, [pathname, search])
+  return behindPlatformEdge ? null : <Landing />
 }
 
 /**
@@ -94,6 +110,7 @@ function AuthedApp() {
             <Route path="ssh-keys" element={<SshKeysPanel />} />
             <Route path="git" element={<GitPanel />} />
             <Route path="usage" element={<UsagePanel />} />
+            <Route path="terms" element={<TermsPanel />} />
           </Route>
           <Route path="/admin" element={<Admin />}>
             <Route index element={<Navigate to="products" replace />} />
@@ -108,7 +125,10 @@ function AuthedApp() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       ) : (
-        <Route path="*" element={<Landing />} />
+        <>
+          <Route path="/settings/terms" element={<SignInFirst />} />
+          <Route path="*" element={<Landing />} />
+        </>
       )}
     </Routes>
   )
