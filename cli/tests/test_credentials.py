@@ -352,7 +352,8 @@ def test_a_backslash_is_an_escape(monkeypatch):
     assert command(r"'C:\tools\fp.exe' --x", "get") == [r"C:\tools\fp.exe", "--x", "get"]
 
 
-def test_a_snippet_runs_through_the_shell_without_the_operation_appended():
+def test_a_snippet_runs_through_the_shell_without_the_operation_appended(monkeypatch):
+    monkeypatch.setattr("freepod.credentials.sys.platform", "linux")
     assert command("!cat /run/secrets/freepod/credential.json", "get") == [
         "sh",
         "-c",
@@ -414,10 +415,10 @@ def test_store_and_erase_send_the_record_and_ignore_output(fake_helper):
 
 @posix_shell
 def test_a_helper_that_ignores_stdin_cannot_deadlock(tmp_path):
-    secret = tmp_path / "credential.json"
-    secret.write_text(json.dumps(RECORD), encoding="utf-8")
+    mounted = tmp_path / "credential.json"
+    mounted.write_text(json.dumps(RECORD), encoding="utf-8")
 
-    record = credentials.get(f"!cat {shlex.quote(str(secret))}", "prod")
+    record = credentials.get(f"!cat {shlex.quote(str(mounted))}", "prod")
 
     assert record == parse_record(RECORD)
 
