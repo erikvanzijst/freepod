@@ -883,7 +883,7 @@ def deploy(
             echo=echo,
         )
 
-    echo(f"Built {built.image}.")
+    echo(f"Built {built.image.rpartition('@')[2]}.")
     return release(
         api,
         state,
