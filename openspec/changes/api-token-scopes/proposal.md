@@ -25,9 +25,11 @@ have to choose a grant.
   deployments are absent from their listings and answer `404`.
 - Administration needs the `admin` scope as well as an admin account, including the
   admin override on user resources.
-- An SSH key added with a token that holds `deployments:custom:write` but not
-  `deployments:write` is restricted to `custom` deployments, and the SSH resolver
-  enforces that. Such a token sees and deletes only restricted keys.
+- An SSH key keeps the scopes of the credential that added it, and those scopes decide
+  at connection time which deployments it opens: a key added with
+  `deployments:custom:write` opens only `custom` deployments, and the SSH resolver
+  enforces that. A token without deployment read or write access sees and deletes only
+  keys that reach no further than `custom`.
 - Nobody's access changes: no credential the platform issues today is restricted.
 
 ## Capabilities
@@ -46,10 +48,12 @@ have to choose a grant.
   need the `admin` scope.
 - `oauth2-token-auth`: realm-issued CLI tokens are unrestricted; the statement that the
   API has no notion of scopes goes.
-- `ssh-key-data-model`: a key may be restricted to one product's deployments.
-- `ssh-key-api`: keys added without `deployments:write` are restricted, and such a
-  caller sees and deletes only restricted keys; reads show the restriction.
-- `ssh-auth-resolver`: a restricted key opens only deployments of its product.
+- `ssh-key-data-model`: a key keeps the scopes of the credential that added it, and
+  those scopes decide which deployments it opens.
+- `ssh-key-api`: adding a key stores the caller's scopes; a caller without deployment
+  read or write access sees and deletes only keys that reach `custom` deployments only;
+  reads show the scopes.
+- `ssh-auth-resolver`: a key opens only the deployments its scopes reach.
 
 ## Impact
 
@@ -59,9 +63,9 @@ have to choose a grant.
 - **API** (`api/app/deps.py`, every router): the caller's scopes, route declarations,
   the deployment restriction, the effective admin check, a convention test over every
   route, and the test fixtures' headers.
-- **Database**: a nullable `product_restriction` column on `user_ssh_key` (migration).
+- **Database**: a `scopes` column on `user_ssh_key`, backfilled with `*` (migration).
 - **ssh-auth** (`daemons/ssh-auth`): the resolver query reads the deployment's product;
   its role gains column-level `SELECT` on `product_template_version` and `product`.
-- **UI**: the SSH keys list marks restricted keys.
+- **UI**: the SSH keys list shows a key's scopes when they are not `*`.
 - **No CLI change.** A refusal is the API's JSON `403`, which the CLI already reports as
   a permission error.

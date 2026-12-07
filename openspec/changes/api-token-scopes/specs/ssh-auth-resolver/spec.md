@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Access requires a key registered on the account that owns the deployment
-The resolver MUST admit a connection only when the offered public key is registered on the account that owns the deployment the username names, and, when the key carries a product restriction, the deployment's desired template belongs to that product. A key registered on one account MUST NOT open another account's deployment, a restricted key MUST NOT open a deployment of another product, and a key registered on no account MUST NOT open anything.
+The resolver MUST admit a connection only when the offered public key is registered on the account that owns the deployment the username names, and the key's scopes open that deployment under `ssh-key-data-model`, judged by the product of the deployment's desired template. A key registered on one account MUST NOT open another account's deployment, a key MUST NOT open a deployment its scopes do not reach, and a key registered on no account MUST NOT open anything. When the deployment's product cannot be determined, only a key that opens every deployment of its account MAY be admitted.
 
 Losing ownership of a deployment MUST end access to it, because the account consulted is the deployment's current owner.
 
@@ -23,14 +23,14 @@ Losing ownership of a deployment MUST end access to it, because the account cons
 - **WHEN** a deployment's ownership changes
 - **THEN** the new owner's keys are admitted and the previous owner's are refused
 
-#### Scenario: A restricted key opens its product's deployments
-- **WHEN** a client offers the owner's key restricted to `custom` for one of the owner's `custom` deployments
+#### Scenario: A custom-scoped key opens a custom deployment
+- **WHEN** a client offers the owner's key with scopes `deployments:custom:write git:write` for one of the owner's `custom` deployments
 - **THEN** the connection is admitted
 
-#### Scenario: A restricted key does not open another product
-- **WHEN** a client offers the owner's key restricted to `custom` for the owner's Nextcloud
-- **THEN** the connection is refused like any other refusal, and the resolver's log names the cause as the key's restriction
+#### Scenario: A custom-scoped key does not open another product
+- **WHEN** a client offers the owner's key with scopes `deployments:custom:write git:write` for the owner's Nextcloud
+- **THEN** the connection is refused like any other refusal, and the resolver's log names the cause as the key's scopes
 
-#### Scenario: A restricted key and an unknown product
-- **WHEN** a client offers a restricted key for a deployment whose product cannot be determined
-- **THEN** the connection is refused with the key's restriction as the cause
+#### Scenario: A custom-scoped key and an unknown product
+- **WHEN** a client offers a key with scopes `deployments:custom:write` for a deployment whose product cannot be determined
+- **THEN** the connection is refused with the key's scopes as the cause

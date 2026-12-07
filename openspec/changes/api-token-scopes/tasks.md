@@ -24,10 +24,18 @@
 
 ## 4. Restricted SSH keys
 
-- [ ] 4.1 Add the Alembic migration for a nullable `user_ssh_key.product_restriction` (`String(64)`), the model field, and `product_restriction` in `SshKeyRead` (spec `ssh-key-data-model`, `ssh-key-api`). Verify with a `tests/test_migration_*.py` test for upgrade and downgrade, and a read test showing null for existing keys.
-- [ ] 4.2 Set the restriction from the caller's scopes when a key is added (`custom` without `deployments:write`), refuse a submitted restriction field, show only restricted keys to callers holding neither `deployments:read` nor `deployments:write`, and require `deployments:write` to delete an unrestricted key: `403` naming it when the caller can see the key, not-found when it cannot (design D6). Verify with API tests: a `deployments:custom:write` add stores `custom`, a `*` add stores null, a duplicate of an unrestricted key is refused and stays unrestricted, deleting an unrestricted key with only `deployments:custom:write` answers not-found and keeps it, and `deployments:read deployments:custom:write` lists every key, gets `403` naming `deployments:write` deleting an unrestricted one, and deletes a restricted one.
-- [ ] 4.3 In `ssh-resolver-bootstrap.sql`, grant `SELECT (id, product_id)` on `product_template_version` and `SELECT (id, slug)` on `product`. Extend `resolveQuery` with the outer joins and the `key_restricted` cause (spec `ssh-auth-resolver`). Verify with `role_test.go` (the grant allows exactly those columns) and resolver tests: a restricted key admitted to a `custom` deployment, refused on another product with cause `key_restricted`, refused when the product slug is NULL (`IS DISTINCT FROM`), and unrestricted keys unchanged.
-- [ ] 4.4 Update `daemons/ssh-auth/README.md` (the role's grants) and mark restricted keys in `ui/src/components/SshKeysPanel.tsx` ("custom apps only"). Verify with a UI test for the marker, and `npm run lint` and `npm test` in `ui/`.
+- [ ] 4.1 Add the Alembic migration for `user_ssh_key.scopes` (`Text`): add it nullable, backfill `*`, then set `NOT NULL`, with no default. Add the model field and `scopes` in `SshKeyRead` (spec `ssh-key-data-model`, `ssh-key-api`, design D6). Verify with a `tests/test_migration_*.py` test for upgrade and downgrade, that existing keys read `*`, and that inserting a key without scopes fails.
+- [ ] 4.2 Add the key-reach rule in the API (design D6) and a shared test table (scopes, product slug or none, expected answer) that both the API and ssh-auth test suites read. Verify the API's implementation against every row, including `*`, `deployments:write`, `deployments:custom:write` on `custom` and on another product, read scopes only, unknown names, and no product.
+- [ ] 4.3 Store the caller's scopes when a key is added, refuse a submitted `scopes` field, hide keys that reach beyond `custom` from callers holding neither `deployments:read` nor `deployments:write`, and require `deployments:write` to delete such a key: `403` naming it when the caller can see the key, not-found when it cannot (spec `ssh-key-api`). Verify with API tests:
+  - a `deployments:custom:write git:write` add stores exactly that, and a `*` add stores `*`;
+  - a duplicate of a key with scopes `*` is refused, and the existing key keeps `*`;
+  - with only `deployments:custom:write`, deleting a `*` key answers not-found and keeps it;
+  - with `deployments:read deployments:custom:write`, the listing holds every key, deleting a `*` key gets `403` naming `deployments:write`, and deleting a custom-scoped key succeeds.
+- [ ] 4.4 In `ssh-resolver-bootstrap.sql`, grant `SELECT (id, product_id)` on `product_template_version` and `SELECT (id, slug)` on `product`. Extend `resolveQuery` with the outer joins, return `k.scopes` and `p.slug`, apply the key-reach rule in Go, and add the `key_out_of_scope` cause (spec `ssh-auth-resolver`). Verify:
+  - with `role_test.go`, that the grant allows exactly those columns;
+  - the Go rule against every row of the shared table;
+  - with resolver tests, that a custom-scoped key is admitted to a `custom` deployment, refused on another product and on a NULL product with cause `key_out_of_scope`, and that `*` keys behave as before.
+- [ ] 4.5 Update `daemons/ssh-auth/README.md` (the role's grants and the shared rule) and show a key's scopes in `ui/src/components/SshKeysPanel.tsx` when they are not `*`. Verify with a UI test for both cases, and `npm run lint` and `npm test` in `ui/`.
 
 ## 5. Specs, docs and verification
 

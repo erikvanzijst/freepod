@@ -19,7 +19,8 @@
   - The names are `<area>:read|write` for `account`, `git`, `deployments` and
     `deployments:custom`, plus `admin`.
   - `deployments:custom:*` reaches only `custom` deployments.
-  - An SSH key added without `deployments:write` is restricted to `custom`.
+  - An SSH key keeps the scopes of the credential that added it; one added with
+    `deployments:custom:write` opens only `custom` deployments.
 - **Precedents in the reconciler** (`api/app/services/reconcile.py`):
   - `_ensure_registry_pull_secret` publishes a derived credential (HMAC of the owner)
     into the namespace before Helm, rewritten on every reconcile.
@@ -68,7 +69,7 @@
 - Credentials for any product but App Studio. The opt-in is generic, so another product
   only needs its template value and chart support.
 - Migrating existing studios. An upgraded studio gets the credential, but keeps any
-  device login it already holds (the store comes first) and its unrestricted SSH key.
+  device login it already holds (the store comes first) and its SSH key, whose scopes are `*`.
   There are few of them; if wanted, an operator can later delete their stored login
   with a one-off `kubectl exec`.
 
@@ -276,8 +277,8 @@ whose gate keeps strangers out rather than revoking members.
   - `store` stays first, so an owner who deliberately runs `freepod login` in the
     studio gets a full login. That is the owner's call, made in their own browser.
 - **SSH key.** The agent registers the studio's key with `freepod key add` as today.
-  The credential's only deployment write access is `deployments:custom:write`, so the
-  key is clamped to `custom` (`api-token-scopes`).
+  The key is stored with the credential's scopes, `deployments:custom:write git:write`,
+  so it opens only `custom` deployments (`api-token-scopes`).
 - **AGENTS.md:**
   - "Signing in to Freepod" becomes "you are normally signed in already". The
     device-login steps stay as the fallback when `freepod whoami` fails, for an
@@ -338,7 +339,7 @@ whose gate keeps strangers out rather than revoking members.
 
 1. **Prerequisite:** `api-token-scopes` is live on the environment: the verifier passes
    a non-realm token's `scope` claim, the API enforces scopes, and ssh-auth enforces
-   key restrictions.
+   key scopes.
 2. **Terraform:** keys, settings, the `/api/oauth/token` Ingress, and app-auth's new
    environment variable. Apply dev, then prod.
 3. **app-auth** with the second issuer. Harmless before any token exists.

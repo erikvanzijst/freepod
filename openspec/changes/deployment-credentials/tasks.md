@@ -110,7 +110,7 @@
 - [ ] 7.1 After `api-token-scopes` is live on dev, apply Terraform, app-auth, the API and the curated template there. Create a new studio and verify in it that:
   - its namespace holds the Secret, and `helm get values` shows no credential;
   - `freepod whoami` prints the owner's email without a sign-in;
-  - `freepod deploy` of the starter app succeeds, and `freepod shell` into it works after `freepod key add`, with the key listed as restricted to `custom`;
+  - `freepod deploy` of the starter app succeeds, and `freepod shell` into it works after `freepod key add`, with the key listed with scopes `deployments:custom:write git:write`;
   - `freepod status` does not list the owner's non-`custom` apps, and an API `DELETE` of one with the studio's token answers `404`;
   - the app-auth log shows the request admitted with `azp` `deployment:<id>`.
 - [ ] 7.2 On dev, verify the credential's lifecycle:

@@ -56,17 +56,18 @@ with `freepod login` in the studio therefore takes precedence.
 - **WHEN** `freepod whoami` runs in a studio without a mounted record
 - **THEN** it reports that it is not signed in, without a warning about the helper
 
-### Requirement: The studio's SSH key is registered restricted
+### Requirement: The studio's SSH key opens only custom deployments
 
 When the agent registers the studio's SSH key while the studio acts through its
-credential, the key SHALL be stored restricted to `custom` deployments: the
-credential's only deployment write access is `deployments:custom:write`, which clamps
-any key it adds to `custom`.
+credential, the key SHALL be stored with the credential's scopes,
+`deployments:custom:write git:write`, under which it opens only the owner's `custom`
+deployments.
 
 #### Scenario: The agent registers the studio's key
 
 - **WHEN** the agent in a new studio runs `freepod key add` on the studio's key
-- **THEN** the registered key carries the product restriction `custom`
+- **THEN** the registered key's scopes are `deployments:custom:write git:write`, and it
+  opens the owner's `custom` apps and not their Nextcloud
 
 ### Requirement: The agent signs in only when the studio is not signed in
 

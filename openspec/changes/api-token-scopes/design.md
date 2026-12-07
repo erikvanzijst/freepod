@@ -181,34 +181,51 @@ Every name is `<area>:read` or `<area>:write`, except `admin`. Write implies rea
 - **`404`, not `403`.** It matches the listing that omits the deployment, and does not
   confirm to a delegate which other apps the owner runs.
 - **A slug, not a product flag.** There is one such product, and the CLI already keys on
-  its slug. The key's restriction column stores a slug, so a future
-  `deployments:<slug>:<action>` family would need no new storage meaning.
+  its slug. A future `deployments:<slug>:<action>` family would need no new storage,
+  since keys store scopes (D6).
 - **Billing.** A `custom` deployment on a paid plan leads to the owner's checkout, in
   the browser, as today. No scope can complete a payment.
 
-### D6. SSH keys carry the restriction of the caller that added them
+### D6. SSH keys keep the scopes of the credential that added them
 
-- **Storage.** A nullable `product_restriction` (`String(64)`) on `user_ssh_key`, set
-  once from the caller's scopes when the key is added:
-  - `custom` when the caller holds `deployments:custom:write` without `deployments:write`;
-  - null otherwise.
-
-  Uniqueness stays `(user_id, fingerprint)`, so a key the account already holds is a
-  duplicate whichever caller adds it.
-- **Visibility.** A caller without `deployments:read` or `deployments:write` sees only
-  restricted keys. Deleting an unrestricted key needs `deployments:write`, so a delegate
-  cannot remove the owner's laptop key.
+- **Storage.** `user_ssh_key.scopes`, `Text`, `NOT NULL`, no default, in the
+  `X-Freepod-Scope` format: `*`, or a space-separated list. The API writes the caller's
+  scopes unchanged when the key is added, including scopes that mean nothing over SSH
+  (`git:write`) and names it does not know.
+  - **Why the whole list, not a product restriction.** A key is a credential minted by
+    another credential, and inherits its grant as a token inherits its template's. A
+    single slug column cannot express what a later grant could, such as
+    `deployments:custom:write` with a second product's write scope. Interpreting the
+    stored list at use time keeps every grant expressible without new storage.
+  - **The migration** adds the column nullable, backfills `*` (every key so far was
+    added by an unrestricted caller), then sets `NOT NULL`. With no default, a code path
+    that forgets to set the scopes fails instead of creating an unrestricted key.
+  - Uniqueness stays `(user_id, fingerprint)`, so a key the account already holds is a
+    duplicate whichever caller adds it.
+- **What a key opens.** A deployment of its account when its scopes are `*` or include
+  `deployments:write`, or include `deployments:custom:write` and the deployment is
+  `custom`. Read scopes count for nothing: a shell can change what it reaches. Unknown
+  names are ignored.
+- **One rule, two implementations, one table.** The API (to decide visibility) and
+  ssh-auth (to admit) both evaluate this rule. A shared test table, in the manner of
+  `daemons/ssh-auth/convention_test.go`, lists scopes, a product slug (or none) and the
+  expected answer; both test suites read the same file, so neither side can change
+  alone.
+- **Visibility.** A key reaches beyond `custom` when its scopes are `*` or include
+  `deployments:write`. A caller holding neither `deployments:read` nor
+  `deployments:write` does not see such keys. Deleting one needs `deployments:write`,
+  so a delegate cannot remove the owner's laptop key.
 - **The resolver** extends its query with two outer joins: `deployment` →
-  `product_template_version` → `product`. It returns `k.product_restriction` and
-  `p.slug`, and refuses with a new cause, `key_restricted`, when the restriction is
-  set and `IS DISTINCT FROM` the slug, so a product that cannot be found refuses
-  rather than admits.
+  `product_template_version` → `product`. It returns `k.scopes` and `p.slug`, applies
+  the rule in Go, and refuses with a new cause, `key_out_of_scope`, when the key does
+  not open the deployment. A product that cannot be found (`p.slug` NULL) opens only for
+  a key that reaches every deployment.
 - **Its role** gains column-level grants only: `SELECT (id, product_id)` on
   `product_template_version` and `SELECT (id, slug)` on `product`. That keeps the
   public-port service's reach as narrow as it is today. `role_test.go` exercises the
   same file.
-- **Where the UI shows it.** `SshKeysPanel` marks restricted keys ("custom apps only"),
-  so the owner can tell a studio's key from their own.
+- **Where the UI shows it.** `SshKeysPanel` shows a key's scopes when they are not `*`,
+  so the owner can tell a studio's key from their own without the UI interpreting them.
 
 ### D7. A missing scope is a plain API 403
 
@@ -236,8 +253,8 @@ group gate.
 - [Keys that existing studios registered through a full login stay unrestricted] →
   Nothing restricted exists until `deployment-credentials`. That change decides how
   studios' old keys are retired.
-- [A product slug renamed by an administrator changes which deployments a restricted
-  key opens] → The `custom` slug is relied on by the CLI already; renaming it would
+- [A product slug renamed by an administrator changes which deployments a
+  custom-scoped key opens] → The `custom` slug is relied on by the CLI already; renaming it would
   break deploys first.
 
 ## Migration Plan
@@ -245,14 +262,14 @@ group gate.
 1. **app-auth:** set `X-Freepod-Scope: *` for sessions and realm tokens. The API
    ignores the header until step 2.
 2. **The API:**
-   - the migration adding `user_ssh_key.product_restriction`, nullable, no backfill;
-   - scope enforcement, the effective admin check, the deployment restriction and the
-     key restriction.
+   - the migration adding `user_ssh_key.scopes`, backfilled with `*`;
+   - scope enforcement, the effective admin check, the deployment restriction and
+     storing a key's scopes.
 
    Verify on dev with a session and a CLI token that nothing changed.
 3. **ssh-auth:** the bootstrap with the new grants, then the resolver with the new
    query. It must follow step 2, because the query reads the new column.
 4. **Rollback:**
    - Rolling back the API: it ignores the header again, and the column stays harmless.
-   - Rolling back ssh-auth: it ignores restrictions. That is safe while no restricted
-     key exists, which holds until `deployment-credentials` ships.
+   - Rolling back ssh-auth: it ignores key scopes. That is safe while every key's
+     scopes are `*`, which holds until `deployment-credentials` ships.
