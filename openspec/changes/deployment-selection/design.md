@@ -125,8 +125,16 @@ on `request.state`. A request without the header is a person's.
 
 `delete_deployment`, in the transaction that sets `deleting`:
 
-- deletes delegation rows naming the deployment on either side;
+- deletes the delegation rows whose delegate is the deployment, emptying its own
+  selection;
 - deletes SSH keys whose `delegate_id` is the deployment.
+
+Rows that select the deployment stay. A delegate deleting an app follows the teardown
+as a person does: `freepod delete` polls until `deleted` and treats `404` as done, so
+dropping the row at once would report the deletion finished while the teardown, and
+the hostname, are still held. Once the deployment is `deleted`, every route already
+answers `404` and the listings skip it; reading a selection skips it too. The rows
+left behind are inert, and the cascades (D3) take them with a removed deployment row.
 
 The keys go rather than linger. A key whose delegate is gone opens nothing, and the
 owner would only see it as clutter with a studio's scopes. The application does this,

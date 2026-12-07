@@ -180,12 +180,30 @@ naming a deployment outside its selection.
   own selection
 - **THEN** it receives `404`, and the selection is unchanged
 
-### Requirement: A deployment leaves every selection when it is deleted
+### Requirement: A deleted delegate's selection is emptied at once
 
-When a deployment is deleted, it SHALL leave every selection that holds it, and its own
-selection SHALL be emptied.
+When deleting a deployment is requested, its own selection SHALL be emptied in the same
+transaction.
 
-#### Scenario: An app the studio built is deleted
+#### Scenario: A studio is deleted
 
-- **WHEN** the owner deletes `blog`, which is in their studio's selection
-- **THEN** the studio's selection no longer holds it
+- **WHEN** the owner deletes a studio whose selection holds `blog`
+- **THEN** the studio's selection is empty, and `blog` is unaffected
+
+### Requirement: A delegate follows the deletion of a selected deployment
+
+A deployment being deleted SHALL stay in the selections that hold it, so a delegate sees
+it as `deleting` until its teardown completes, exactly as a person does. Once it is
+deleted, it SHALL be absent from every selection a caller reads.
+
+#### Scenario: The agent deletes an app it built
+
+- **WHEN** a caller acting through a studio deletes `blog` and then reads it until the
+  teardown completes
+- **THEN** it reads `blog` as `deleting`, and then receives `404` once `blog` is deleted
+
+#### Scenario: The owner reads the selection after a deletion
+
+- **WHEN** `blog` in a studio's selection has been deleted, and the owner reads the
+  studio's selection
+- **THEN** the selection does not list `blog`
