@@ -57,8 +57,8 @@
 **Goals:**
 
 - A new App Studio can run `freepod deploy` as its owner with no sign-in step.
-- The studio's access is what it needs and no more: the apps it created and the
-  owner's GitHub repositories, never the account, billing or the owner's other apps.
+- The studio's access is what it needs and no more: the apps in its selection (those
+  it created and those the owner added) and the owner's GitHub repositories, never the account, billing or the owner's other apps.
 - The credential is revoked by deleting the deployment and rotated by releasing it,
   with no stored secret and no new table.
 - Nothing the edge or the API already accepts changes meaning.
@@ -156,8 +156,8 @@ Stopping and starting a deployment makes no release, so the number is unchanged.
 - **Checks, in order:**
   1. `grant_type` is `client_credentials`.
   2. The credential parses, and its hex id equals `client_id`.
-  3. The deployment exists, has no `deleted_at`, is not `deleting` or `deleted`, and its
-     owner is not deleted.
+  3. The deployment exists and is not `deleting` or `deleted`, and its owner has no
+     `deleted_at`.
   4. Its desired template grants at least one scope within the ceiling (D1, D11).
   5. `n` is in the window (D3).
   6. The MAC matches under some key, compared in constant time.
@@ -258,7 +258,7 @@ whose gate keeps strangers out rather than revoking members.
 ### D10. App Studio
 
 - **Grant:** `deployments:write git:write`, over the studio's selection: the apps it
-  created (`deployment-selection`).
+  created and those the owner added (`deployment-selection`).
   - `deployments:write` lets `freepod init`, `deploy`, `status`, `log`, `var`,
     `shell`, `cp`, `db` and `key add` work on those apps.
   - `git:write` lets the image's Git helper (`!freepod git credential`) push, and lets
@@ -292,7 +292,7 @@ whose gate keeps strangers out rather than revoking members.
     reach. The agent says so, and never starts a sign-in to get around it.
 - **User docs:** `ui/docs/apps/products/appstudio.mdx` says the studio is already
   connected to the owner's account, that it can build and manage only the apps it
-  created, and that people on the studio's access list act through it with
+  created and those the owner added to it, and that people on the studio's access list act through it with
   the same reach, or with everything if the owner signs the studio in with
   `freepod login`. Helpers stay undocumented (`cli-credential-helpers`).
 
@@ -319,9 +319,8 @@ whose gate keeps strangers out rather than revoking members.
   device login, which nearly every studio performs, grants everything. Creating the
   studio is the owner's consent to what the studio can do.
 - [People on the studio's access list act through the agent and the terminal with the
-  studio's reach] → They can create apps, change and delete the ones the studio
-  created, and
-  read their variables and databases, and push to the owner's GitHub repositories
+  studio's reach] → They can create apps, change and delete the ones in the studio's
+  selection, and read their variables and databases, and push to the owner's GitHub repositories
   through the studio. That is what sharing a studio means. The user docs say so.
 - [An owner who runs `freepod login` in the studio gives it, and its access list, full
   power] → A deliberate act in the owner's own browser (D10). AGENTS.md tells the agent

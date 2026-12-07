@@ -8,7 +8,7 @@ until they approve it. The result is a login with the owner's full power, in a s
 that everyone on its access list can use. The platform created the studio for that
 owner, so it can give the studio a credential of its own at deploy time. With
 `api-token-scopes` and `deployment-selection`, that credential can be limited to what
-the studio needs: building and running the apps it created. The CLI's credential helpers
+the studio needs: building and running the apps in its selection. The CLI's credential helpers
 (`cli-credential-helpers`) already redeem any token request record, so only the
 platform side is missing.
 
@@ -38,13 +38,13 @@ platform side is missing.
   `caelus.api.secretName` and `.environment`, mounts the Secret by
   name, and never sees the credential in its values.
 - **App Studio** opts in with `deployments:write git:write`, which reach only the
-  studio's selection: the apps it created.
+  studio's selection: the apps it created and those the owner added to it.
   - Its chart mounts the Secret and takes `FREEPOD_ENV` from the injected environment.
   - Its image configures a credential helper that reads the mounted record, after the
     CLI's own store, so an explicit `freepod login` in the studio still takes
     precedence.
   - The agent starts signed in with the studio's limited access. It can deploy and
-    manage the apps it creates, and cannot see or touch anything else.
+    manage the apps in its selection, and cannot see or touch anything else.
 - Terraform generates the HMAC keyring the credentials are derived from and the key the
   API signs access tokens with, and hands the public half to app-auth.
 

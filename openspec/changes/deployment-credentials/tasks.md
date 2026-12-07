@@ -15,8 +15,8 @@
   - a malformed value (not a list, non-string entries) gives no grant.
 - [ ] 1.4 Refuse storing a template whose `api.scopes` is malformed or names a scope outside the ceiling, with a validation error naming it (spec `deployment-credentials`). Verify with product-template API tests for `account:write`, `admin`, a string instead of a list, and a valid grant.
 - [ ] 1.5 Add the validity check (design D3, D4):
-  - the deployment is live: no `deleted_at`, not `deleting` / `deleted`;
-  - its owner is not deleted;
+  - the deployment is live: not `deleting` / `deleted`;
+  - its owner is not deleted (no `deleted_at`);
   - its desired template's effective grant is non-empty;
   - `a − 1 ≤ n ≤ d`, with `a = 1` when nothing was applied.
 

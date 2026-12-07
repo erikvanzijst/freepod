@@ -4,7 +4,7 @@
 
 The `freepod` CLI inside App Studio acts for the studio's owner from the moment the
 studio starts, through the deployment credential the platform provisions, with only the
-access a studio needs: building and running the apps it created. The agent can deploy
+access a studio needs: building and running the apps in its selection. The agent can deploy
 without asking the owner to sign in, and cannot reach the owner's other apps or
 account.
 
@@ -14,7 +14,8 @@ account.
 
 App Studio's template SHALL set `api.scopes` to `[deployments:write, git:write]` as a
 system value. They reach only the studio's selection of deployments, as
-`deployment-selection` defines it: the apps the studio created. Its chart SHALL mount the
+`deployment-selection` defines it: the apps the studio created and those the owner
+added to it. Its chart SHALL mount the
 injected Secret read-only at `/run/secrets/freepod/` in the studio's container only.
 
 #### Scenario: The record in the container
@@ -69,7 +70,7 @@ selection.
 
 - **WHEN** the agent in a new studio runs `freepod key add` on the studio's key
 - **THEN** the registered key's scopes are `deployments:write git:write`, and it opens
-  the apps the studio created and not the owner's Nextcloud
+  the apps in the studio's selection and not the owner's Nextcloud
 
 ### Requirement: The agent signs in only when the studio is not signed in
 
@@ -85,13 +86,13 @@ link, as before.
 
 ### Requirement: The agent does not sign in to get around a refusal
 
-The agent's instructions SHALL say that the studio reaches only the apps it created and
-the owner's GitHub repositories. When the API refuses a request for lack of a scope,
+The agent's instructions SHALL say that the studio reaches only the apps in its
+selection, those it created and those the owner added to it, and the owner's GitHub
+repositories. When the API refuses a request for lack of a scope,
 or does not find an app the owner names, the agent SHALL tell the owner that the studio
 cannot reach it, and SHALL NOT start a sign-in to get around the refusal.
 
 #### Scenario: Asked to change the owner's Nextcloud
 
 - **WHEN** the owner asks the agent to restart their Nextcloud
-- **THEN** the agent explains that the studio can only manage the apps it builds, and
-  starts no sign-in
+- **THEN** the agent explains that the studio cannot reach it, and starts no sign-in
