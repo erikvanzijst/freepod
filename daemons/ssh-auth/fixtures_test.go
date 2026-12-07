@@ -205,6 +205,26 @@ func (f *fixture) registerKey(userID int, line string) {
 		userID, fields[0], fields[0]+" "+fields[1], fingerprint(blob(f.t, line)))
 }
 
+// registerDelegateKey registers a key as added through the delegate deployment.
+func (f *fixture) registerDelegateKey(userID int, line, delegateID string) {
+	f.t.Helper()
+	f.registerKey(userID, line)
+	f.exec(`UPDATE user_ssh_key SET delegate_id = $3 WHERE user_id = $1 AND fingerprint = $2`,
+		userID, fingerprint(blob(f.t, line)), delegateID)
+}
+
+func (f *fixture) delegate(delegateID, deploymentID string) {
+	f.t.Helper()
+	f.exec(`INSERT INTO deployment_delegation (delegate_id, deployment_id, created_at) VALUES ($1, $2, now())`,
+		delegateID, deploymentID)
+}
+
+func (f *fixture) undelegate(delegateID, deploymentID string) {
+	f.t.Helper()
+	f.exec(`DELETE FROM deployment_delegation WHERE delegate_id = $1 AND deployment_id = $2`,
+		delegateID, deploymentID)
+}
+
 func (f *fixture) revokeKey(userID int, line string) {
 	f.t.Helper()
 	f.exec(`DELETE FROM user_ssh_key WHERE user_id = $1 AND fingerprint = $2`,

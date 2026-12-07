@@ -28,6 +28,7 @@ const (
 	causeUnknownUsername  cause = "unknown_username"
 	causeNotReachable     cause = "deployment_not_reachable"
 	causeKeyNotRegistered cause = "key_not_registered"
+	causeOutOfSelection   cause = "key_out_of_selection"
 )
 
 // One query, and it distinguishes every refusal the log has to tell apart.
@@ -51,12 +52,24 @@ const (
 // Reachability is an allowlist, and `error` is in it deliberately: access
 // matters most when the application is broken, and the sidecar's Service
 // publishes not-ready addresses for exactly that reason (var/ssh_access.md D17).
+//
+// A key added through a delegate opens only the deployments in that delegate's
+// current selection, read here on every connection rather than copied into the
+// key (`deployment-selection` D7). The delegate's own status is checked too, so
+// a delegate whose deletion did not clean up its rows still opens nothing.
 const resolveQuery = `
 SELECT d.name,
        d.namespace,
        d.status,
        d.name || '-ssh.' || d.namespace || '.svc' AS host,
-       (k.id IS NOT NULL) AS key_registered
+       (k.id IS NOT NULL) AS key_registered,
+       (k.delegate_id IS NULL
+        OR EXISTS (SELECT 1
+                     FROM deployment_delegation AS g
+                     JOIN deployment AS s ON s.id = g.delegate_id
+                    WHERE g.delegate_id = k.delegate_id
+                      AND g.deployment_id = d.id
+                      AND s.status NOT IN ('deleting', 'deleted'))) AS key_in_selection
   FROM deployment AS d
   LEFT JOIN user_ssh_key AS k
          ON k.user_id = d.user_id
@@ -109,9 +122,9 @@ func resolve(ctx context.Context, db *pgxpool.Pool, username string, blob []byte
 	}
 
 	var name, namespace, status, host string
-	var keyRegistered bool
+	var keyRegistered, keyInSelection bool
 	err = db.QueryRow(ctx, resolveQuery, id.String(), fp).
-		Scan(&name, &namespace, &status, &host, &keyRegistered)
+		Scan(&name, &namespace, &status, &host, &keyRegistered, &keyInSelection)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return decision{cause: causeUnknownUsername, fingerprint: fp}, nil
@@ -124,6 +137,9 @@ func resolve(ctx context.Context, db *pgxpool.Pool, username string, blob []byte
 	}
 	if !keyRegistered {
 		return decision{cause: causeKeyNotRegistered, fingerprint: fp, status: status}, nil
+	}
+	if !keyInSelection {
+		return decision{cause: causeOutOfSelection, fingerprint: fp, status: status}, nil
 	}
 	return decision{
 		cause:       causeAdmitted,

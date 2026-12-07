@@ -66,7 +66,7 @@ resource "kubernetes_deployment" "worker" {
         }
 
         # Creates the SSH auth resolver's read-only role on the *platform*
-        # database and grants it the two tables it reads. After `migrate`
+        # database and grants it the tables it reads. After `migrate`
         # because a grant needs the table to exist, and init containers run in
         # order.
         init_container {

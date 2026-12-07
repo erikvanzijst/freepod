@@ -3,6 +3,10 @@
 sshpiper's gRPC plugin. On every SSH connection the edge asks one question — may
 this key open the deployment this username names, and where is that deployment's
 sidecar — and this answers it from the platform's own rows, in one query.
+A key a person added opens every deployment of the account; a key added through
+a delegate opens only the deployments in that delegate's current selection
+([deployment-selection](../../openspec/specs/deployment-selection/spec.md)),
+and a refusal for that reason is logged as `key_out_of_selection`.
 
 Spec: [ssh-auth-resolver](../../openspec/specs/ssh-auth-resolver/spec.md),
 [sftp-edge-routing](../../openspec/specs/sftp-edge-routing/spec.md) · Rationale:
@@ -65,7 +69,8 @@ Kubernetes dials a native `grpc` probe at the pod IP and this binds loopback.
 ## The database role
 
 `tf/app/caelus/ssh-resolver-bootstrap.sql` creates `caelus_ssh_resolver` with
-`SELECT` on `deployment` and `user_ssh_key` and nothing else, applied by an init
+`SELECT` on `deployment` and `user_ssh_key`, and on `deployment_delegation`'s
+`delegate_id` and `deployment_id`, and nothing else, applied by an init
 container on every rollout. `role_test.go` runs that same file, so the grant is
 tested rather than described.
 

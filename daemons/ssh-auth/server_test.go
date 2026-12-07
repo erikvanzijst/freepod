@@ -374,6 +374,80 @@ func TestTheLogDistinguishesWhatTheClientCannot(t *testing.T) {
 	}
 }
 
+// ── a delegate's key opens only the deployments in its selection ─────────
+
+type delegated struct {
+	f                   *fixture
+	h                   *harness
+	owner               int
+	studio, app, others string
+}
+
+// newDelegated is an owner with a studio, an app in the studio's selection and
+// an app outside it, the studio's key (strangerKey) and the owner's (ownerKey).
+func newDelegated(t *testing.T, label string) delegated {
+	f := newFixture(t)
+	owner := f.user("owner")
+	studio, _ := f.deployment(owner, "studio-"+label, "ready")
+	app, _ := f.deployment(owner, "app-"+label, "ready")
+	others, _ := f.deployment(owner, "nextcloud-"+label, "ready")
+	f.registerKey(owner, ownerKey)
+	f.registerDelegateKey(owner, strangerKey, studio)
+	f.delegate(studio, app)
+	return delegated{f: f, h: newHarness(t, f.pool), owner: owner, studio: studio, app: app, others: others}
+}
+
+func TestADelegatesKeyOpensASelectedDeployment(t *testing.T) {
+	d := newDelegated(t, "qqq111")
+	d.h.mustAdmit(t, d.app, strangerKey)
+}
+
+func TestADelegatesKeyIsRefusedOutsideItsSelection(t *testing.T) {
+	d := newDelegated(t, "qqq222")
+	d.h.mustRefuse(t, d.others, strangerKey)
+	d.h.mustRefuse(t, d.studio, strangerKey)
+	if logged := d.h.logs.String(); !strings.Contains(logged, "cause="+string(causeOutOfSelection)) {
+		t.Errorf("log does not record %s:\n%s", causeOutOfSelection, logged)
+	}
+}
+
+func TestRemovalFromTheSelectionTakesEffectOnTheNextConnection(t *testing.T) {
+	d := newDelegated(t, "qqq333")
+	d.h.mustAdmit(t, d.app, strangerKey)
+	d.f.undelegate(d.studio, d.app)
+	d.h.mustRefuse(t, d.app, strangerKey)
+}
+
+func TestADelegateBeingDeletedOpensNothing(t *testing.T) {
+	for _, status := range []string{"deleting", "deleted"} {
+		t.Run(status, func(t *testing.T) {
+			d := newDelegated(t, "qqq444-"+status)
+			d.f.setStatus(d.studio, status)
+			d.h.mustRefuse(t, d.app, strangerKey)
+		})
+	}
+}
+
+func TestAKeyWithoutADelegateOpensEveryDeploymentAsBefore(t *testing.T) {
+	d := newDelegated(t, "qqq555")
+	for _, id := range []string{d.studio, d.app, d.others} {
+		d.h.mustAdmit(t, id, ownerKey)
+	}
+}
+
+func TestAnOutOfSelectionRefusalLooksLikeEveryOther(t *testing.T) {
+	d := newDelegated(t, "qqq666")
+	_, outside := d.h.auth(t, d.others, strangerKey)
+	_, unknown := d.h.auth(t, uuid.NewString(), strangerKey)
+	if outside == nil || unknown == nil {
+		t.Fatal("a refusal was admitted")
+	}
+	if status.Convert(outside).Message() != status.Convert(unknown).Message() ||
+		status.Code(outside) != status.Code(unknown) {
+		t.Errorf("refusals differ: %v vs %v", outside, unknown)
+	}
+}
+
 // ── fail closed, and never reuse an answer ────────────────────────────────
 
 // No cache, so no interval in which a removed key still authenticates.

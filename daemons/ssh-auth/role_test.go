@@ -59,11 +59,12 @@ func rolePool(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-func TestTheRoleReadsTheTwoTablesItNeeds(t *testing.T) {
+func TestTheRoleReadsTheTablesItNeeds(t *testing.T) {
 	pool := rolePool(t)
 	for _, q := range []string{
 		"SELECT id, name, namespace, status, user_id FROM deployment LIMIT 1",
-		"SELECT user_id, fingerprint FROM user_ssh_key LIMIT 1",
+		"SELECT user_id, fingerprint, delegate_id FROM user_ssh_key LIMIT 1",
+		"SELECT delegate_id, deployment_id FROM deployment_delegation LIMIT 1",
 	} {
 		if _, err := pool.Exec(context.Background(), q); err != nil {
 			t.Errorf("%s: %v", q, err)
@@ -79,6 +80,9 @@ func TestTheRoleCannotWrite(t *testing.T) {
 		`INSERT INTO user_ssh_key (user_id, key_type, public_key, fingerprint, bits, created_at)
 		 VALUES (1, 'ssh-ed25519', 'x', 'SHA256:x', 256, now())`,
 		"DELETE FROM user_ssh_key",
+		"DELETE FROM deployment_delegation",
+		`INSERT INTO deployment_delegation (delegate_id, deployment_id, created_at)
+		 VALUES (gen_random_uuid(), gen_random_uuid(), now())`,
 	} {
 		_, err := pool.Exec(context.Background(), q)
 		if err == nil {
@@ -105,6 +109,22 @@ func TestTheRoleCannotReadOutsideItsGrant(t *testing.T) {
 	}
 }
 
+// Of deployment_delegation, only the two ids the resolver joins on.
+func TestTheRoleReadsOnlyTheDelegationIds(t *testing.T) {
+	pool := rolePool(t)
+	for _, q := range []string{
+		"SELECT created_at FROM deployment_delegation LIMIT 1",
+		"SELECT * FROM deployment_delegation LIMIT 1",
+	} {
+		_, err := pool.Exec(context.Background(), q)
+		if err == nil {
+			t.Errorf("%s succeeded; the grant is wider than two columns", q)
+		} else if !strings.Contains(strings.ToLower(err.Error()), "permission denied") {
+			t.Errorf("%s: expected permission denied, got %v", q, err)
+		}
+	}
+}
+
 // The grant is sufficient as well as minimal: a real admission over it.
 func TestTheResolverWorksEndToEndAsTheReadOnlyRole(t *testing.T) {
 	f := newFixture(t)
@@ -117,6 +137,17 @@ func TestTheResolverWorksEndToEndAsTheReadOnlyRole(t *testing.T) {
 	if up.GetUri() != want {
 		t.Errorf("uri = %q, want %q", up.GetUri(), want)
 	}
+}
+
+func TestADelegatesKeyIsAdmittedAsTheReadOnlyRole(t *testing.T) {
+	f := newFixture(t)
+	owner := f.user("owner")
+	studio, _ := f.deployment(owner, "studio-sss111", "ready")
+	app, _ := f.deployment(owner, "app-sss222", "ready")
+	f.registerDelegateKey(owner, strangerKey, studio)
+	f.delegate(studio, app)
+
+	newHarness(t, rolePool(t)).mustAdmit(t, app, strangerKey)
 }
 
 // ── the database dependency is bounded ────────────────────────────────────
