@@ -8,7 +8,7 @@
   - a different owner, release number or deployment changes it;
   - a key added in front still verifies old credentials;
   - malformed inputs (wrong prefix, bad hex, non-numeric `n`, bad base64) are refused.
-- [ ] 1.3 Add the ceiling (`deployments:custom:read`, `deployments:custom:write`, `git:read`, `git:write`) and the effective grant: a template's `api.scopes` from system values only, intersected with the ceiling, sorted (design D1, D11). Verify with tests:
+- [ ] 1.3 Add the ceiling (`deployments:read`, `deployments:write`, `git:read`, `git:write`) and the effective grant: a template's `api.scopes` from system values only, intersected with the ceiling, sorted (design D1, D11). Verify with tests:
   - a grant above the ceiling is cut down;
   - a grant entirely above it is empty;
   - a user value is ignored;
@@ -71,7 +71,7 @@
   - both admit as `bearer`.
 
   Verify with Go tests:
-  - a valid API token is admitted with `X-Freepod-Credential: bearer` and `X-Freepod-Scope: deployments:custom:write git:write`;
+  - a valid API token is admitted with `X-Freepod-Credential: bearer` and `X-Freepod-Scope: deployments:write git:write`;
   - an API-key token with the realm's `iss`, and a realm-key token with the API's `iss`, are both refused `invalid_token`;
   - an API token with `scope: "*"` is refused;
   - an expired or wrong-audience API token is refused;
@@ -96,7 +96,7 @@
   - add the paragraph on what the studio can reach and how to answer a refusal, without signing in to get around it.
 
   Verify by reading the section end to end against the spec's scenarios.
-- [ ] 6.4 Bump `image/VERSION` and the chart version, and point the chart at the new image. Set `api.scopes: [deployments:custom:write, git:write]` in `products/catalog/appstudio/appstudio.yaml` with the new chart version. Add a Credential row to `products/appstudio/README.md`. Verify with the catalog validation the repository runs on catalog files, which now includes the grant check from 1.4.
+- [ ] 6.4 Bump `image/VERSION` and the chart version, and point the chart at the new image. Set `api.scopes: [deployments:write, git:write]` in `products/catalog/appstudio/appstudio.yaml` with the new chart version. Add a Credential row to `products/appstudio/README.md`. Verify with the catalog validation the repository runs on catalog files, which now includes the grant check from 1.4.
 - [ ] 6.5 Update `ui/docs/apps/products/appstudio.mdx` (design D10):
   - the studio is already connected to the owner's account, with no link and code;
   - it can build and manage only the owner's own apps;
@@ -107,11 +107,11 @@
 
 ## 7. End to end on dev
 
-- [ ] 7.1 After `api-token-scopes` is live on dev, apply Terraform, app-auth, the API and the curated template there. Create a new studio and verify in it that:
+- [ ] 7.1 After `api-token-scopes` and `deployment-selection` are live on dev, apply Terraform, app-auth, the API and the curated template there. Create a new studio and verify in it that:
   - its namespace holds the Secret, and `helm get values` shows no credential;
   - `freepod whoami` prints the owner's email without a sign-in;
-  - `freepod deploy` of the starter app succeeds, and `freepod shell` into it works after `freepod key add`, with the key listed with scopes `deployments:custom:write git:write`;
-  - `freepod status` does not list the owner's non-`custom` apps, and an API `DELETE` of one with the studio's token answers `404`;
+  - `freepod deploy` of the starter app succeeds, and `freepod shell` into it works after `freepod key add`, with the key listed with scopes `deployments:write git:write`;
+  - `freepod status` lists only the apps the studio created, and an API `DELETE` of another of the owner's apps with the studio's token answers `404`;
   - the app-auth log shows the request admitted with `azp` `deployment:<id>`.
 - [ ] 7.2 On dev, verify the credential's lifecycle:
   - a release rotates it, and the old one still works until the next release;
@@ -121,6 +121,6 @@
 ## Workflow follow-up
 
 - Review, then archive the change and sync its delta specs.
-- Production: once `api-token-scopes` is live there, apply Terraform, then the services, then curate the template on prod and upgrade existing studios.
+- Production: once `api-token-scopes` and `deployment-selection` are live there, apply Terraform, then the services, then curate the template on prod and upgrade existing studios.
 - Optional, later: delete the stored device login in existing studios with a one-off `kubectl exec`, so they act through their credential.
 - Suggest a Freepod News post about App Studio publishing without a sign-in step.

@@ -16,11 +16,14 @@
   - The verifier sets `X-Freepod-Scope`: `*` for sessions and realm tokens, and a
     token's own `scope` claim for any other issuer it accepts. The API authorizes on
     that alone.
-  - The names are `<area>:read|write` for `account`, `git`, `deployments` and
-    `deployments:custom`, plus `admin`.
-  - `deployments:custom:*` reaches only `custom` deployments.
-  - An SSH key keeps the scopes of the credential that added it; one added with
-    `deployments:custom:write` opens only `custom` deployments.
+  - The names are `<area>:read|write` for `account`, `git` and `deployments`, plus
+    `admin`. They name actions, never resources.
+  - An SSH key records the scopes of the credential that added it.
+- **Deployment selection (`deployment-selection`, a prerequisite, not yet proposed).**
+  Which deployments a caller reaches: all of them for people, a chosen set for a
+  delegate, with what a delegate creates joining its set. A delegate is named by the
+  token's `azp`, here `deployment:<id>`; an SSH key a delegate adds opens what the
+  delegate's set holds.
 - **Precedents in the reconciler** (`api/app/services/reconcile.py`):
   - `_ensure_registry_pull_secret` publishes a derived credential (HMAC of the owner)
     into the namespace before Helm, rewritten on every reconcile.
@@ -54,8 +57,8 @@
 **Goals:**
 
 - A new App Studio can run `freepod deploy` as its owner with no sign-in step.
-- The studio's access is what it needs and no more: the owner's `custom` apps and
-  their GitHub repositories, never the account, billing or other apps.
+- The studio's access is what it needs and no more: the apps it created and the
+  owner's GitHub repositories, never the account, billing or the owner's other apps.
 - The credential is revoked by deleting the deployment and rotated by releasing it,
   with no stored secret and no new table.
 - Nothing the edge or the API already accepts changes meaning.
@@ -64,6 +67,8 @@
 
 - Scope names and their enforcement. `api-token-scopes` owns both; this change only
   chooses grants.
+- Which deployments a delegate reaches. `deployment-selection` owns that; this change
+  only names the delegate in the token.
 - Personal access tokens. The endpoint's name and response shape leave room for them.
 - A per-deployment rotation lever other than a release.
 - Credentials for any product but App Studio. The opt-in is generic, so another product
@@ -252,15 +257,14 @@ whose gate keeps strangers out rather than revoking members.
 
 ### D10. App Studio
 
-- **Grant:** `deployments:custom:write git:write`.
-  - `deployments:custom:write` lets `freepod init`, `deploy`, `status`, `log`, `var`,
-    `shell`, `cp`, `db` and `key add` work on `custom` apps.
+- **Grant:** `deployments:write git:write`, over the studio's selection: the apps it
+  created (`deployment-selection`).
+  - `deployments:write` lets `freepod init`, `deploy`, `status`, `log`, `var`,
+    `shell`, `cp`, `db` and `key add` work on those apps.
   - `git:write` lets the image's Git helper (`!freepod git credential`) push, and lets
     the agent create repositories.
   - Nothing else: the owner chooses a handle and accepts new terms in the browser
     already, and the CLI tells the agent so.
-  - No `deployments:read`: the agent has no use for knowing which other apps the owner
-    runs.
 - **Chart:**
   - A `secret` volume from `caelus.api.secretName`, mounted read-only
     at `/run/secrets/freepod` in the `opencode` container only. It is outside
@@ -277,8 +281,8 @@ whose gate keeps strangers out rather than revoking members.
   - `store` stays first, so an owner who deliberately runs `freepod login` in the
     studio gets a full login. That is the owner's call, made in their own browser.
 - **SSH key.** The agent registers the studio's key with `freepod key add` as today.
-  The key is stored with the credential's scopes, `deployments:custom:write git:write`,
-  so it opens only `custom` deployments (`api-token-scopes`).
+  The key is stored with the credential's scopes and the studio as its delegate, so
+  it opens only the apps in the studio's selection (`deployment-selection`).
 - **AGENTS.md:**
   - "Signing in to Freepod" becomes "you are normally signed in already". The
     device-login steps stay as the fallback when `freepod whoami` fails, for an
@@ -287,20 +291,22 @@ whose gate keeps strangers out rather than revoking members.
     app the owner names that the CLI cannot find, means it is out of the studio's
     reach. The agent says so, and never starts a sign-in to get around it.
 - **User docs:** `ui/docs/apps/products/appstudio.mdx` says the studio is already
-  connected to the owner's account, that it can build and manage the owner's own
-  (`custom`) apps only, and that people on the studio's access list act through it with
+  connected to the owner's account, that it can build and manage only the apps it
+  created, and that people on the studio's access list act through it with
   the same reach, or with everything if the owner signs the studio in with
   `freepod login`. Helpers stay undocumented (`cli-credential-helpers`).
 
 ### D11. A fixed ceiling over every grant
 
-- **The ceiling:** `deployments:custom:read`, `deployments:custom:write`, `git:read`,
-  `git:write`. It is a constant in the API.
+- **The ceiling:** `deployments:read`, `deployments:write`, `git:read`, `git:write`.
+  It is a constant in the API. A deployment credential's selection is never "all
+  deployments" (`deployment-selection`), so `deployments:write` here reaches only what
+  the delegate created or the owner granted it.
 - **Applied in two places.** The endpoint issues the grant's intersection with it, and
   template validation refuses anything outside it.
 - **Why a ceiling at all, when templates are admin-curated.** A grant is a line in a
-  catalog file, reviewed with a chart bump. A slip such as `deployments:write` would
-  hand every studio's agent, and everyone on its access list, the owner's other apps.
+  catalog file, reviewed with a chart bump. A slip such as `account:write` would hand
+  every studio's agent, and everyone on its access list, the owner's account.
   `admin` would be worse. The ceiling makes that impossible rather than unlikely.
 - **Raising it** is a code change with its own review, which is the right weight for
   giving software in tenant pods more power.
@@ -308,11 +314,13 @@ whose gate keeps strangers out rather than revoking members.
 ## Risks / Trade-offs
 
 - [The agent can act for the owner from the first second, before the owner has
-  approved anything] → Only within `deployments:custom:write git:write`. Today's
+  approved anything] → Only within `deployments:write git:write` over the apps it
+  creates. Today's
   device login, which nearly every studio performs, grants everything. Creating the
   studio is the owner's consent to what the studio can do.
 - [People on the studio's access list act through the agent and the terminal with the
-  studio's reach] → They can create, change and delete the owner's `custom` apps, and
+  studio's reach] → They can create apps, change and delete the ones the studio
+  created, and
   read their variables and databases, and push to the owner's GitHub repositories
   through the studio. That is what sharing a studio means. The user docs say so.
 - [An owner who runs `freepod login` in the studio gives it, and its access list, full
@@ -337,9 +345,9 @@ whose gate keeps strangers out rather than revoking members.
 
 ## Migration Plan
 
-1. **Prerequisite:** `api-token-scopes` is live on the environment: the verifier passes
-   a non-realm token's `scope` claim, the API enforces scopes, and ssh-auth enforces
-   key scopes.
+1. **Prerequisites:** `api-token-scopes` and `deployment-selection` are live on the
+   environment: the verifier passes a non-realm token's `scope` claim, the API
+   enforces scopes, and the API and ssh-auth limit a delegate to its selection.
 2. **Terraform:** keys, settings, the `/api/oauth/token` Ingress, and app-auth's new
    environment variable. Apply dev, then prod.
 3. **app-auth** with the second issuer. Harmless before any token exists.

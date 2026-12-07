@@ -80,15 +80,14 @@ description SHALL NOT contain the presented credential.
 
 The token's scopes SHALL be the scopes the deployment's desired template grants in
 `api.scopes`, read when the credential is redeemed, less any outside
-the ceiling: `deployments:custom:read`, `deployments:custom:write`, `git:read` and
-`git:write`. No template SHALL be able to give a deployment credential `admin`, an
-`account` scope, `deployments:read` or `deployments:write`.
+the ceiling: `deployments:read`, `deployments:write`, `git:read` and `git:write`. No
+template SHALL be able to give a deployment credential `admin` or an `account` scope.
 
 #### Scenario: A grant above the ceiling
 
-- **WHEN** a template's grant holds `deployments:custom:write` and `deployments:write`
-  and one of its credentials is redeemed
-- **THEN** the token's `scope` is `deployments:custom:write`
+- **WHEN** a template's grant holds `deployments:write` and `account:write` and one of
+  its credentials is redeemed
+- **THEN** the token's `scope` is `deployments:write`
 
 #### Scenario: A changed grant
 
@@ -106,7 +105,7 @@ A successful response SHALL be an RFC 6749 §5.1 token response with `token_type
 
 - **WHEN** a studio's credential is redeemed
 - **THEN** the response carries `expires_in` `300`, `scope`
-  `deployments:custom:write git:write` and no `refresh_token`
+  `deployments:write git:write` and no `refresh_token`
 
 ### Requirement: The access token is signed with the API's token key
 
@@ -133,7 +132,7 @@ space-separated, `iat`, and `exp` 300 seconds after `iat`.
   is redeemed on production
 - **THEN** the access token's claims hold `iss` `https://freepod.eu/api/oauth`, `aud`
   `freepod-prod`, `sub` `3f2a…`, `email` `alice@example.com`, `typ` `Bearer`, `azp`
-  `deployment:<id>` and `scope` `deployments:custom:write git:write`, and expire five
+  `deployment:<id>` and `scope` `deployments:write git:write`, and expire five
   minutes after issue
 
 ### Requirement: An environment without keys refuses with 503

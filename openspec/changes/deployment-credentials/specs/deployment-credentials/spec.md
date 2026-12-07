@@ -20,7 +20,7 @@ a credential, and SHALL log a warning when an opted-in deployment is reconciled.
 #### Scenario: An opted-in template
 
 - **WHEN** a deployment of a template whose system values hold
-  `api.scopes: [deployments:custom:write, git:write]` is reconciled
+  `api.scopes: [deployments:write, git:write]` is reconciled
 - **THEN** a credential is published for it
 
 #### Scenario: A user value cannot opt in
