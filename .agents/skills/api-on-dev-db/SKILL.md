@@ -57,7 +57,7 @@ The launcher:
 Exported variables take precedence over `api/.env` and `api/.env.local`, so the
 local defaults there don't leak in.
 
-Check it with `curl -s localhost:8000/api/me -H 'X-Freepod-Email: <email>' -H 'X-Freepod-Credential: session'`.
+Check it with `curl -s localhost:8000/api/me -H 'X-Freepod-Email: <email>' -H 'X-Freepod-Credential: session' -H 'X-Freepod-Scope: *'`.
 The local UI sends the email saved in the browser's `caelus.auth.headers`
 localStorage entry, and the dev user with that email is who you are.
 

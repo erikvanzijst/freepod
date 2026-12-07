@@ -2,11 +2,12 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response, status
 from sqlmodel import Session
 
 from app.db import get_session
-from app.deps import require_self
+from app.deps import acts_as_admin, require_self
+from app.scopes import DEPLOYMENTS_WRITE, requires
 from app.models import AccessEntryCreate, AccessEntryRead, AccessListRead, UserORM
 from app.services import app_access
 from app.services import deployments as deployment_service
@@ -29,6 +30,7 @@ def _owner_only(current_user: UserORM, user_id: int) -> None:
 
 @router.get(
     "",
+    openapi_extra=requires(DEPLOYMENTS_WRITE),
     response_model=AccessListRead,
     summary="Read who may sign in to a deployment",
     response_description="The deployment's authentication settings, its owner, and its access list.",
@@ -38,6 +40,7 @@ def _owner_only(current_user: UserORM, user_id: int) -> None:
     },
 )
 def read_access(
+    request: Request,
     user_id: int = Path(..., description="ID of the user that owns the deployment."),
     deployment_id: UUID = Path(..., description="UUID of the deployment."),
     current_user: UserORM = Depends(require_self),
@@ -56,13 +59,16 @@ def read_access(
     has been signed in with, and from then on admits only that account.
     """
     deployment = deployment_service.get_deployment_orm(
-        session, deployment_id=deployment_id, user_id=None if current_user.is_admin else user_id
+        session,
+        deployment_id=deployment_id,
+        user_id=None if acts_as_admin(request, current_user) else user_id,
     )
     return app_access.read_access(session, deployment)
 
 
 @router.post(
     "",
+    openapi_extra=requires(DEPLOYMENTS_WRITE),
     response_model=AccessEntryRead,
     status_code=status.HTTP_201_CREATED,
     summary="Let someone sign in to a deployment",
@@ -106,6 +112,7 @@ def add_access(
 
 @router.delete(
     "/{entry_id}",
+    openapi_extra=requires(DEPLOYMENTS_WRITE),
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Stop someone signing in to a deployment",
     responses={

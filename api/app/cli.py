@@ -2016,7 +2016,7 @@ def ssh_key_add(
         user = _require_cli_user(session)
         try:
             key = ssh_key_service.add_key(
-                session, user_id=user.id, public_key=material, label=label
+                session, user_id=user.id, public_key=material, scopes="*", label=label
             )
         except CaelusException as e:
             _exit_for_domain_error(e)

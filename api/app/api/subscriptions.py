@@ -2,12 +2,13 @@ from __future__ import annotations
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Path, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Request, status
 from pydantic import BaseModel
 from sqlmodel import Session
 
 from app.db import get_session
-from app.deps import get_current_user, require_self
+from app.deps import acts_as_admin, get_current_user, require_self
+from app.scopes import ACCOUNT_READ, ACCOUNT_WRITE, requires
 from app.models import (
     SubscriptionORM,
     SubscriptionRead,
@@ -27,6 +28,7 @@ class SubscriptionUpdate(BaseModel):
 
 
 def _require_subscription_owner(
+    request: Request,
     subscription_id: int = Path(..., description="ID of the subscription being accessed."),
     current_user: UserORM = Depends(get_current_user),
     session: Session = Depends(get_session),
@@ -35,13 +37,14 @@ def _require_subscription_owner(
     sub = session.get(SubscriptionORM, subscription_id)
     if not sub:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subscription not found")
-    if sub.user_id != current_user.id and not current_user.is_admin:
+    if sub.user_id != current_user.id and not acts_as_admin(request, current_user):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
     return current_user
 
 
 @router.get(
     "/users/{user_id}/subscriptions",
+    openapi_extra=requires(ACCOUNT_READ),
     response_model=list[SubscriptionRead],
     summary="List a user's subscriptions",
     response_description="All subscriptions for the user, active and cancelled.",
@@ -75,6 +78,7 @@ def list_subscriptions(
 
 @router.get(
     "/subscriptions/{subscription_id}",
+    openapi_extra=requires(ACCOUNT_READ),
     response_model=SubscriptionRead,
     summary="Get a subscription",
     response_description="The requested subscription with plan template details.",
@@ -110,6 +114,7 @@ def get_subscription(
 
 @router.put(
     "/subscriptions/{subscription_id}",
+    openapi_extra=requires(ACCOUNT_WRITE),
     response_model=SubscriptionRead,
     summary="Update a subscription",
     response_description="The updated subscription.",

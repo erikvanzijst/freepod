@@ -595,13 +595,19 @@ def auth_header(email: str, subject: str | None = None) -> dict[str, str]:
         "X-Freepod-Email": email,
         "X-Freepod-User": subject_for(email) if subject is None else subject,
         "X-Freepod-Credential": "session",
+        "X-Freepod-Scope": "*",
     }
 
 
 def subjectless_header(email: str) -> dict[str, str]:
     """An email with no subject: local development and tests, never the edge
     (caller-identity-resolution)."""
-    return {"X-Freepod-Email": email, "X-Freepod-User": "", "X-Freepod-Credential": "session"}
+    return {
+        "X-Freepod-Email": email,
+        "X-Freepod-User": "",
+        "X-Freepod-Credential": "session",
+        "X-Freepod-Scope": "*",
+    }
 
 
 ADMIN_EMAIL = "test@example.com"

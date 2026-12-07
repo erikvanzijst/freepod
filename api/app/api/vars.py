@@ -2,11 +2,12 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Path, Response, status
+from fastapi import APIRouter, Depends, Path, Request, Response, status
 from sqlmodel import Session
 
 from app.db import get_session
-from app.deps import require_self
+from app.deps import acts_as_admin, require_self
+from app.scopes import DEPLOYMENTS_WRITE, requires
 from app.models import UserORM, VarsRead, VarsWrite
 from app.services import deployments as deployment_service
 from app.services import vars as vars_service
@@ -29,19 +30,20 @@ def _deployment(
     user_id: int,
     deployment_id: UUID,
     phase: str,
-    caller: UserORM,
+    admin: bool,
 ):
     """Resolve the deployment and the phase, or fail the way a read would."""
     vars_service.require_phase(phase)
     return deployment_service.get_deployment_orm(
         session,
         deployment_id=deployment_id,
-        user_id=None if caller.is_admin else user_id,
+        user_id=None if admin else user_id,
     )
 
 
 @router.get(
     "/{phase}",
+    openapi_extra=requires(DEPLOYMENTS_WRITE),
     response_model=VarsRead,
     summary="Read a deployment's vars",
     response_description="The deployment's vars, with sensitive values omitted.",
@@ -52,6 +54,7 @@ def _deployment(
     },
 )
 def list_vars(
+    request: Request,
     user_id: int = Path(..., description="ID of the user that owns the deployment."),
     deployment_id: UUID = Path(..., description="UUID of the deployment."),
     phase: str = Path(..., description=PHASE_DESCRIPTION),
@@ -85,13 +88,18 @@ def list_vars(
       than `runtime`.
     """
     deployment = _deployment(
-        session, user_id=user_id, deployment_id=deployment_id, phase=phase, caller=current_user
+        session,
+        user_id=user_id,
+        deployment_id=deployment_id,
+        phase=phase,
+        admin=acts_as_admin(request, current_user),
     )
     return vars_service.read_vars(session, deployment)
 
 
 @router.patch(
     "/{phase}",
+    openapi_extra=requires(DEPLOYMENTS_WRITE),
     response_model=VarsRead,
     summary="Merge vars into a deployment",
     response_description="The deployment's vars after the merge.",
@@ -104,6 +112,7 @@ def list_vars(
     },
 )
 def merge_vars(
+    request: Request,
     payload: VarsWrite,
     user_id: int = Path(..., description="ID of the user that owns the deployment."),
     deployment_id: UUID = Path(..., description="UUID of the deployment."),
@@ -153,7 +162,11 @@ def merge_vars(
     - **409 Conflict** — the deployment is being deleted.
     """
     deployment = _deployment(
-        session, user_id=user_id, deployment_id=deployment_id, phase=phase, caller=current_user
+        session,
+        user_id=user_id,
+        deployment_id=deployment_id,
+        phase=phase,
+        admin=acts_as_admin(request, current_user),
     )
     vars_service.assert_writable(deployment)
     vars_service.write_vars(
@@ -165,6 +178,7 @@ def merge_vars(
 
 @router.put(
     "/{phase}",
+    openapi_extra=requires(DEPLOYMENTS_WRITE),
     response_model=VarsRead,
     summary="Replace a deployment's vars",
     response_description="The deployment's vars after the replacement.",
@@ -177,6 +191,7 @@ def merge_vars(
     },
 )
 def replace_vars(
+    request: Request,
     payload: VarsWrite,
     user_id: int = Path(..., description="ID of the user that owns the deployment."),
     deployment_id: UUID = Path(..., description="UUID of the deployment."),
@@ -207,7 +222,11 @@ def replace_vars(
     As `PATCH`.
     """
     deployment = _deployment(
-        session, user_id=user_id, deployment_id=deployment_id, phase=phase, caller=current_user
+        session,
+        user_id=user_id,
+        deployment_id=deployment_id,
+        phase=phase,
+        admin=acts_as_admin(request, current_user),
     )
     vars_service.assert_writable(deployment)
     vars_service.write_vars(
@@ -223,6 +242,7 @@ def replace_vars(
 
 @router.get(
     "/{phase}/{key}",
+    openapi_extra=requires(DEPLOYMENTS_WRITE),
     response_model=VarsRead,
     summary="Read one var",
     response_description="The var, in the same shape as the collection.",
@@ -233,6 +253,7 @@ def replace_vars(
     },
 )
 def get_var(
+    request: Request,
     user_id: int = Path(..., description="ID of the user that owns the deployment."),
     deployment_id: UUID = Path(..., description="UUID of the deployment."),
     phase: str = Path(..., description=PHASE_DESCRIPTION),
@@ -263,13 +284,18 @@ def get_var(
       `runtime`, or no such var.
     """
     deployment = _deployment(
-        session, user_id=user_id, deployment_id=deployment_id, phase=phase, caller=current_user
+        session,
+        user_id=user_id,
+        deployment_id=deployment_id,
+        phase=phase,
+        admin=acts_as_admin(request, current_user),
     )
     return vars_service.read_var(session, deployment, key)
 
 
 @router.delete(
     "/{phase}/{key}",
+    openapi_extra=requires(DEPLOYMENTS_WRITE),
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Delete one var",
     response_description="The var is not in the deployment's configuration.",
@@ -282,6 +308,7 @@ def get_var(
     },
 )
 def delete_var(
+    request: Request,
     user_id: int = Path(..., description="ID of the user that owns the deployment."),
     deployment_id: UUID = Path(..., description="UUID of the deployment."),
     phase: str = Path(..., description=PHASE_DESCRIPTION),
@@ -320,7 +347,11 @@ def delete_var(
     - **409 Conflict** — the deployment is being deleted.
     """
     deployment = _deployment(
-        session, user_id=user_id, deployment_id=deployment_id, phase=phase, caller=current_user
+        session,
+        user_id=user_id,
+        deployment_id=deployment_id,
+        phase=phase,
+        admin=acts_as_admin(request, current_user),
     )
     vars_service.assert_writable(deployment)
     vars_service.delete_var(session, deployment=deployment, actor=current_user, key=key)

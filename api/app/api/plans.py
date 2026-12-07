@@ -5,6 +5,7 @@ from sqlmodel import Session
 
 from app.db import get_session
 from app.deps import get_current_user, require_admin
+from app.scopes import ADMINISTRATION, requires
 from app.models import (
     PlanCreate,
     PlanRead,
@@ -103,6 +104,7 @@ def get_plan(
 
 @router.post(
     "/products/{product_id}/plans",
+    openapi_extra=requires(ADMINISTRATION),
     response_model=PlanRead,
     status_code=status.HTTP_201_CREATED,
     summary="Create a plan (admin only)",
@@ -159,6 +161,7 @@ def create_plan(
 
 @router.put(
     "/plans/{plan_id}",
+    openapi_extra=requires(ADMINISTRATION),
     response_model=PlanRead,
     summary="Update a plan (admin only)",
     response_description="The updated plan with its (possibly changed) canonical template.",
@@ -221,6 +224,7 @@ def update_plan(
 
 @router.delete(
     "/plans/{plan_id}",
+    openapi_extra=requires(ADMINISTRATION),
     status_code=204,
     summary="Delete a plan (admin only)",
     response_description="The plan was deleted; no content is returned.",
@@ -295,6 +299,7 @@ def list_plan_templates(
 
 @router.post(
     "/plans/{plan_id}/templates",
+    openapi_extra=requires(ADMINISTRATION),
     response_model=PlanTemplateVersionRead,
     status_code=status.HTTP_201_CREATED,
     summary="Create a plan template version (admin only)",

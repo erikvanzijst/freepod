@@ -2,11 +2,12 @@ from __future__ import annotations
 
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response, status
 from sqlmodel import Session
 
 from app.db import get_session
 from app.deps import get_current_user, require_self
+from app.scopes import DEPLOYMENTS_READ, DEPLOYMENTS_WRITE, caller_scopes, requires
 from app.models import SshKeyCreate, SshKeyRead, UserORM
 from app.services import ssh_keys as ssh_key_service
 
@@ -21,6 +22,7 @@ FINGERPRINT_DESCRIPTION = (
 
 @router.get(
     "",
+    openapi_extra=requires(DEPLOYMENTS_READ),
     response_model=list[SshKeyRead],
     summary="List an account's SSH public keys",
     response_description="The account's registered keys, oldest first.",
@@ -60,6 +62,7 @@ def list_ssh_keys(
 
 @router.post(
     "",
+    openapi_extra=requires(DEPLOYMENTS_WRITE),
     response_model=SshKeyRead,
     status_code=status.HTTP_201_CREATED,
     summary="Register an SSH public key",
@@ -79,6 +82,7 @@ def list_ssh_keys(
     },
 )
 def add_ssh_key(
+    request: Request,
     payload: SshKeyCreate,
     response: Response,
     user_id: int = Path(..., description="ID of the account to register the key on."),
@@ -93,6 +97,9 @@ def add_ssh_key(
     creates a credential that authenticates as them, which is impersonation
     rather than administration. Administrative reach over this collection
     exists so a compromised key can be revoked, not so one can be granted.
+
+    The key keeps the scopes of the credential that added it; a submission
+    cannot supply them.
 
     ## Parameters
     - **public_key** — one public key in OpenSSH `authorized_keys` format,
@@ -131,6 +138,7 @@ def add_ssh_key(
         session,
         user_id=user_id,
         public_key=payload.public_key,
+        scopes=caller_scopes(request).stated,
         label=payload.label,
     )
     response.headers["Location"] = (
@@ -141,6 +149,7 @@ def add_ssh_key(
 
 @router.get(
     "/{fingerprint:path}",
+    openapi_extra=requires(DEPLOYMENTS_READ),
     response_model=SshKeyRead,
     summary="Read one SSH public key",
     response_description="The key, in the same shape the collection returns.",
@@ -177,6 +186,7 @@ def get_ssh_key(
 
 @router.delete(
     "/{fingerprint:path}",
+    openapi_extra=requires(DEPLOYMENTS_WRITE),
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Revoke an SSH public key",
     response_description="The key is gone. Returns no body.",

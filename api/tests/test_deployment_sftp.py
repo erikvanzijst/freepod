@@ -65,7 +65,7 @@ def register_key(db_session):
     def _register(user_id: int):
         ssh_keys_service.add_key(
             db_session,
-            user_id=user_id,
+            user_id=user_id, scopes="*",
             public_key=(
                 "ssh-ed25519 "
                 "AAAAC3NzaC1lZDI1NTE5AAAAIBZO/CpZb1FS9RnxIaTPPPAIrDvHCcynnYjhA7Jkvgw/ owner"

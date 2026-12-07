@@ -5,6 +5,7 @@ from sqlmodel import Session
 
 from app.db import get_session
 from app.deps import require_admin
+from app.scopes import ADMINISTRATION, requires
 from app.models import DeploymentRead, UserORM
 from app.services import deployments as deployment_service
 
@@ -13,6 +14,7 @@ router = APIRouter(prefix="/deployments", tags=["deployments"])
 
 @router.get(
     "",
+    openapi_extra=requires(ADMINISTRATION),
     response_model=list[DeploymentRead],
     summary="List all deployments across every user (admin)",
     response_description="A JSON array of every deployment across all users.",

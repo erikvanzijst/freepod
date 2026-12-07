@@ -140,6 +140,7 @@ def test_an_address_change_keeps_everything_the_record_owns(client, db_session, 
             key_type="ssh-ed25519",
             public_key="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFakeKeyForTheIdentityTest",
             fingerprint="SHA256:identity-test",
+            scopes="*",
             bits=256,
         )
     )

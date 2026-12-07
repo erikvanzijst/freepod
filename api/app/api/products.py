@@ -21,7 +21,8 @@ from starlette.datastructures import UploadFile
 from sqlmodel import SQLModel, Session
 
 from app.db import get_session
-from app.deps import get_current_user, get_optional_user, require_admin
+from app.deps import acts_as_admin, get_current_user, get_optional_user, require_admin
+from app.scopes import ADMINISTRATION, requires
 from app.models import (
     ProductListingRead,
     ProductReleaseRead,
@@ -151,6 +152,7 @@ async def parse_product_request(request: Request, model_cls: type[T] = ProductCr
 
 @router.post(
     "",
+    openapi_extra=requires(ADMINISTRATION),
     response_model=ProductRead,
     status_code=status.HTTP_201_CREATED,
     summary="Create a product",
@@ -211,11 +213,13 @@ async def create_product(
 
 @router.get(
     "",
+    openapi_extra=requires(),
     response_model=list[ProductRead],
     summary="List products",
     response_description="All products the caller may see, with their marketing metadata and icon URLs.",
 )
 def list_products(
+    request: Request,
     current_user: UserORM | None = Depends(get_optional_user),
     session: Session = Depends(get_session),
 ) -> list[ProductRead]:
@@ -238,7 +242,7 @@ def list_products(
     `GET /api/products/{product_id}/listing` instead.
     """
     return product_service.list_products(
-        session, include_hidden=bool(current_user and current_user.is_admin)
+        session, include_hidden=acts_as_admin(request, current_user)
     )
 
 
@@ -359,6 +363,7 @@ def list_product_releases(
 
 @router.put(
     "/{product_id}",
+    openapi_extra=requires(ADMINISTRATION),
     response_model=ProductRead,
     summary="Update a product",
     response_description="The updated product with its current marketing metadata and icon URL.",
@@ -444,6 +449,7 @@ async def update_product(
 
 @router.delete(
     "/{product_id}",
+    openapi_extra=requires(ADMINISTRATION),
     status_code=204,
     summary="Delete a product",
     response_description="The product was deleted; no content is returned.",
@@ -489,6 +495,7 @@ def delete_product_endpoint(
 
 @router.post(
     "/{product_id}/templates",
+    openapi_extra=requires(ADMINISTRATION),
     response_model=ProductTemplateVersionRead,
     status_code=status.HTTP_201_CREATED,
     summary="Create a template version",
@@ -613,6 +620,7 @@ def get_template(
 
 @router.delete(
     "/{product_id}/templates/{template_id}",
+    openapi_extra=requires(ADMINISTRATION),
     status_code=204,
     summary="Delete a template version",
     response_description="The template version was deleted; no content is returned.",
@@ -663,6 +671,7 @@ def delete_template_endpoint(
 
 @router.put(
     "/{product_id}/icon",
+    openapi_extra=requires(ADMINISTRATION),
     response_model=ProductRead,
     summary="Upload or replace a product icon",
     response_description="The updated product with its new `icon_url`.",

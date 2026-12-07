@@ -2,11 +2,12 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends, Path, Request
 from sqlmodel import Session
 
 from app.db import get_session
-from app.deps import require_self
+from app.deps import acts_as_admin, require_self
+from app.scopes import DEPLOYMENTS_READ, requires
 from app.models import DeploymentReleaseWithBuildRead, UserORM
 from app.services import deployments as deployment_service
 
@@ -18,6 +19,7 @@ router = APIRouter(
 
 @router.get(
     "",
+    openapi_extra=requires(DEPLOYMENTS_READ),
     response_model=list[DeploymentReleaseWithBuildRead],
     summary="List a deployment's releases",
     response_description="The deployment's releases, most recent first.",
@@ -28,6 +30,7 @@ router = APIRouter(
     },
 )
 def list_releases(
+    request: Request,
     user_id: int = Path(..., description="ID of the user that owns the deployment."),
     deployment_id: UUID = Path(..., description="UUID of the deployment."),
     current_user: UserORM = Depends(require_self),
@@ -57,12 +60,13 @@ def list_releases(
     return deployment_service.list_releases(
         session,
         deployment_id=deployment_id,
-        user_id=None if current_user.is_admin else user_id,
+        user_id=None if acts_as_admin(request, current_user) else user_id,
     )
 
 
 @router.get(
     "/{number}",
+    openapi_extra=requires(DEPLOYMENTS_READ),
     response_model=DeploymentReleaseWithBuildRead,
     summary="Get a single release",
     response_description="The release, with the build it shipped inlined.",
@@ -73,6 +77,7 @@ def list_releases(
     },
 )
 def get_release(
+    request: Request,
     user_id: int = Path(..., description="ID of the user that owns the deployment."),
     deployment_id: UUID = Path(..., description="UUID of the deployment."),
     number: int = Path(
@@ -111,5 +116,5 @@ def get_release(
         session,
         deployment_id=deployment_id,
         number=number,
-        user_id=None if current_user.is_admin else user_id,
+        user_id=None if acts_as_admin(request, current_user) else user_id,
     )

@@ -38,6 +38,8 @@ class SshKeyORM(SQLModel, table=True):
     fingerprint: str = Field(sa_column=Column(String(64), nullable=False))
     bits: int = Field(sa_column=Column(SmallInteger, nullable=False))
     label: Optional[str] = Field(default=None, sa_column=Column(String(128), nullable=True))
+    # The scopes of the credential that added the key, as it stated them.
+    scopes: str = Field(sa_column=Column(Text(), nullable=False))
     created_at: datetime = Field(default_factory=_utcnow, nullable=False)
 
 
@@ -58,4 +60,5 @@ class SshKeyRead(SQLModel):
     bits: int
     label: Optional[str] = None
     public_key: str
+    scopes: str
     created_at: datetime

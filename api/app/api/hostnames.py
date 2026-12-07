@@ -2,13 +2,14 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
 from pydantic import BaseModel
 from sqlmodel import Session
 
 from app.config import get_settings
 from app.db import get_session
-from app.deps import get_current_user
+from app.deps import acts_as_admin, get_current_user
+from app.scopes import DEPLOYMENTS_READ, requires
 from app.models import DeploymentORM, UserORM
 from app.services.errors import HostnameException
 from app.services.hostnames import (
@@ -61,6 +62,7 @@ class HostnameCheck(BaseModel):
 
 @router.get(
     "/hostnames/{value}",
+    openapi_extra=requires(DEPLOYMENTS_READ),
     response_model=HostnameCheck,
     summary="Check whether a hostname is usable for a deployment",
     response_description=(
@@ -80,6 +82,7 @@ class HostnameCheck(BaseModel):
     },
 )
 def check_hostname(
+    request: Request,
     value: str = Path(
         ...,
         description=(
@@ -156,7 +159,9 @@ def check_hostname(
     handle, exclude = current_user.handle, None
     if deployment is not None:
         owned = session.get(DeploymentORM, deployment)
-        if owned is None or (owned.user_id != current_user.id and not current_user.is_admin):
+        if owned is None or (
+            owned.user_id != current_user.id and not acts_as_admin(request, current_user)
+        ):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Deployment not found")
         handle, exclude = owned.user.handle, owned.id
 

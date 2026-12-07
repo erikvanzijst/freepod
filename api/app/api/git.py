@@ -11,6 +11,14 @@ from sqlmodel import Session
 from app.config import get_settings
 from app.db import get_session
 from app.deps import get_current_user, require_self
+from app.scopes import (
+    ACCOUNT_WRITE,
+    DEPLOYMENTS_READ,
+    DEPLOYMENTS_WRITE,
+    GIT_READ,
+    GIT_WRITE,
+    requires,
+)
 from app.models import (
     DeploymentSourceRead,
     DeploymentSourceWrite,
@@ -39,6 +47,7 @@ def _require_owner(user_id: int, current_user: UserORM) -> None:
 
 @router.get(
     "/users/{user_id}/git",
+    openapi_extra=requires(GIT_READ),
     response_model=list[GitConnectionRead],
     summary="List an account's git hosting connections",
     responses={403: {"description": "Caller may only read their own connections."}},
@@ -58,6 +67,7 @@ def list_git_connections(
 
 @router.post(
     "/users/{user_id}/git/github/connect",
+    openapi_extra=requires(ACCOUNT_WRITE),
     response_model=GitHubConnectStart,
     summary="Start connecting an account to GitHub",
     responses={
@@ -84,6 +94,7 @@ def start_github_connect(
 
 @router.get(
     "/git/github/callback",
+    openapi_extra=requires(ACCOUNT_WRITE),
     include_in_schema=False,
 )
 def github_callback(
@@ -111,6 +122,7 @@ def github_callback(
 
 @router.delete(
     "/users/{user_id}/git/github",
+    openapi_extra=requires(ACCOUNT_WRITE),
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Disconnect an account from GitHub",
     responses={
@@ -134,6 +146,7 @@ def disconnect_github(
 
 @router.get(
     "/users/{user_id}/git/github/installations",
+    openapi_extra=requires(GIT_READ),
     response_model=list[GitHubInstallationRead],
     summary="List the GitHub accounts the Freepod app is installed on",
     responses={
@@ -156,6 +169,7 @@ def list_github_installations(
 
 @router.post(
     "/users/{user_id}/git/github/repositories",
+    openapi_extra=requires(GIT_WRITE),
     response_model=GitHubRepositoryRead,
     status_code=status.HTTP_201_CREATED,
     summary="Create a GitHub repository",
@@ -200,6 +214,7 @@ def create_github_repository(
 
 @router.post(
     "/users/{user_id}/git/github/credentials",
+    openapi_extra=requires(GIT_WRITE),
     response_model=GitCredentialRead,
     summary="Get a short-lived git credential for one repository",
     responses={
@@ -238,6 +253,7 @@ def mint_git_credential(
 
 @router.get(
     "/users/{user_id}/git/github/repositories",
+    openapi_extra=requires(GIT_READ),
     response_model=list[GitHubRepositoryListing],
     summary="List the GitHub repositories the Freepod app can reach",
     responses={
@@ -262,6 +278,7 @@ SOURCE_PATH = "/users/{user_id}/deployments/{deployment_id}/source"
 
 @router.get(
     SOURCE_PATH,
+    openapi_extra=requires(DEPLOYMENTS_READ),
     response_model=DeploymentSourceRead,
     summary="Show the repository a deployment is built from",
     responses={404: {"description": "No such deployment, or it is not linked (`source_not_linked`)."}},
@@ -277,6 +294,7 @@ def get_deployment_source(
 
 @router.put(
     SOURCE_PATH,
+    openapi_extra=requires(DEPLOYMENTS_WRITE, GIT_WRITE),
     response_model=DeploymentSourceRead,
     summary="Link a deployment to the repository it is built from",
     responses={
@@ -320,6 +338,7 @@ def put_deployment_source(
 
 @router.delete(
     SOURCE_PATH,
+    openapi_extra=requires(DEPLOYMENTS_WRITE),
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Unlink a deployment from its repository",
     responses={

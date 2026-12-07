@@ -55,7 +55,7 @@ def keys_for(user_id: int):
 
 def add_key_for(user_id: int, material: str):
     with Session(get_engine()) as session:
-        return service.add_key(session, user_id=user_id, public_key=material)
+        return service.add_key(session, user_id=user_id, scopes="*", public_key=material)
 
 
 def test_add_from_file_and_list(cli_runner, actor, tmp_path):

@@ -10,6 +10,7 @@ from sqlmodel import Session, select
 from app.config import get_settings
 from app.db import get_session
 from app.models import UserORM
+from app.scopes import ADMIN, Scopes, authorize_route, caller_scopes
 from app.services import admin_notices
 from app.services.mollie import MolliePaymentProvider, PaymentProvider
 
@@ -101,13 +102,17 @@ def get_current_user(
     """The caller's user record, resolved by the Keycloak subject the edge
     sends. A request without one (local development, tests) resolves by email
     alone and binds nothing. How the caller authenticated is left in
-    ``request.state.credential``."""
+    ``request.state.credential``, and what it may do in ``request.state.scopes``,
+    already checked against the matched route's declaration."""
     caller = _caller_headers(request)
     if caller is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not authenticated")
 
     email, subject, credential = caller
+    scopes = Scopes.parse(request.headers.get("x-freepod-scope"))
     request.state.credential = credential
+    request.state.scopes = scopes
+    authorize_route(request, scopes)
     ip = request.client.host if request.client else None
     name = get_caller_name(request)
     try:
@@ -148,19 +153,27 @@ def get_caller_name(request: Request) -> str | None:
     return name
 
 
+def acts_as_admin(request: Request, user: UserORM | None) -> bool:
+    """Whether this request may exercise its account's administrator rights:
+    the account must be an administrator and the caller hold ``admin``."""
+    return bool(user is not None and user.is_admin and caller_scopes(request).holds(ADMIN))
+
+
 def require_admin(
+    request: Request,
     current_user: UserORM = Depends(get_current_user),
 ) -> UserORM:
-    if not current_user.is_admin:
+    if not acts_as_admin(request, current_user):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
     return current_user
 
 
 def require_self(
+    request: Request,
     user_id: int = Path(..., description="ID of the user whose resources are being accessed."),
     current_user: UserORM = Depends(get_current_user),
 ) -> UserORM:
-    if current_user.id != user_id and not current_user.is_admin:
+    if current_user.id != user_id and not acts_as_admin(request, current_user):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
     return current_user
 

@@ -2,13 +2,27 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
 from fastapi.responses import StreamingResponse
 from sqlmodel import Session
 
 from app.config import get_settings
 from app.db import get_session
-from app.deps import get_current_user, get_payment_provider, require_admin, require_self
+from app.deps import (
+    acts_as_admin,
+    get_current_user,
+    get_payment_provider,
+    require_admin,
+    require_self,
+)
+from app.scopes import (
+    ACCOUNT_READ,
+    ACCOUNT_WRITE,
+    ADMINISTRATION,
+    DEPLOYMENTS_READ,
+    DEPLOYMENTS_WRITE,
+    requires,
+)
 from app.models import (
     DeploymentCreate,
     DeploymentCreateResponse,
@@ -39,11 +53,12 @@ me_router = APIRouter(tags=["users"])
 
 @me_router.get(
     "/me",
+    openapi_extra=requires(),
     response_model=UserRead,
     summary="Get the current authenticated user",
     response_description="The authenticated caller's own user record.",
 )
-def get_me(current_user: UserORM = Depends(get_current_user)) -> UserRead:
+def get_me(request: Request, current_user: UserORM = Depends(get_current_user)) -> UserRead:
     """Return the profile of the currently authenticated caller.
 
     Includes the caller's `id` — needed to build every `/users/{user_id}/...`
@@ -56,13 +71,18 @@ def get_me(current_user: UserORM = Depends(get_current_user)) -> UserRead:
     ## Behavior
     The first time a given account calls the API, its user record is created
     automatically; subsequent calls return the existing record. Email matching
-    is case-insensitive.
+    is case-insensitive. `is_admin` is true only for a caller that may act as
+    an administrator: an administrator's account and a credential holding the
+    `admin` scope.
     """
-    return UserRead.model_validate(current_user)
+    me = UserRead.model_validate(current_user)
+    me.is_admin = acts_as_admin(request, current_user)
+    return me
 
 
 @me_router.get(
     "/me/tos-acceptance",
+    openapi_extra=requires(),
     response_model=TosAcceptanceRead,
     summary="Get the current user's Terms of Service acceptance",
     response_description="The caller's ToS acceptance status; `version` is null "
@@ -93,6 +113,7 @@ def get_my_tos_acceptance(
 
 @me_router.post(
     "/me/tos-acceptance",
+    openapi_extra=requires(ACCOUNT_WRITE),
     response_model=TosAcceptanceRead,
     summary="Record the current user's Terms of Service acceptance",
     response_description="The updated ToS acceptance status, including the "
@@ -127,6 +148,7 @@ def record_my_tos_acceptance(
 
 @me_router.get(
     "/me/handle",
+    openapi_extra=requires(),
     response_model=HandleRead,
     summary="Get the handle the current user holds",
     response_description="The caller's handle and the suffix it gives their "
@@ -156,6 +178,7 @@ def get_my_handle(
 
 @me_router.post(
     "/me/handle",
+    openapi_extra=requires(ACCOUNT_WRITE),
     response_model=HandleRead,
     summary="Claim the current user's handle",
     response_description="The handle now held, and the hostname suffix it forms.",
@@ -219,7 +242,7 @@ def claim_my_handle(
     )
 
 
-@router.get("", response_model=list[UserRead])
+@router.get("", response_model=list[UserRead], openapi_extra=requires(ADMINISTRATION))
 def list_users(
     current_user: UserORM = Depends(require_admin),
     session: Session = Depends(get_session),
@@ -237,6 +260,7 @@ def list_users(
 
 @router.delete(
     "/{user_id}",
+    openapi_extra=requires(ACCOUNT_WRITE),
     status_code=501,
     summary="Delete a user (not implemented)",
     response_description="This endpoint always fails; it returns no body.",
@@ -271,6 +295,7 @@ def delete_user_endpoint(
 
 @router.get(
     "/{user_id}",
+    openapi_extra=requires(ACCOUNT_READ),
     response_model=UserRead,
     summary="Get a single user",
     response_description="The requested user record.",
@@ -304,6 +329,7 @@ def get_user(
 
 @router.post(
     "/{user_id}/deployments",
+    openapi_extra=requires(DEPLOYMENTS_WRITE),
     response_model=DeploymentCreateResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Create a deployment for a user",
@@ -394,6 +420,7 @@ def create_deployment(
 
 @router.get(
     "/{user_id}/deployments",
+    openapi_extra=requires(DEPLOYMENTS_READ),
     response_model=list[DeploymentRead],
     summary="List a user's deployments",
     response_description="The user's deployments.",
@@ -427,6 +454,7 @@ def list_deployments(
 
 @router.get(
     "/{user_id}/deployments/{deployment_id}",
+    openapi_extra=requires(DEPLOYMENTS_READ),
     response_model=DeploymentRead,
     summary="Get a single deployment",
     response_description="The requested deployment, including status and hostname.",
@@ -464,6 +492,7 @@ def get_deployment(
 
 @router.get(
     "/{user_id}/deployments/{deployment_id}/sftp",
+    openapi_extra=requires(DEPLOYMENTS_WRITE),
     response_model=SftpCredentialsRead,
     summary="Get a deployment's SFTP connection details",
     response_description="SFTP host, port and username, and how to authenticate. No credential.",
@@ -510,6 +539,7 @@ def get_deployment_sftp(
 
 @router.get(
     "/{user_id}/deployments/{deployment_id}/database",
+    openapi_extra=requires(DEPLOYMENTS_WRITE),
     response_model=DeploymentDatabaseRead,
     summary="Get a deployment's database connection details",
     response_description=(
@@ -592,6 +622,7 @@ def get_deployment_database(
 
 @router.get(
     "/{user_id}/deployments/{deployment_id}/bucket",
+    openapi_extra=requires(DEPLOYMENTS_WRITE),
     response_model=DeploymentBucketRead,
     summary="Get a deployment's bucket and its credentials",
     response_description=(
@@ -661,6 +692,7 @@ def get_deployment_bucket(
 
 @router.put(
     "/{user_id}/deployments/{deployment_id}",
+    openapi_extra=requires(DEPLOYMENTS_WRITE),
     response_model=DeploymentRead,
     summary="Update a deployment",
     response_description="The updated deployment.",
@@ -762,6 +794,7 @@ _POWER_RESPONSES = {
 
 @router.post(
     "/{user_id}/deployments/{deployment_id}/stop",
+    openapi_extra=requires(DEPLOYMENTS_WRITE),
     response_model=DeploymentRead,
     summary="Stop a deployment",
     response_description="The deployment, with desired power `stopped`.",
@@ -805,6 +838,7 @@ def stop_deployment_endpoint(
 
 @router.post(
     "/{user_id}/deployments/{deployment_id}/start",
+    openapi_extra=requires(DEPLOYMENTS_WRITE),
     response_model=DeploymentRead,
     summary="Start a deployment",
     response_description="The deployment, with desired power `running`.",
@@ -851,6 +885,7 @@ def start_deployment_endpoint(
 
 @router.delete(
     "/{user_id}/deployments/{deployment_id}",
+    openapi_extra=requires(DEPLOYMENTS_WRITE),
     status_code=204,
     summary="Delete a deployment",
     response_description="Empty body; the deployment is scheduled for teardown.",
@@ -893,6 +928,7 @@ def delete_deployment_endpoint(
 
 @router.get(
     "/{user_id}/deployments/{deployment_id}/log",
+    openapi_extra=requires(DEPLOYMENTS_WRITE),
     summary="Stream a deployment's application output",
     response_description=(
         "The deployment's output as Server-Sent Events (SSE). Each `log` event carries "
@@ -1021,6 +1057,7 @@ async def get_deployment_log(
 
 @router.get(
     "/{user_id}/deployments/{deployment_id}/http-log",
+    openapi_extra=requires(DEPLOYMENTS_WRITE),
     summary="Stream a deployment's HTTP access log",
     response_description=(
         "The requests that reached the deployment, as Server-Sent Events (SSE). Each "

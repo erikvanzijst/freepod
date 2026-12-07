@@ -9,6 +9,7 @@ from uuid import UUID
 
 from app.db import get_session
 from app.deps import require_self
+from app.scopes import DEPLOYMENTS_READ, DEPLOYMENTS_WRITE, requires
 from app.models import BuildCreate, BuildRead, UserORM
 from app.services import builds as build_service
 
@@ -40,6 +41,7 @@ def _parse_range(value: str | None) -> tuple[int, int | None] | None:
 
 @router.post(
     "",
+    openapi_extra=requires(DEPLOYMENTS_WRITE),
     response_model=BuildRead,
     status_code=status.HTTP_201_CREATED,
     summary="Create a build of a deployment from an uploaded artifact",
@@ -113,6 +115,7 @@ def create_build(
 
 @router.get(
     "",
+    openapi_extra=requires(DEPLOYMENTS_READ),
     response_model=list[BuildRead],
     summary="List a deployment's builds",
     response_description="A JSON array of the deployment's builds, most recent first.",
@@ -145,6 +148,7 @@ def list_builds(
 
 @router.get(
     "/{build_id}",
+    openapi_extra=requires(DEPLOYMENTS_READ),
     response_model=BuildRead,
     summary="Read a build",
     response_description=(
@@ -184,6 +188,7 @@ def get_build(
 
 @router.get(
     "/{build_id}/log",
+    openapi_extra=requires(DEPLOYMENTS_READ),
     response_class=PlainTextResponse,
     summary="Read a build's output, incrementally",
     response_description=(

@@ -270,7 +270,7 @@ def test_unlabeled_key_stores_reads_and_deletes(db_session, tmp_path):
     """An absent label costs nothing: the fingerprint is the identity."""
     user = make_user(db_session)
     line = " ".join(pub(tmp_path, "ed25519").split()[:2])
-    stored = service.add_key(db_session, user_id=user.id, public_key=line)
+    stored = service.add_key(db_session, user_id=user.id, scopes="*", public_key=line)
     assert stored.label is None
 
     listed = service.list_keys(db_session, user_id=user.id)
@@ -283,9 +283,9 @@ def test_unlabeled_key_stores_reads_and_deletes(db_session, tmp_path):
 def test_duplicate_message_survives_a_missing_label(db_session, tmp_path):
     user = make_user(db_session)
     line = " ".join(pub(tmp_path, "ed25519").split()[:2])
-    service.add_key(db_session, user_id=user.id, public_key=line)
+    service.add_key(db_session, user_id=user.id, scopes="*", public_key=line)
     with pytest.raises(service.DuplicateSshKeyException) as exc:
-        service.add_key(db_session, user_id=user.id, public_key=line)
+        service.add_key(db_session, user_id=user.id, scopes="*", public_key=line)
     assert "None" not in str(exc.value)
 
 
@@ -302,7 +302,7 @@ def test_surrounding_whitespace_is_tolerated(tmp_path):
 
 def test_add_and_list(db_session, tmp_path):
     user = make_user(db_session)
-    service.add_key(db_session, user_id=user.id, public_key=pub(tmp_path, "ed25519"))
+    service.add_key(db_session, user_id=user.id, scopes="*", public_key=pub(tmp_path, "ed25519"))
     keys = service.list_keys(db_session, user_id=user.id)
     assert len(keys) == 1
     assert keys[0].label == "alice@laptop"
@@ -313,7 +313,7 @@ def test_explicit_label_wins_over_comment(db_session, tmp_path):
     user = make_user(db_session)
     stored = service.add_key(
         db_session,
-        user_id=user.id,
+        user_id=user.id, scopes="*",
         public_key=pub(tmp_path, "ed25519"),
         label="Work laptop",
     )
@@ -323,20 +323,20 @@ def test_explicit_label_wins_over_comment(db_session, tmp_path):
 def test_duplicate_is_rejected(db_session, tmp_path):
     user = make_user(db_session)
     line = pub(tmp_path, "ed25519")
-    service.add_key(db_session, user_id=user.id, public_key=line)
+    service.add_key(db_session, user_id=user.id, scopes="*", public_key=line)
     with pytest.raises(service.DuplicateSshKeyException):
-        service.add_key(db_session, user_id=user.id, public_key=line)
+        service.add_key(db_session, user_id=user.id, scopes="*", public_key=line)
     assert len(service.list_keys(db_session, user_id=user.id)) == 1
 
 
 def test_comment_difference_does_not_create_a_second_key(db_session, tmp_path):
     user = make_user(db_session)
     line = pub(tmp_path, "ed25519")
-    service.add_key(db_session, user_id=user.id, public_key=line)
+    service.add_key(db_session, user_id=user.id, scopes="*", public_key=line)
     type_, blob = line.split()[:2]
     with pytest.raises(service.DuplicateSshKeyException):
         service.add_key(
-            db_session, user_id=user.id, public_key=f"{type_} {blob} someone@else"
+            db_session, user_id=user.id, scopes="*", public_key=f"{type_} {blob} someone@else"
         )
 
 
@@ -344,15 +344,15 @@ def test_two_users_may_hold_the_same_key(db_session, tmp_path):
     alice = make_user(db_session, "alice@example.com")
     bob = make_user(db_session, "bob@example.com")
     line = pub(tmp_path, "ed25519")
-    service.add_key(db_session, user_id=alice.id, public_key=line)
-    service.add_key(db_session, user_id=bob.id, public_key=line)
+    service.add_key(db_session, user_id=alice.id, scopes="*", public_key=line)
+    service.add_key(db_session, user_id=bob.id, scopes="*", public_key=line)
     assert len(service.list_keys(db_session, user_id=alice.id)) == 1
     assert len(service.list_keys(db_session, user_id=bob.id)) == 1
 
 
 def test_delete_removes_the_key(db_session, tmp_path):
     user = make_user(db_session)
-    stored = service.add_key(db_session, user_id=user.id, public_key=pub(tmp_path, "ed25519"))
+    stored = service.add_key(db_session, user_id=user.id, scopes="*", public_key=pub(tmp_path, "ed25519"))
     service.delete_key(db_session, user_id=user.id, fingerprint=stored.fingerprint)
     assert service.list_keys(db_session, user_id=user.id) == []
 
@@ -366,7 +366,7 @@ def test_delete_of_unheld_fingerprint_raises(db_session):
 def test_delete_does_not_reach_another_users_key(db_session, tmp_path):
     alice = make_user(db_session, "alice@example.com")
     bob = make_user(db_session, "bob@example.com")
-    stored = service.add_key(db_session, user_id=alice.id, public_key=pub(tmp_path, "ed25519"))
+    stored = service.add_key(db_session, user_id=alice.id, scopes="*", public_key=pub(tmp_path, "ed25519"))
     with pytest.raises(NotFoundException):
         service.delete_key(db_session, user_id=bob.id, fingerprint=stored.fingerprint)
     assert len(service.list_keys(db_session, user_id=alice.id)) == 1
@@ -374,7 +374,7 @@ def test_delete_does_not_reach_another_users_key(db_session, tmp_path):
 
 def test_no_key_outlives_its_owner(db_session, tmp_path):
     user = make_user(db_session)
-    service.add_key(db_session, user_id=user.id, public_key=pub(tmp_path, "ed25519"))
+    service.add_key(db_session, user_id=user.id, scopes="*", public_key=pub(tmp_path, "ed25519"))
     user_id = user.id
 
     db_session.execute(text("DELETE FROM \"user\" WHERE id = :id"), {"id": user_id})
@@ -389,8 +389,8 @@ def test_no_key_outlives_its_owner(db_session, tmp_path):
 def test_deleting_the_account_removes_its_keys(db_session, tmp_path):
     alice = make_user(db_session, "alice@example.com")
     bob = make_user(db_session, "bob@example.com")
-    service.add_key(db_session, user_id=alice.id, public_key=pub(tmp_path, "ed25519"))
-    service.add_key(db_session, user_id=bob.id, public_key=pub(tmp_path, "ed25519"))
+    service.add_key(db_session, user_id=alice.id, scopes="*", public_key=pub(tmp_path, "ed25519"))
+    service.add_key(db_session, user_id=bob.id, scopes="*", public_key=pub(tmp_path, "ed25519"))
 
     user_service.delete_user(db_session, user_id=alice.id)
 
@@ -412,5 +412,5 @@ def test_a_very_large_rsa_key_can_be_stored(db_session):
     assert len(line) > 2704
 
     user = make_user(db_session)
-    stored = service.add_key(db_session, user_id=user.id, public_key=line, label="huge")
+    stored = service.add_key(db_session, user_id=user.id, scopes="*", public_key=line, label="huge")
     assert stored.bits == 16384

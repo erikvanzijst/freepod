@@ -341,10 +341,16 @@ This repository is a monorepo with:
   (`session` or `bearer`), which the platform edge (app-auth's verifier) sets
   in production and the frontend sets in local dev; the caller resolves to the
   user record bound to the subject, and an unbound record holding the email is
-  adopted.
+  adopted. It authorizes on `X-Freepod-Scope`, the caller's scopes (`*` for
+  sessions and CLI tokens, unrestricted; missing means none): every route that
+  resolves a caller declares the scopes that open it with
+  `openapi_extra=requires(...)` (`app/scopes.py`), a route that declares none
+  admits only `*`, and `tests/test_route_scopes.py` pins each declaration.
+  Administrator rights need the `admin` scope too, through `deps.acts_as_admin`.
   `GET /api/me` is the session initialization endpoint. The CLI uses
   `CAELUS_USER_EMAIL` with an optional `--as-user` override. Spec:
   [platform-authentication](openspec/specs/platform-authentication/spec.md),
+  [api-scopes](openspec/specs/api-scopes/spec.md),
   [caller-identity-resolution](openspec/specs/caller-identity-resolution/spec.md),
   [user-endpoint-authorization](openspec/specs/user-endpoint-authorization/spec.md)
 

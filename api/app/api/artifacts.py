@@ -3,6 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, status
 
 from app.deps import get_current_user
+from app.scopes import DEPLOYMENTS_WRITE, requires
 from app.models import UserORM
 from app.services import artifacts as artifact_service
 from app.services.artifacts import ArtifactUploadSlot
@@ -12,6 +13,7 @@ router = APIRouter(tags=["artifacts"])
 
 @router.post(
     "/artifacts",
+    openapi_extra=requires(DEPLOYMENTS_WRITE),
     response_model=ArtifactUploadSlot,
     status_code=status.HTTP_201_CREATED,
     summary="Mint an upload slot for a project archive",

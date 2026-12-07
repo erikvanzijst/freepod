@@ -222,6 +222,7 @@ def add_key(
     *,
     user_id: int,
     public_key: str,
+    scopes: str,
     label: Optional[str] = None,
 ) -> SshKeyRead:
     parsed = parse_public_key(public_key)
@@ -254,6 +255,7 @@ def add_key(
         fingerprint=parsed.fingerprint,
         bits=parsed.bits,
         label=chosen,
+        scopes=scopes,
     )
     session.add(row)
     session.commit()

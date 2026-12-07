@@ -7,6 +7,7 @@ from sqlmodel import Session
 
 from app.db import get_session
 from app.deps import get_current_user, require_admin
+from app.scopes import ACCOUNT_WRITE, ADMINISTRATION, requires
 from app.models import (
     FeedbackCreated,
     FeedbackListRead,
@@ -25,6 +26,7 @@ ID_DESCRIPTION = "ID of the feedback submission."
 
 @router.post(
     "",
+    openapi_extra=requires(ACCOUNT_WRITE),
     response_model=FeedbackCreated,
     status_code=status.HTTP_201_CREATED,
     summary="Send feedback",
@@ -86,6 +88,7 @@ def submit_feedback(
 
 @router.get(
     "",
+    openapi_extra=requires(ADMINISTRATION),
     response_model=FeedbackListRead,
     summary="List feedback",
     response_description="One page of submissions, newest first, and the unread count.",
@@ -108,6 +111,7 @@ def list_feedback(
 
 @router.get(
     "/{feedback_id}",
+    openapi_extra=requires(ADMINISTRATION),
     response_model=FeedbackRead,
     summary="Read one feedback submission",
     responses={403: {"description": "Administrators only."}, 404: {"description": "No such feedback."}},
@@ -123,6 +127,7 @@ def get_feedback(
 
 @router.get(
     "/{feedback_id}/screenshot",
+    openapi_extra=requires(ADMINISTRATION),
     summary="Download a submission's screenshot",
     response_class=Response,
     responses={
@@ -146,6 +151,7 @@ def get_feedback_screenshot(
 
 @router.patch(
     "/{feedback_id}",
+    openapi_extra=requires(ADMINISTRATION),
     response_model=FeedbackRead,
     summary="Resolve or reopen a submission",
     responses={403: {"description": "Administrators only."}, 404: {"description": "No such feedback."}},

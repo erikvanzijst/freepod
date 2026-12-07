@@ -9,6 +9,7 @@ from sqlmodel import Session
 
 from app.db import get_session
 from app.deps import require_admin, require_self
+from app.scopes import ACCOUNT_READ, ADMINISTRATION, requires
 from app.models import UsageBucket, UsageDimension, UsageReport, UserORM
 from app.services.errors import ValidationException
 from app.services.usage import report as usage_report
@@ -115,6 +116,7 @@ def _respond(session: Session, params: UsageParams, *, user_id: int | None):
 
 @router.get(
     "",
+    openapi_extra=requires(ACCOUNT_READ),
     response_model=UsageReport,
     summary="Report an account's resource usage and its cost",
     response_description="Usage per bucket and grouped dimension, as a table.",
@@ -141,6 +143,7 @@ def get_usage(
 
 @admin_router.get(
     "",
+    openapi_extra=requires(ADMINISTRATION),
     response_model=UsageReport,
     summary="Report resource usage and its cost across every account",
     response_description="Usage per bucket and grouped dimension, as a table.",

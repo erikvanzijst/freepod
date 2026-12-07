@@ -200,8 +200,8 @@ func (f *fixture) registerKey(userID int, line string) {
 	f.t.Helper()
 	fields := strings.Fields(line)
 	f.exec(
-		`INSERT INTO user_ssh_key (user_id, key_type, public_key, fingerprint, bits, label, created_at)
-		 VALUES ($1, $2, $3, $4, 256, 'ssh-auth test', now())`,
+		`INSERT INTO user_ssh_key (user_id, key_type, public_key, fingerprint, bits, label, scopes, created_at)
+		 VALUES ($1, $2, $3, $4, 256, 'ssh-auth test', '*', now())`,
 		userID, fields[0], fields[0]+" "+fields[1], fingerprint(blob(f.t, line)))
 }
 
