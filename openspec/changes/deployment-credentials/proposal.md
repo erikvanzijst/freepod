@@ -75,7 +75,7 @@ platform side is missing.
 
 - **Depends on `api-token-scopes`**, which defines the scope names, makes the verifier
   pass a non-realm token's `scope` claim to the API, and records an SSH key's scopes.
-- **Depends on `deployment-selection`** (not yet proposed), which limits a delegate,
+- **Depends on `deployment-selection`**, which limits a delegate,
   named by its token's `azp`, and the SSH keys it adds, to its own set of deployments.
   Both must be live first.
 - **API (`api/`):**

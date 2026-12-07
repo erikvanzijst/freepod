@@ -19,7 +19,7 @@
   - The names are `<area>:read|write` for `account`, `git` and `deployments`, plus
     `admin`. They name actions, never resources.
   - An SSH key records the scopes of the credential that added it.
-- **Deployment selection (`deployment-selection`, a prerequisite, not yet proposed).**
+- **Deployment selection (`deployment-selection`, a prerequisite).**
   Which deployments a caller reaches: all of them for people, a chosen set for a
   delegate, with what a delegate creates joining its set. A delegate is named by the
   token's `azp`, here `deployment:<id>`; an SSH key a delegate adds opens what the

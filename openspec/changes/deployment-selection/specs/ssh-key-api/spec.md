@@ -28,4 +28,5 @@ for a key that does not exist. Reads SHALL show each key's delegate, or none.
 #### Scenario: A key the owner already registered
 
 - **WHEN** a caller acting through a studio adds a key the account already holds
-- **THEN** it is refused as a duplicate, and the existing key keeps its delegate
+- **THEN** it is refused as a duplicate without naming the existing key's label, and the
+  existing key keeps its delegate

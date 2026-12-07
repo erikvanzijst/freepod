@@ -13,7 +13,7 @@
   headers a client sends are stripped on every API route (`tf/app/caelus/ingress.tf`,
   `local.identity_headers`); the verifier's are passed through `authResponseHeaders`.
 - **The API** resolves the caller in `get_current_user` (`api/app/deps.py`) and checks
-  route scopes there. 30 routes carry `{deployment_id}`. Deployments are listed by
+  route scopes there. 27 routes carry `{deployment_id}`, 30 with this change's three. Deployments are listed by
   `list_deployments`, created by `create_deployment` and marked `deleting` by
   `delete_deployment` (`api/app/services/deployments.py`); rows are never removed.
 - **SSH.** `user_ssh_key` belongs to an account and records the adding caller's scopes.
@@ -52,8 +52,8 @@
 - **Why a header and not a claim in the scope list.** A delegate is an identity, not a
   permission. Mixing them would make a scope name carry a resource, which `api-scopes`
   rules out.
-- **Why `azp`.** It is the OAuth claim for the party a token was issued to, and the
-  token endpoint already sets it.
+- **Why `azp`.** It is the OAuth claim for the party a token was issued to, and
+  `deployment-credentials`' token endpoint sets it to `deployment:<id>`.
 
 ### D2. The API resolves the delegate once, and fails closed
 
@@ -76,7 +76,10 @@ on `request.state`. A request without the header is a person's.
 
   That both rows belong to one account is checked by the API on every insert. A
   composite foreign key would need a new unique constraint on `deployment` for one rule.
-- `user_ssh_key.delegate_id`: nullable UUID foreign key to `deployment`. `NULL` means a
+  Both foreign keys are `ON DELETE CASCADE`, like every other reference to
+  `deployment.id`, so a removed deployment row (tests remove them) takes its rows along.
+- `user_ssh_key.delegate_id`: nullable UUID foreign key to `deployment`,
+  `ON DELETE CASCADE`. `NULL` means a
   person added the key; existing keys get `NULL`, which is what they are. Reads show it
   as `delegate`: `deployment:<id>` or `null`.
 - **Typed storage, extensible wire form.** The header's `<kind>` prefix lets a later
@@ -109,11 +112,14 @@ on `request.state`. A request without the header is a person's.
   route, so a delegate gets `404` for its own selection. For a deployment it reaches,
   such as a studio it created, the handler refuses a caller with a delegate with `403`.
   Otherwise a delegate could create a studio and hand it the owner's other apps.
-- **Target rules:** `target_id` must be a live deployment of the same account (`404`
-  otherwise) and not `deployment_id` itself (`422`). Any deployment can have a
+- **Target rules:** for `PUT`, both the delegate and `target_id` must be live
+  deployments of the same account (`404` otherwise), so no row is added after D6's
+  cleanup; `target_id` must not be `deployment_id` itself (`422`). `DELETE` is `204`
+  whatever the target's state, as removal is idempotent. Any deployment can have a
   selection; it matters only once the deployment holds a credential.
-- **No CLI or UI yet.** The owner of a studio can call the API with `curl` and a
-  session or CLI token until the dashboard gains a control.
+- **Operator CLI parity:** `caelus delegation list|add|rm`, as for SSH keys.
+- **No tenant CLI or UI yet.** The owner of a studio can call the API with `curl` and a
+  session or CLI token until the dashboard gains a control (Settings › API access).
 
 ### D6. Deletion cleans up when it is requested
 
@@ -123,14 +129,18 @@ on `request.state`. A request without the header is a person's.
 - deletes SSH keys whose `delegate_id` is the deployment.
 
 The keys go rather than linger. A key whose delegate is gone opens nothing, and the
-owner would only see it as clutter with a studio's scopes. The foreign keys need no
-`ON DELETE` behavior, because deployment rows are never removed.
+owner would only see it as clutter with a studio's scopes. The application does this,
+because the API never removes deployment rows; the cascades (D3) cover rows removed
+otherwise.
 
 ### D7. SSH keys follow their delegate's current selection
 
 - **The API:** adding a key records the caller's delegate. A delegate's listing and
   lookups filter on `delegate_id` equal to its own, so another key is "not found" to
-  it, and it cannot delete the owner's laptop key.
+  it, and it cannot delete the owner's laptop key. A delegate's duplicate refusal
+  omits the existing key's label.
+- **Out of scope:** `account_has_ssh_key` on the SFTP read stays account-wide; only
+  the UI reads it.
 - **The resolver** gains one column in its query:
 
   ```sql

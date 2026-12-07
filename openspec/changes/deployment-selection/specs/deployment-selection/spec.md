@@ -29,7 +29,7 @@ before this change. The value SHALL have the form `<kind>:<id>`; the only kind S
 
 ### Requirement: A delegate that is not a live deployment of the account is refused
 
-The API SHALL refuse with `403` every authenticated request whose delegate is
+The API SHALL refuse with `403` every authenticated request whose delegate is empty,
 malformed, of an unknown kind, not a deployment of the caller's account, or a
 deployment being deleted or deleted.
 
@@ -129,12 +129,36 @@ keys' next connection.
 ### Requirement: Changing a selection is idempotent
 
 Adding a deployment already in a selection, or removing one not in it, SHALL succeed
-without change.
+without change. Removing a deployment that is being deleted, deleted or unknown SHALL
+succeed the same way.
 
 #### Scenario: Adding twice
 
 - **WHEN** the owner adds `shop` to their studio's selection twice
 - **THEN** both requests succeed, and the selection holds `shop` once
+
+### Requirement: Only a live deployment gains a selection or joins one
+
+Adding to a selection SHALL answer `404` when the delegate or the deployment to add is
+not a live deployment of the account: unknown, being deleted, or deleted. Reading the
+selection of a delegate being deleted SHALL return an empty selection.
+
+#### Scenario: A studio being deleted
+
+- **WHEN** the owner adds an app to a studio that is being deleted
+- **THEN** it receives `404`, and the studio's selection stays empty
+
+### Requirement: The operator CLI manages selections
+
+The operator CLI SHALL read a delegate's selection, add a deployment to it and remove one
+from it, under the same rules as the API, as `caelus delegation list`,
+`caelus delegation add` and `caelus delegation rm`.
+
+#### Scenario: An operator hands an app to a studio
+
+- **WHEN** an operator runs `caelus delegation add <studio id> <app id>` for one account's
+  deployments
+- **THEN** the app is in the studio's selection, as if the owner had added it
 
 ### Requirement: A delegate cannot read or change any selection
 
