@@ -63,6 +63,7 @@ locals {
     "X-Freepod-Jwt",
     "X-Freepod-Credential",
     "X-Freepod-Scope",
+    "X-Freepod-Delegate",
     "Remote-User",
     "X-Forwarded-User",
     "X-Forwarded-Email",
@@ -82,11 +83,11 @@ locals {
 
 # app-auth's verifier as forward-auth for the platform host (dashboard and API).
 # authResponseHeaders lists every header the verifier may set, X-Freepod-Scope
-# among them, plus Authorization, which it never sets, so Traefik deletes the
-# client's copy on the way to the API. trustForwardHeader stays unset: the
-# verifier binds sessions to X-Forwarded-Host and must get Traefik's own.
-# authRequestHeaders stays unset too, so the verifier sees every header it reads
-# (Cookie, Authorization, Accept, Sec-Fetch-*, Origin).
+# and X-Freepod-Delegate among them, plus Authorization, which it never sets, so
+# Traefik deletes the client's copy on the way to the API. trustForwardHeader
+# stays unset: the verifier binds sessions to X-Forwarded-Host and must get
+# Traefik's own. authRequestHeaders stays unset too, so the verifier sees every
+# header it reads (Cookie, Authorization, Accept, Sec-Fetch-*, Origin).
 resource "kubernetes_manifest" "platform_auth" {
   manifest = {
     apiVersion = "traefik.io/v1alpha1"
@@ -111,6 +112,7 @@ resource "kubernetes_manifest" "platform_auth" {
           "X-Forwarded-Preferred-Username",
           "X-Freepod-Credential",
           "X-Freepod-Scope",
+          "X-Freepod-Delegate",
           "Authorization",
         ]
       }

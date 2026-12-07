@@ -155,7 +155,7 @@ func wantChallenge(t *testing.T, w *httptest.ResponseRecorder, status int, chall
 
 func noIdentity(t *testing.T, w *httptest.ResponseRecorder) {
 	t.Helper()
-	for _, h := range append(identityHeaders, credentialHeader, scopeHeader, "Authorization") {
+	for _, h := range append(identityHeaders, credentialHeader, scopeHeader, delegateHeader, "Authorization") {
 		if w.Header().Get(h) != "" {
 			t.Fatalf("response sets %s", h)
 		}

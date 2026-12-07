@@ -151,7 +151,7 @@ func startEdge(t *testing.T, public ...string) *edge {
 	if len(public) > 0 {
 		address += "?p=" + publicParam(public...)
 	}
-	platformStrip := map[string]string{credentialHeader: "", "X-Freepod-Scope": ""}
+	platformStrip := map[string]string{credentialHeader: "", scopeHeader: "", delegateHeader: ""}
 	for h := range strip {
 		platformStrip[h] = ""
 	}
@@ -165,7 +165,7 @@ func startEdge(t *testing.T, public ...string) *edge {
 			"platform-strip": map[string]any{"headers": map[string]any{"customRequestHeaders": platformStrip}},
 			"platform-auth": map[string]any{"forwardAuth": map[string]any{
 				"address":             verifySrv.URL + "/verify?p=" + publicParam("^/api/products$"),
-				"authResponseHeaders": append(append([]string{"Cookie"}, identityHeaders...), credentialHeader, "X-Freepod-Scope", "Authorization"),
+				"authResponseHeaders": append(append([]string{"Cookie"}, identityHeaders...), credentialHeader, scopeHeader, delegateHeader, "Authorization"),
 			}},
 			"strip": map[string]any{"headers": map[string]any{"customRequestHeaders": strip}},
 			"auth": map[string]any{"forwardAuth": map[string]any{
@@ -397,7 +397,7 @@ func TestPlatformBehindTraefik(t *testing.T) {
 		t.Skip("starts Traefik")
 	}
 	e := startEdge(t)
-	forged := withHeaders(http.Header{credentialHeader: {"session"}, "X-Freepod-Scope": {"admin"}}, spoofed)
+	forged := withHeaders(http.Header{credentialHeader: {"session"}, scopeHeader: {"admin"}, delegateHeader: {"deployment:7c1e0000-0000-4000-8000-000000000000"}}, spoofed)
 
 	t.Run("bearer: the token and forged headers never reach the API", func(t *testing.T) {
 		tok := e.realm.sign("k1", cliClaims(time.Now()))
@@ -412,7 +412,7 @@ func TestPlatformBehindTraefik(t *testing.T) {
 		if s := got.Values(scopeHeader); len(s) != 1 || s[0] != "*" {
 			t.Errorf("API received scope %q", s)
 		}
-		for _, h := range []string{"Authorization", "X-Freepod-Jwt", "X-Freepod-Username"} {
+		for _, h := range []string{"Authorization", "X-Freepod-Jwt", "X-Freepod-Username", delegateHeader} {
 			if len(got.Values(h)) != 0 {
 				t.Errorf("%s reached the API", h)
 			}
@@ -425,6 +425,18 @@ func TestPlatformBehindTraefik(t *testing.T) {
 		got := e.upstream()
 		if resp.StatusCode != 200 || got.Get("X-Freepod-User") != "3f2a" || got.Get(credentialHeader) != "session" || len(got.Values(scopeHeader)) != 1 || got.Get(scopeHeader) != "*" {
 			t.Fatalf("%d %v", resp.StatusCode, got)
+		}
+	})
+
+	t.Run("spoofed delegate: a session request acts as a person", func(t *testing.T) {
+		sess := e.v.sessionFor(t, alice, devApex)
+		resp, _ := e.do(devApex, "GET", "/api/me", withHeaders(http.Header{"Cookie": {sessionCookie + "=" + sess}}, forged))
+		got := e.upstream()
+		if resp.StatusCode != 200 || got == nil {
+			t.Fatalf("status %d", resp.StatusCode)
+		}
+		if d := got.Values(delegateHeader); len(d) != 0 {
+			t.Errorf("API received delegate %q", d)
 		}
 	})
 

@@ -16,6 +16,7 @@ const platformSessionTTL = 12 * time.Hour
 const (
 	credentialHeader = "X-Freepod-Credential"
 	scopeHeader      = "X-Freepod-Scope"
+	delegateHeader   = "X-Freepod-Delegate"
 	// unrestricted is the scope of a session and of a realm-issued token: a
 	// person signed in through the browser holds the account's full power.
 	unrestricted = "*"

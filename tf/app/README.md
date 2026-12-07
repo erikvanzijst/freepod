@@ -202,10 +202,11 @@ holds against the API's route table.
   hours, or at once after "Sign out" of their Keycloak sessions.
 
 `platform-auth` must keep `trustForwardHeader` unset (the verifier binds
-sessions to Traefik's own `X-Forwarded-Host`) and must list `Authorization`
-and `X-Freepod-Scope` in `authResponseHeaders`, so the API receives only the
-verifier's values: the verifier sets the caller's scopes and never sets
-`Authorization`, so Traefik replaces or deletes the client's copies. See
+sessions to Traefik's own `X-Forwarded-Host`) and must list `Authorization`,
+`X-Freepod-Scope` and `X-Freepod-Delegate` in `authResponseHeaders`, so the API
+receives only the verifier's values: the verifier sets the caller's scopes and,
+for a platform-issued token, its delegate, and never sets `Authorization`, so
+Traefik replaces or deletes the client's copies. See
 `daemons/app-auth/README.md`.
 
 ## Deploy

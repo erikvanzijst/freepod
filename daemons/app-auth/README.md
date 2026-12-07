@@ -64,7 +64,10 @@ credential, and `503` while the keys have never been fetched. Unknown key IDs
 refetch the keys at most every 30 seconds. Every identified request also
 carries `X-Freepod-Credential: session` or `bearer`, and `X-Freepod-Scope: *`:
 sessions and realm tokens are unrestricted, whatever the token's own `scope`
-claim says. The API authorizes on that header. Public paths must be in
+claim says. The API authorizes on that header. `X-Freepod-Delegate` is
+reserved for the party a token of another issuer was issued to, its `azp`
+(`deployment:<uuid>`, read by `delegateClaim`); no session or realm token
+carries it, whatever its own `azp`. Public paths must be in
 canonical form (no dot or empty segments, no encoded `/`, `\` or `.`).
 
 **Logout** (`/.freepod/auth/logout?rd=…`) clears the app host's session, then
@@ -127,10 +130,10 @@ each with a test that fails when one side moves:
    build, pin the same vectors.
 5. **The platform's middlewares** (`tf/app/caelus/ingress.tf`): `strip-identity`
    first on every API route, and `platform-auth` listing `identityHeaders` plus
-   `X-Freepod-Credential`, `X-Freepod-Scope` and `Authorization` in
-   `authResponseHeaders` (the verifier never sets `Authorization`, so Traefik
-   deletes the client's copy), with `trustForwardHeader` unset. `traefik_test.go`
-   runs the same configuration.
+   `X-Freepod-Credential`, `X-Freepod-Scope`, `X-Freepod-Delegate` and
+   `Authorization` in `authResponseHeaders` (the verifier never sets
+   `Authorization`, so Traefik deletes the client's copy), with
+   `trustForwardHeader` unset. `traefik_test.go` runs the same configuration.
 
 ## Keys
 
