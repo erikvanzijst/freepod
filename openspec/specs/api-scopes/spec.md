@@ -1,12 +1,12 @@
-# Spec Delta
+# api-scopes Specification
 
 ## Purpose
-
 What an authenticated caller may do on the Freepod API beyond being who they are: the
 scopes a request carries, the routes each scope opens, and how the API refuses a
-request its scopes do not cover.
+request its scopes do not cover. Scopes name actions only; which resources a caller
+reaches is not part of them.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Every authenticated caller has a set of scopes
 
@@ -27,14 +27,15 @@ SHALL be ignored.
 
 #### Scenario: An unknown scope
 
-- **WHEN** a request carries `X-Freepod-Scope: deployments:custom:write billing:read`
-- **THEN** it is authorized as if it carried `deployments:custom:write` alone
+- **WHEN** a request carries `X-Freepod-Scope: deployments:write billing:read`
+- **THEN** it is authorized as if it carried `deployments:write` alone
 
 ### Requirement: Scopes name an area and an action, and write implies read
 
 Scope names SHALL have the form `<area>:read` or `<area>:write`, except `admin`. The
-areas SHALL be `account`, `git`, `deployments` and `deployments:custom`. A `write` scope
-SHALL open everything its area's `read` scope opens.
+areas SHALL be `account`, `git` and `deployments`. No scope SHALL name a product or any
+other kind of resource. A `write` scope SHALL open everything its area's `read` scope
+opens.
 
 #### Scenario: Write includes read
 
@@ -84,7 +85,7 @@ delete the account, connect or disconnect GitHub, and submit feedback.
 
 #### Scenario: Accepting new terms needs account write
 
-- **WHEN** a caller with `deployments:custom:write` but no account scope posts to
+- **WHEN** a caller with `deployments:write` but no account scope posts to
   `/api/me/tos-acceptance`
 - **THEN** it receives `403` naming `account:write`
 
@@ -93,11 +94,11 @@ delete the account, connect or disconnect GitHub, and submit feedback.
 - **WHEN** a caller with `account:read` reads the account's usage
 - **THEN** it succeeds
 
-### Requirement: The deployment read scopes cover descriptions of deployments and keys
+### Requirement: The deployment read scope covers descriptions of deployments and keys
 
-`deployments:read` or `deployments:custom:read` SHALL be required to read deployments,
-their releases, builds, build logs and linked source, to check a hostname
-(`GET /api/hostnames/{value}`), and to read the account's SSH keys.
+`deployments:read` SHALL be required to read deployments, their releases, builds, build
+logs and linked source, to check a hostname (`GET /api/hostnames/{value}`), and to read
+the account's SSH keys.
 
 #### Scenario: A read-only caller reads a deployment
 
@@ -107,73 +108,43 @@ their releases, builds, build logs and linked source, to check a hostname
 #### Scenario: No deployment scope
 
 - **WHEN** a caller with only `git:write` lists the account's deployments
-- **THEN** it receives `403` naming the deployment read scopes
+- **THEN** it receives `403` naming `deployments:read`
 
-### Requirement: The deployment write scopes cover changes and secret-bearing reads
+### Requirement: The deployment write scope covers changes and secret-bearing reads
 
-`deployments:write` or `deployments:custom:write` SHALL be required for every other
-route under `/api/users/{user_id}/deployments` and `/api/users/{user_id}/ssh-keys`,
-and for `POST /api/artifacts`. These include the reads of variables, of database,
-bucket and SFTP credentials, of application and HTTP logs, and of access lists.
+`deployments:write` SHALL be required for every other route under
+`/api/users/{user_id}/deployments` and `/api/users/{user_id}/ssh-keys`, and for
+`POST /api/artifacts`. These include the reads of variables, of database, bucket and
+SFTP credentials, of application and HTTP logs, and of access lists.
 
-#### Scenario: Deploying with the narrow write scope
+#### Scenario: Deploying with the write scope
 
-- **WHEN** a caller with only `deployments:custom:write` uploads an artifact, creates a
-  `custom` deployment and starts a build for it
+- **WHEN** a caller with only `deployments:write` uploads an artifact, creates a
+  deployment and starts a build for it
 - **THEN** each request succeeds
 
 #### Scenario: A read-only caller cannot stop an app
 
 - **WHEN** a caller with only `deployments:read` stops a deployment
-- **THEN** it receives `403` naming `deployments:write` and `deployments:custom:write`
+- **THEN** it receives `403` naming `deployments:write`
 
 #### Scenario: A read-only caller cannot read the logs
 
 - **WHEN** a caller with only `deployments:read` requests a deployment's log
 - **THEN** it receives `403`
 
-### Requirement: The custom deployment scopes reach only custom deployments
-
-A `deployments:custom` scope SHALL open a route only for deployments of the product
-whose slug is `custom`. A caller holding neither `deployments:read` nor
-`deployments:write` SHALL see only `custom` deployments: listings omit the others, and
-a route naming one answers `404` as if it did not exist. For a deployment the caller
-can see, the route's scope check SHALL apply, answering `403` when only a
-`deployments:custom` scope would open the route.
-
-#### Scenario: A studio's agent lists deployments
-
-- **WHEN** an account owns a `custom` deployment, a Nextcloud and an App Studio, and a
-  caller with only `deployments:custom:write` lists its deployments
-- **THEN** the listing holds the `custom` deployment only
-
-#### Scenario: Deleting a Nextcloud is not possible
-
-- **WHEN** a caller with only `deployments:custom:write` deletes the account's Nextcloud
-- **THEN** it receives `404`, and the Nextcloud is untouched
-
-#### Scenario: Read everything, change only custom
-
-- **WHEN** a caller with `deployments:read` and `deployments:custom:write` reads the
-  account's Nextcloud and then stops it
-- **THEN** the read succeeds and the stop receives `403` naming `deployments:write`
-
-#### Scenario: Creating another product
-
-- **WHEN** a caller with only `deployments:custom:write` creates a deployment of Nextcloud
-- **THEN** it receives `403` naming `deployments:write`
-
 ### Requirement: The git scopes cover the GitHub integration's use
 
 `git:read` SHALL open the account's Git connections, GitHub installations and
 repository list. `git:write` SHALL be required to create repositories, mint Git
-credentials, and, together with a deployment write scope, link a repository to a
-deployment, since building a repository reads its code. Connecting and disconnecting GitHub SHALL need `account:write` instead.
+credentials, and, together with `deployments:write`, link a repository to a
+deployment, since building a repository reads its code. Connecting and disconnecting
+GitHub SHALL need `account:write` instead.
 
 #### Scenario: Linking a repository needs git write
 
-- **WHEN** a caller with `deployments:custom:write` but no git scope links a GitHub
-  repository to one of its `custom` deployments
+- **WHEN** a caller with `deployments:write` but no git scope links a GitHub repository
+  to one of the account's deployments
 - **THEN** it receives `403` naming `git:write`
 
 #### Scenario: Minting a Git credential
@@ -205,8 +176,8 @@ resources needs `admin` and the area scope the route needs.
 
 - **WHEN** an administrator's caller with only `admin` reads another account's
   deployment
-- **THEN** it receives `403` naming the deployment read scopes, while admin-only routes
-  are open to it
+- **THEN** it receives `403` naming `deployments:read`, while admin-only routes are open
+  to it
 
 #### Scenario: An administrator's session
 

@@ -220,16 +220,18 @@ timeout and continue to obtain access tokens without re-prompting the user.
 
 ### Requirement: Token authentication grants no more than a browser session
 
-The system SHALL treat a bearer-authenticated request as equivalent in privilege
-to a browser session for the same user. Access tokens SHALL NOT be presented as
-carrying narrower authority, because the API authorizes on user identity alone
-and has no notion of OAuth scopes.
+The system SHALL treat a request authenticated by a realm-issued access token as equivalent in privilege to a browser session for the same user: both are unrestricted under `api-scopes`, whatever scopes the realm put in the token. Narrower authority SHALL come only from tokens the platform itself issues with a narrower grant.
 
 #### Scenario: Authorization is identical to a session
 
-- **WHEN** the same user acts through a bearer token and through a browser
+- **WHEN** the same user acts through a realm-issued bearer token and through a browser
   session
 - **THEN** both are authorized for exactly the same set of operations
+
+#### Scenario: The realm's scope claim is not a grant
+
+- **WHEN** a realm-issued access token carries `scope: openid email profile`
+- **THEN** the request is authorized as unrestricted
 
 #### Scenario: Revocation is available to the user
 

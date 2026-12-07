@@ -15,21 +15,17 @@ have to choose a grant.
   realm-issued bearer tokens carry `*`, unrestricted; a token issued by the platform
   carries the scopes in its `scope` claim. The header stops being reserved.
 - A first scope vocabulary of `<area>:read` and `<area>:write` for the areas `account`,
-  `git`, `deployments` and `deployments:custom`, plus `admin`. Write implies read. Reads
+  `git` and `deployments`, plus `admin`. Scopes name actions only; which deployments a
+  caller reaches is left to a later deployment-selection change. Write implies read. Reads
   whose response holds secrets or other people's data (variables, credentials, logs,
   access lists) need write. A few identity reads need no scope.
 - The API authorizes every authenticated route on the caller's scopes, deny by default:
   a route that declares no requirement admits only unrestricted callers, and a test
   requires every route to declare one.
-- The `deployments:custom` scopes reach only deployments of the `custom` product: other
-  deployments are absent from their listings and answer `404`.
 - Administration needs the `admin` scope as well as an admin account, including the
   admin override on user resources.
-- An SSH key keeps the scopes of the credential that added it, and those scopes decide
-  at connection time which deployments it opens: a key added with
-  `deployments:custom:write` opens only `custom` deployments, and the SSH resolver
-  enforces that. A token without deployment read or write access sees and deletes only
-  keys that reach no further than `custom`.
+- An SSH key records the scopes of the credential that added it, so that a later
+  change can derive what a delegate's key opens. What a key opens does not change yet.
 - Nobody's access changes: no credential the platform issues today is restricted.
 
 ## Capabilities
@@ -37,8 +33,7 @@ have to choose a grant.
 ### New Capabilities
 
 - `api-scopes`: the scope vocabulary, which routes each scope opens, the
-  deny-by-default rule, the `custom` deployment restriction, and how the API answers a
-  missing scope.
+  deny-by-default rule, and how the API answers a missing scope.
 
 ### Modified Capabilities
 
@@ -48,12 +43,8 @@ have to choose a grant.
   need the `admin` scope.
 - `oauth2-token-auth`: realm-issued CLI tokens are unrestricted; the statement that the
   API has no notion of scopes goes.
-- `ssh-key-data-model`: a key keeps the scopes of the credential that added it, and
-  those scopes decide which deployments it opens.
-- `ssh-key-api`: adding a key stores the caller's scopes; a caller without deployment
-  read or write access sees and deletes only keys that reach `custom` deployments only;
-  reads show the scopes.
-- `ssh-auth-resolver`: a key opens only the deployments its scopes reach.
+- `ssh-key-data-model`: a key keeps the scopes of the credential that added it.
+- `ssh-key-api`: adding a key stores the caller's scopes; reads show them.
 
 ## Impact
 
@@ -61,11 +52,10 @@ have to choose a grant.
   tokens, and from the `scope` claim for tokens of other issuers once a later change
   adds one.
 - **API** (`api/app/deps.py`, every router): the caller's scopes, route declarations,
-  the deployment restriction, the effective admin check, a convention test over every
+  the effective admin check, a convention test over every
   route, and the test fixtures' headers.
 - **Database**: a `scopes` column on `user_ssh_key`, backfilled with `*` (migration).
-- **ssh-auth** (`daemons/ssh-auth`): the resolver query reads the deployment's product;
-  its role gains column-level `SELECT` on `product_template_version` and `product`.
+- **ssh-auth**: no change.
 - **UI**: the SSH keys list shows a key's scopes when they are not `*`.
 - **No CLI change.** A refusal is the API's JSON `403`, which the CLI already reports as
   a permission error.

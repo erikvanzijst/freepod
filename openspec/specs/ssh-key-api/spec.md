@@ -55,7 +55,7 @@ The scheme MUST behave identically whether an intermediary forwards the separato
 - **THEN** the response reports that no such key exists, and no other key is affected
 
 ### Requirement: Reads return one representation, and never private key material
-A read MUST return, for each key, its fingerprint, label, key type, size in bits, public key body and registration time. It MUST NOT return private key material under any circumstance, since none is ever stored.
+A read MUST return, for each key, its fingerprint, label, key type, size in bits, public key body, registration time and scopes, as stored. It MUST NOT return private key material under any circumstance, since none is ever stored.
 
 The representation MUST be identical across listing, adding and reading a single key, so that a client can compare what it holds against what is registered without special-casing the path it arrived by.
 
@@ -72,6 +72,10 @@ The public key body MUST be returned in its normalized `<type> <blob>` form, wit
 #### Scenario: The returned body omits the comment
 - **WHEN** a user registers a key carrying a trailing comment and then reads it back
 - **THEN** the returned public key body is the type and blob only, and the comment appears as the label instead
+
+#### Scenario: The scopes are visible
+- **WHEN** the owner lists keys that include one added by a studio's agent
+- **THEN** that key's scopes read `deployments:write git:write`, and the owner's own keys' read `*`
 
 ### Requirement: Authorization follows the platform's user-resource rules, with adds restricted to the owner
 Reading and deleting an account's keys MUST follow the platform's existing user-resource authorization: the owning user may do both, administrators may do both for any account, and any other caller MUST be refused with the platform's standard authorization error.
@@ -132,3 +136,24 @@ The `caelus` operator CLI MUST offer the same key operations as the REST API, wi
 #### Scenario: Same validation on both paths
 - **WHEN** an invalid key is submitted through the `caelus` CLI
 - **THEN** it is rejected for the same reason the API would have rejected it
+
+### Requirement: A key carries the scopes of the caller that added it
+
+Adding a key SHALL store the caller's scopes with it, as `ssh-key-data-model` defines.
+A submission SHALL NOT supply scopes of its own.
+
+#### Scenario: A scoped caller adds a key
+
+- **WHEN** a caller with only `deployments:write git:write` adds a key
+- **THEN** the stored key's scopes are `deployments:write git:write`
+
+#### Scenario: A submission names scopes
+
+- **WHEN** a submission includes a `scopes` field
+- **THEN** it is refused as a submission that supplies a derived field
+
+#### Scenario: A key already registered with broader scopes
+
+- **WHEN** a caller with only `deployments:write` adds a key the account already holds
+  with scopes `*`
+- **THEN** it is refused as a duplicate, and the existing key keeps its scopes

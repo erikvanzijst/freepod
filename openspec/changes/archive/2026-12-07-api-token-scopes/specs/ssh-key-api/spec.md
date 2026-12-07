@@ -2,16 +2,15 @@
 
 ## ADDED Requirements
 
-### Requirement: A key added by a scoped caller carries the caller's scopes
+### Requirement: A key carries the scopes of the caller that added it
 
 Adding a key SHALL store the caller's scopes with it, as `ssh-key-data-model` defines.
 A submission SHALL NOT supply scopes of its own.
 
-#### Scenario: A studio's agent adds a key
+#### Scenario: A scoped caller adds a key
 
-- **WHEN** a caller with only `deployments:custom:write git:write` adds a key
-- **THEN** the stored key's scopes are `deployments:custom:write git:write`, and it opens
-  only `custom` deployments
+- **WHEN** a caller with only `deployments:write git:write` adds a key
+- **THEN** the stored key's scopes are `deployments:write git:write`
 
 #### Scenario: A submission names scopes
 
@@ -20,31 +19,9 @@ A submission SHALL NOT supply scopes of its own.
 
 #### Scenario: A key already registered with broader scopes
 
-- **WHEN** a caller with only `deployments:custom:write` adds a key the account already
-  holds with scopes `*`
+- **WHEN** a caller with only `deployments:write` adds a key the account already holds
+  with scopes `*`
 - **THEN** it is refused as a duplicate, and the existing key keeps its scopes
-
-### Requirement: A custom-only caller sees and deletes only keys that reach custom deployments only
-
-A key reaches beyond `custom` deployments when its scopes are `*` or include
-`deployments:write`. For a caller holding neither `deployments:read` nor
-`deployments:write`, the collection SHALL omit such keys, and reading or deleting one
-SHALL answer as for a key that does not exist. A caller that can see such a key SHALL
-need `deployments:write` to delete it, and SHALL otherwise receive `403` naming
-`deployments:write`.
-
-#### Scenario: The agent cannot revoke the owner's laptop key
-
-- **WHEN** a caller with only `deployments:custom:write` deletes a key whose scopes are
-  `*`
-- **THEN** it receives the not-found answer, and the key remains
-
-#### Scenario: A caller that reads everything
-
-- **WHEN** a caller with `deployments:read` and `deployments:custom:write` lists the keys
-- **THEN** the listing holds every key of the account
-- **AND** deleting a key whose scopes are `*` receives `403` naming `deployments:write`,
-  while deleting one whose scopes are `deployments:custom:write git:write` succeeds
 
 ## MODIFIED Requirements
 
@@ -69,4 +46,4 @@ The public key body MUST be returned in its normalized `<type> <blob>` form, wit
 
 #### Scenario: The scopes are visible
 - **WHEN** the owner lists keys that include one added by a studio's agent
-- **THEN** that key's scopes read `deployments:custom:write git:write`, and the owner's own keys' read `*`
+- **THEN** that key's scopes read `deployments:write git:write`, and the owner's own keys' read `*`
