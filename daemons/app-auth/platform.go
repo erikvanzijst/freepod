@@ -13,7 +13,13 @@ import (
 // gate (platform-authentication D4).
 const platformSessionTTL = 12 * time.Hour
 
-const credentialHeader = "X-Freepod-Credential"
+const (
+	credentialHeader = "X-Freepod-Credential"
+	scopeHeader      = "X-Freepod-Scope"
+	// unrestricted is the scope of a session and of a realm-issued token: a
+	// person signed in through the browser holds the account's full power.
+	unrestricted = "*"
+)
 
 // platform is the platform's own host (the dashboard and its API), known from
 // configuration and never from the database.
@@ -91,6 +97,7 @@ func (v *verifier) admit(w http.ResponseWriter, h http.Header, sess *session, cr
 	if sess != nil {
 		setIdentity(w.Header(), *sess)
 		w.Header().Set(credentialHeader, credential)
+		w.Header().Set(scopeHeader, unrestricted)
 	}
 	w.WriteHeader(http.StatusOK)
 }

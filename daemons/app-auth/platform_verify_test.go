@@ -155,7 +155,7 @@ func wantChallenge(t *testing.T, w *httptest.ResponseRecorder, status int, chall
 
 func noIdentity(t *testing.T, w *httptest.ResponseRecorder) {
 	t.Helper()
-	for _, h := range append(identityHeaders, credentialHeader, "X-Freepod-Scope", "Authorization") {
+	for _, h := range append(identityHeaders, credentialHeader, scopeHeader, "Authorization") {
 		if w.Header().Get(h) != "" {
 			t.Fatalf("response sets %s", h)
 		}
@@ -177,16 +177,26 @@ func TestPlatformBearerValid(t *testing.T) {
 	want := map[string]string{
 		"X-Freepod-User": "b0b", "Remote-User": "b0b", "X-Forwarded-User": "b0b",
 		"X-Freepod-Email": "bob@example.com", "X-Forwarded-Email": "bob@example.com",
-		"X-Freepod-Name": "Bob%20B%C3%B8b", credentialHeader: "bearer",
+		"X-Freepod-Name": "Bob%20B%C3%B8b", credentialHeader: "bearer", scopeHeader: "*",
 	}
 	for k, val := range want {
 		if got := w.Header().Get(k); got != val {
 			t.Errorf("%s = %q, want %q", k, got, val)
 		}
 	}
-	for _, h := range []string{"X-Freepod-Username", "X-Forwarded-Preferred-Username", "Authorization", "X-Freepod-Scope"} {
+	for _, h := range []string{"X-Freepod-Username", "X-Forwarded-Preferred-Username", "Authorization"} {
 		if w.Header().Get(h) != "" {
 			t.Errorf("response sets %s", h)
+		}
+	}
+}
+
+func TestPlatformBearerScopeClaimIsNoGrant(t *testing.T) {
+	v, _, _, r := newPlatformVerifier(t, "")
+	for _, claim := range []any{"openid email profile", "git:read", 42} {
+		w := v.do(api(bearer(r.sign("k1", with(cliClaims(t0), "scope", claim))), "/api/me"))
+		if w.Code != 200 || w.Header().Get(scopeHeader) != "*" {
+			t.Errorf("scope claim %v: %d, scope %q", claim, w.Code, w.Header().Get(scopeHeader))
 		}
 	}
 }
@@ -377,8 +387,8 @@ func TestPlatformSessions(t *testing.T) {
 	v, _, c, _ := newPlatformVerifier(t, "freepod-dev")
 	cookie := sessionCookie + "=" + v.sessionFor(t, session{Sub: "3f2a", Email: "alice@example.com", Name: "Alice", Handle: "alice"}, devApex)
 	w := v.do(api(cookieHeader(cookie, "theme=dark"), "/api/me"))
-	if w.Code != 200 || w.Header().Get(credentialHeader) != "session" || w.Header().Get("X-Freepod-Username") != "alice" || w.Header().Get("Cookie") != "theme=dark" {
-		t.Fatalf("%d credential %q cookie %q", w.Code, w.Header().Get(credentialHeader), w.Header().Get("Cookie"))
+	if w.Code != 200 || w.Header().Get(credentialHeader) != "session" || w.Header().Get(scopeHeader) != "*" || w.Header().Get("X-Freepod-Username") != "alice" || w.Header().Get("Cookie") != "theme=dark" {
+		t.Fatalf("%d credential %q scope %q cookie %q", w.Code, w.Header().Get(credentialHeader), w.Header().Get(scopeHeader), w.Header().Get("Cookie"))
 	}
 
 	t.Run("a tenant session is no platform session", func(t *testing.T) {

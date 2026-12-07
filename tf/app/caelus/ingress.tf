@@ -81,9 +81,9 @@ locals {
 }
 
 # app-auth's verifier as forward-auth for the platform host (dashboard and API).
-# authResponseHeaders lists every header the verifier may set, plus
-# Authorization and X-Freepod-Scope, which it never sets, so Traefik deletes
-# the client's copies on the way to the API. trustForwardHeader stays unset: the
+# authResponseHeaders lists every header the verifier may set, X-Freepod-Scope
+# among them, plus Authorization, which it never sets, so Traefik deletes the
+# client's copy on the way to the API. trustForwardHeader stays unset: the
 # verifier binds sessions to X-Forwarded-Host and must get Traefik's own.
 # authRequestHeaders stays unset too, so the verifier sees every header it reads
 # (Cookie, Authorization, Accept, Sec-Fetch-*, Origin).

@@ -409,7 +409,10 @@ func TestPlatformBehindTraefik(t *testing.T) {
 		if got.Get("X-Freepod-User") != "b0b" || len(got.Values("X-Freepod-User")) != 1 || got.Get(credentialHeader) != "bearer" {
 			t.Fatalf("API received user %q credential %q", got.Values("X-Freepod-User"), got.Values(credentialHeader))
 		}
-		for _, h := range []string{"Authorization", "X-Freepod-Scope", "X-Freepod-Jwt", "X-Freepod-Username"} {
+		if s := got.Values(scopeHeader); len(s) != 1 || s[0] != "*" {
+			t.Errorf("API received scope %q", s)
+		}
+		for _, h := range []string{"Authorization", "X-Freepod-Jwt", "X-Freepod-Username"} {
 			if len(got.Values(h)) != 0 {
 				t.Errorf("%s reached the API", h)
 			}
@@ -420,7 +423,7 @@ func TestPlatformBehindTraefik(t *testing.T) {
 		sess := e.v.sessionFor(t, alice, devApex)
 		resp, _ := e.do(devApex, "GET", "/api/me", withHeaders(http.Header{"Cookie": {sessionCookie + "=" + sess}}, forged))
 		got := e.upstream()
-		if resp.StatusCode != 200 || got.Get("X-Freepod-User") != "3f2a" || got.Get(credentialHeader) != "session" || len(got.Values("X-Freepod-Scope")) != 0 {
+		if resp.StatusCode != 200 || got.Get("X-Freepod-User") != "3f2a" || got.Get(credentialHeader) != "session" || len(got.Values(scopeHeader)) != 1 || got.Get(scopeHeader) != "*" {
 			t.Fatalf("%d %v", resp.StatusCode, got)
 		}
 	})

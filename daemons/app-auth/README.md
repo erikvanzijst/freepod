@@ -62,7 +62,9 @@ Refusals follow RFC 6750: `401` with `error="invalid_token"`, `403` with
 `error="insufficient_scope"` for the group, `401` without an error code for no
 credential, and `503` while the keys have never been fetched. Unknown key IDs
 refetch the keys at most every 30 seconds. Every identified request also
-carries `X-Freepod-Credential: session` or `bearer`. Public paths must be in
+carries `X-Freepod-Credential: session` or `bearer`, and `X-Freepod-Scope: *`:
+sessions and realm tokens are unrestricted, whatever the token's own `scope`
+claim says. The API authorizes on that header. Public paths must be in
 canonical form (no dot or empty segments, no encoded `/`, `\` or `.`).
 
 **Logout** (`/.freepod/auth/logout?rd=…`) clears the app host's session, then
@@ -126,7 +128,8 @@ each with a test that fails when one side moves:
 5. **The platform's middlewares** (`tf/app/caelus/ingress.tf`): `strip-identity`
    first on every API route, and `platform-auth` listing `identityHeaders` plus
    `X-Freepod-Credential`, `X-Freepod-Scope` and `Authorization` in
-   `authResponseHeaders`, with `trustForwardHeader` unset. `traefik_test.go`
+   `authResponseHeaders` (the verifier never sets `Authorization`, so Traefik
+   deletes the client's copy), with `trustForwardHeader` unset. `traefik_test.go`
    runs the same configuration.
 
 ## Keys

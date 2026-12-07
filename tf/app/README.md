@@ -203,8 +203,9 @@ holds against the API's route table.
 
 `platform-auth` must keep `trustForwardHeader` unset (the verifier binds
 sessions to Traefik's own `X-Forwarded-Host`) and must list `Authorization`
-and `X-Freepod-Scope` in `authResponseHeaders`: the verifier never sets them,
-so Traefik deletes the client's copies before the API. See
+and `X-Freepod-Scope` in `authResponseHeaders`, so the API receives only the
+verifier's values: the verifier sets the caller's scopes and never sets
+`Authorization`, so Traefik replaces or deletes the client's copies. See
 `daemons/app-auth/README.md`.
 
 ## Deploy
