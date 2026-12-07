@@ -1,0 +1,167 @@
+# Spec Delta
+
+## Purpose
+
+Which of an account's deployments a caller reaches. A person reaches all of them. A
+delegate, software the owner set up to act for them, reaches only the deployments in
+its selection. Scopes (`api-scopes`) say what a caller may do; the selection says
+which deployments that applies to.
+
+## ADDED Requirements
+
+### Requirement: A caller acts either as a person or through a delegate
+
+The API SHALL take a caller's delegate from `X-Freepod-Delegate`. A request without the
+header SHALL be a person's, and SHALL reach every deployment its account may use, as
+before this change. The value SHALL have the form `<kind>:<id>`; the only kind SHALL be
+`deployment`, naming the deployment whose credential the caller holds.
+
+#### Scenario: A person
+
+- **WHEN** a request carries no `X-Freepod-Delegate`
+- **THEN** every deployment of the caller's account is reachable, subject to scopes
+
+#### Scenario: A deployment's credential
+
+- **WHEN** a request carries `X-Freepod-Delegate: deployment:7c1e…`
+- **THEN** the caller acts through the deployment `7c1e…` and reaches only its
+  selection
+
+### Requirement: A delegate that is not a live deployment of the account is refused
+
+The API SHALL refuse with `403` every authenticated request whose delegate is
+malformed, of an unknown kind, not a deployment of the caller's account, or a
+deployment being deleted or deleted.
+
+#### Scenario: The studio was deleted
+
+- **WHEN** a studio is deleted while a token it obtained is still valid, and the token
+  is used
+- **THEN** every request with it receives `403`
+
+#### Scenario: An unknown kind
+
+- **WHEN** a request carries `X-Freepod-Delegate: token:42`
+- **THEN** it receives `403`
+
+### Requirement: A delegate reaches only the deployments in its selection
+
+A delegate's selection SHALL be a set of deployments of the same account. For a caller
+acting through a delegate, a deployment outside the selection SHALL be treated as
+nonexistent: every route that names it SHALL answer `404`, as for a deployment that
+does not exist, and every listing SHALL omit it. A selection SHALL never mean every
+deployment.
+
+#### Scenario: Another of the owner's apps
+
+- **WHEN** the owner runs a Nextcloud, and a caller acting through their studio reads,
+  stops or deletes it
+- **THEN** each request receives `404`
+
+#### Scenario: The listing
+
+- **WHEN** a caller acting through a studio whose selection holds `blog` lists the
+  owner's deployments
+- **THEN** the listing holds `blog` only
+
+#### Scenario: Scopes still apply
+
+- **WHEN** a caller acting through a delegate with only `deployments:read` stops a
+  deployment in its selection
+- **THEN** it receives `403` naming `deployments:write`
+
+### Requirement: A delegate's own deployment is never in its selection
+
+A delegate SHALL NOT reach the deployment it acts for, and no request SHALL add that
+deployment to its own selection.
+
+#### Scenario: A studio reads itself
+
+- **WHEN** a caller acting through a studio reads the studio's own deployment, its
+  variables or its access list
+- **THEN** each request receives `404`
+
+#### Scenario: The owner selects the studio for itself
+
+- **WHEN** the owner adds a studio to its own selection
+- **THEN** the request is refused with `422`
+
+### Requirement: What a delegate creates joins its selection
+
+When a caller acting through a delegate creates a deployment, the deployment SHALL join
+the delegate's selection in the same transaction that creates it.
+
+#### Scenario: The agent deploys an app
+
+- **WHEN** a caller acting through a studio creates the deployment `blog`
+- **THEN** `blog` is in the studio's selection, and the caller can read, build, stop and
+  delete it
+
+#### Scenario: A new studio
+
+- **WHEN** a studio has just been created
+- **THEN** its selection is empty
+
+### Requirement: The owner changes a delegate's selection
+
+The API SHALL let a person, and only a person, read a delegate's selection, add one of
+the account's other deployments to it, and remove one from it, under
+`/api/users/{user_id}/deployments/{deployment_id}/delegation`, where `{deployment_id}`
+names the delegate. Reading SHALL need `deployments:read` and changing
+`deployments:write`. A change SHALL take effect on the delegate's next request and its
+keys' next connection.
+
+#### Scenario: The owner hands an app to their studio
+
+- **WHEN** the owner adds their existing deployment `shop` to their studio's selection
+- **THEN** a caller acting through the studio can read and change `shop`
+
+#### Scenario: The owner takes it back
+
+- **WHEN** the owner removes `shop` from the studio's selection
+- **THEN** the studio's next request naming `shop` receives `404`
+
+#### Scenario: Reading the selection
+
+- **WHEN** the owner reads a studio's selection
+- **THEN** the response lists the selected deployments by id
+
+### Requirement: Changing a selection is idempotent
+
+Adding a deployment already in a selection, or removing one not in it, SHALL succeed
+without change.
+
+#### Scenario: Adding twice
+
+- **WHEN** the owner adds `shop` to their studio's selection twice
+- **THEN** both requests succeed, and the selection holds `shop` once
+
+### Requirement: A delegate cannot read or change any selection
+
+A caller acting through a delegate SHALL NOT read, add to or remove from any selection;
+its own listing already says what it reaches. A request for the selection of a
+deployment it reaches SHALL receive `403`; one
+naming any other deployment, its own included, SHALL receive `404` like every route
+naming a deployment outside its selection.
+
+#### Scenario: A studio the agent created
+
+- **WHEN** a caller acting through studio A, which created studio B, adds the owner's
+  Nextcloud to B's selection
+- **THEN** it receives `403`, and B's selection is unchanged
+
+#### Scenario: A studio widens its own selection
+
+- **WHEN** a caller acting through a studio adds the owner's Nextcloud to the studio's
+  own selection
+- **THEN** it receives `404`, and the selection is unchanged
+
+### Requirement: A deployment leaves every selection when it is deleted
+
+When a deployment is deleted, it SHALL leave every selection that holds it, and its own
+selection SHALL be emptied.
+
+#### Scenario: An app the studio built is deleted
+
+- **WHEN** the owner deletes `blog`, which is in their studio's selection
+- **THEN** the studio's selection no longer holds it

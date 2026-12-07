@@ -65,13 +65,13 @@
 
 - [ ] 4.1 Parse `APP_AUTH_PLATFORM_TOKEN_KEYS` (PEM public keys) at start, keyed by RFC 7638 thumbprint, failing start on an unparsable value. Derive the API issuer from `APP_AUTH_PLATFORM_URL` (design D7). Verify with config tests.
 - [ ] 4.2 In `bearerVerifier.verify`, route a token by `kid` (design D7, D8):
-  - an API key requires the API issuer, and its scopes come from the `scope` claim through `api-token-scopes`' parser;
+  - an API key requires the API issuer, its scopes come from the `scope` claim through `api-token-scopes`' parser, and its delegate (`X-Freepod-Delegate`) from the `azp` claim through `deployment-selection`'s parser;
   - anything else takes the realm path, requires the realm's issuer, and gets `*`;
   - the remaining checks are shared, and the group gate applies to the realm path only;
   - both admit as `bearer`.
 
   Verify with Go tests:
-  - a valid API token is admitted with `X-Freepod-Credential: bearer` and `X-Freepod-Scope: deployments:write git:write`;
+  - a valid API token is admitted with `X-Freepod-Credential: bearer`, `X-Freepod-Scope: deployments:write git:write` and `X-Freepod-Delegate: deployment:<id>`, and a realm token with no `X-Freepod-Delegate`;
   - an API-key token with the realm's `iss`, and a realm-key token with the API's `iss`, are both refused `invalid_token`;
   - an API token with `scope: "*"` is refused;
   - an expired or wrong-audience API token is refused;
