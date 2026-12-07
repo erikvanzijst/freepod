@@ -49,7 +49,7 @@ RUN npm install -g @opencode/cli@${OPENCODE_VERSION} \
  && npm cache clean --force
 
 # Playwright's MCP server, for the agent to open and inspect the app in a
-# headless browser; opencode starts it (`mcp` in opencode.json). The browser is
+# headless browser; appstudio-reaper runs it. The browser is
 # the one this exact version expects, installed with its own command.
 ARG PLAYWRIGHT_MCP_VERSION=0.0.83
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright

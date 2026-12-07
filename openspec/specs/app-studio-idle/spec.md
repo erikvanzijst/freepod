@@ -32,7 +32,7 @@ A studio SHALL count as idle once, for 30 minutes, no browser has been connected
 
 ### Requirement: An idle studio stops what was left running
 
-When a studio becomes idle it SHALL stop PostgreSQL, Garage and every process left running in the background after the command that started it ended, whichever app or command started it, and SHALL stop the agent's Playwright MCP servers and browsers. opencode, its sessions and its open terminals SHALL keep running.
+When a studio becomes idle it SHALL stop PostgreSQL, Garage and every process left running in the background after the command that started it ended, whichever app or command started it, and SHALL stop the agent's Playwright MCP server and browser. opencode, its sessions and its open terminals SHALL keep running.
 
 #### Scenario: Preview and database running
 
@@ -81,6 +81,20 @@ The agent's headless browser SHALL close after 10 minutes without a browser tool
 
 - **WHEN** the agent makes a browser tool call after its browser closed
 - **THEN** the call succeeds in a newly opened browser
+
+### Requirement: One browser for every app
+
+Every app in a studio SHALL use the same Playwright MCP server, however many apps the owner has opened, and at most one headless browser SHALL run in the studio. Each app's agent SHALL get a browser context of its own, sharing no cookies, storage or pages with another app's.
+
+#### Scenario: Several apps open
+
+- **WHEN** the owner has opened four apps in the studio
+- **THEN** one Playwright MCP server runs in the studio
+
+#### Scenario: Two apps browse
+
+- **WHEN** the agents of two apps both use their browser tools
+- **THEN** one headless browser runs, and a page one agent opened is not among the other's
 
 ### Requirement: The agent restarts what it needs
 

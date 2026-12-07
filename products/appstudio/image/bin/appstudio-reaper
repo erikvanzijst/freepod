@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Stop what the agent left running once nobody is using the studio, and bring
-it back when a browser returns.
+"""Run the studio's Playwright MCP server, stop it and what the agent left
+running once nobody is using the studio, and bring both back when a browser
+returns.
 
 The studio is idle when, for IDLE_AFTER seconds, no browser has held a
 connection to opencode and no session has been busy or emitted events, and no
@@ -8,13 +9,14 @@ session reports itself busy right before suspending. Then:
 
   - PostgreSQL stops (pg_ctlcluster), then every other process group that was
     left behind, reparented to PID 1: dev servers, Garage, anything the agent
-    backgrounded. opencode's own children (MCP servers, terminals) stay.
-  - Every running Playwright MCP server is disconnected, which stops it and its
-    Chrome.
+    backgrounded. opencode's own children (terminals) stay.
+  - The Playwright MCP server stops, and its Chrome with it.
 
-When a browser connects again, those MCP servers are reconnected and the app
+When a browser connects again, the Playwright MCP server starts, and the app
 that dev-app had in the preview is restarted with dev-app, which starts
-PostgreSQL and Garage as needed. What to bring back is kept in STATE_FILE, so a
+PostgreSQL and Garage as needed. opencode's MCP clients reconnect to the new
+server by themselves; a location whose connection failed while it was down is
+reconnected. What to bring back is kept in STATE_FILE, so a
 restarted reaper still resumes a suspended studio.
 
   appstudio-reaper          run the loop
@@ -26,6 +28,7 @@ import base64
 import json
 import os
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -41,6 +44,12 @@ IDLE_AFTER = int(os.environ.get("APPSTUDIO_IDLE_AFTER", "1800"))
 DRY_RUN = os.environ.get("APPSTUDIO_REAPER_DRY_RUN") == "1"
 CHECK_EVERY = 5
 MCP = "playwright"
+PLAYWRIGHT_PORT = 8931
+PLAYWRIGHT = ["playwright-mcp", "--headless", "--browser", "chromium", "--no-sandbox",
+              "--isolated", "--idle-timeout", "600000", "--output-dir", "/tmp/playwright-mcp",
+              "--host", "127.0.0.1", "--port", str(PLAYWRIGHT_PORT),
+              "--allowed-hosts", f"127.0.0.1:{PLAYWRIGHT_PORT}"]
+PLAYWRIGHT_LOG = "/tmp/playwright-mcp.log"
 DEV_APP_PIDFILE = "/tmp/dev-app.pid"
 STATE_FILE = "/tmp/appstudio-reaper.state"
 
@@ -147,23 +156,27 @@ def cwd(pid):
         return None
 
 
+def playwright_pgids(ps=None):
+    marker = f"playwright-mcp {' '.join(PLAYWRIGHT[1:])}"
+    return {i["pgid"] for i in (ps or procs()).values() if marker in i["cmd"]}
+
+
 def plan():
     ps = procs()
     oc = next((p for p, i in ps.items() if i["cmd"].startswith("opencode serve")), None)
-    mine = {os.getpid(), os.getppid(), os.getpgid(0)}
+    playwright = playwright_pgids(ps)
+    keep = {os.getpid(), os.getppid(), os.getpgid(0)} | playwright
     groups = {}
     for pid, info in ps.items():
-        if info["ppid"] == 1 and pid != oc and pid not in mine and info["pgid"] not in mine:
+        if info["ppid"] == 1 and pid != oc and pid not in keep and info["pgid"] not in keep:
             groups.setdefault(info["pgid"], []).append(info["cmd"][:100])
-    mcp_dirs = sorted({cwd(p) for p, i in ps.items()
-                       if i["ppid"] == oc and "playwright-mcp" in i["cmd"]} - {None})
     preview_dir = None
     try:
         with open(DEV_APP_PIDFILE) as f:
             preview_dir = cwd(int(f.read().strip()))
     except (OSError, ValueError):
         pass
-    return {"groups": groups, "mcp_dirs": mcp_dirs, "preview_dir": preview_dir}
+    return {"groups": groups, "playwright": sorted(playwright), "preview_dir": preview_dir}
 
 
 def busy_sessions():
@@ -201,6 +214,42 @@ def kill_groups(groups):
             pass
 
 
+def start_playwright(reconnect=True):
+    log("starting the Playwright MCP server")
+    with open(PLAYWRIGHT_LOG, "ab") as out:
+        proc = subprocess.Popen(PLAYWRIGHT, cwd="/", stdin=subprocess.DEVNULL, stdout=out,
+                                stderr=out, start_new_session=True)
+    threading.Thread(target=proc.wait, daemon=True).start()
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline and proc.poll() is None:
+        try:
+            socket.create_connection(("127.0.0.1", PLAYWRIGHT_PORT), timeout=1).close()
+            break
+        except OSError:
+            time.sleep(0.2)
+    else:
+        log(f"Playwright MCP server not listening; see {PLAYWRIGHT_LOG}")
+        return
+    if reconnect:
+        reconnect_failed()
+
+
+def reconnect_failed():
+    try:
+        dirs = [loc["directory"] for loc in api("GET", "/api/debug/location")]
+    except Exception as e:
+        log(f"locations: {e}")
+        return
+    for d in dirs:
+        try:
+            servers = api("GET", "/api/mcp", d)["data"]
+            if any(s["name"] == MCP and s["status"]["status"] == "failed" for s in servers):
+                api("POST", f"/api/experimental/mcp/{MCP}/connect", d, timeout=60)
+                log(f"reconnected {MCP} in {d}")
+        except Exception as e:
+            log(f"reconnect {MCP} in {d}: {e}")
+
+
 def suspend():
     """Returns the state to resume from, or None when a session is still busy."""
     p = plan()
@@ -208,21 +257,17 @@ def suspend():
     if working:
         log(f"not suspending: {len(working)} session(s) busy")
         return None
-    log(f"suspending: {len(p['groups'])} process groups, {len(p['mcp_dirs'])} MCP servers; "
+    log(f"suspending: {len(p['groups'])} process groups and the Playwright MCP server; "
         f"preview {p['preview_dir'] or 'none'}")
-    state = {"preview_dir": p["preview_dir"], "mcp_dirs": p["mcp_dirs"]}
+    state = {"preview_dir": p["preview_dir"]}
     if DRY_RUN:
         log(f"dry run: would stop {json.dumps(p, indent=1)}")
         return state
     with open(STATE_FILE, "w") as f:
         json.dump(state, f)
     subprocess.run(["pg_ctlcluster", "18", "main", "stop"], capture_output=True)
+    kill_groups(list(playwright_pgids()))
     kill_groups(list(plan()["groups"]))
-    for d in p["mcp_dirs"]:
-        try:
-            api("POST", f"/api/experimental/mcp/{MCP}/disconnect", d)
-        except Exception as e:
-            log(f"disconnect {MCP} in {d}: {e}")
     try:
         os.unlink(DEV_APP_PIDFILE)
     except FileNotFoundError:
@@ -231,15 +276,10 @@ def suspend():
 
 
 def resume(state):
-    log(f"browser back; reconnecting {len(state['mcp_dirs'])} MCP servers; "
-        f"preview {state['preview_dir'] or 'none'}")
+    log(f"browser back; preview {state['preview_dir'] or 'none'}")
     if DRY_RUN:
         return
-    for d in state["mcp_dirs"]:
-        try:
-            api("POST", f"/api/experimental/mcp/{MCP}/connect", d, timeout=60)
-        except Exception as e:
-            log(f"connect {MCP} in {d}: {e}")
+    start_playwright()
     preview_dir = state["preview_dir"]
     if preview_dir and os.path.isdir(preview_dir):
         proc = subprocess.Popen(["dev-app"], cwd=preview_dir, stdin=subprocess.DEVNULL,
@@ -262,11 +302,15 @@ def main():
         log("resuming from a suspend before this restart once a browser connects")
     except (OSError, ValueError):
         pass
+    if not state and not playwright_pgids():
+        start_playwright(reconnect=False)
     threading.Thread(target=follow_events, daemon=True).start()
     log(f"watching; idle after {IDLE_AFTER}s{' (dry run)' if DRY_RUN else ''}")
     last_browser = time.monotonic()
     while True:
         now = time.monotonic()
+        if not state and not playwright_pgids():
+            start_playwright()
         if browsers():
             last_browser = now
             if state:

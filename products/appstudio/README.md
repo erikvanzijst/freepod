@@ -29,8 +29,8 @@ its `deploy-to-freepod` skill. Experimental; not in the catalog.
 | `/etc/opencode/opencode.json`                        | opencode's managed config, which the user's cannot override                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `/etc/gitconfig` | git gets credentials for `https://github.com/` from `freepod git credential`: a token the platform mints for one repository at a time, so no GitHub credential is stored in the studio |
 | `/opt/appstudio/AGENTS.md`                           | The agent's instructions (`image/AGENTS.md`), loaded through the managed config's `instructions`                                                                                                                                                                                                                                                                                                                                                                 |
-| Playwright MCP                                       | `@playwright/mcp` with Chrome for Testing in `/opt/ms-playwright`, registered as `playwright` in the managed config (headless, in-memory profile, closed after 10 minutes without a browser call); the chart gives `/dev/shm` 512 Mi                                                                                                                                                                                                                             |
-| `appstudio-reaper`                                   | Started beside opencode, restarted if it exits. Once no browser and no agent activity have been seen for 30 minutes, stops what the agent left running and disconnects the Playwright MCP servers; reconnects them and restarts the preview when a browser returns. `appstudio-reaper plan` shows what it would stop. Logs to the container's output and `/tmp/appstudio-reaper.log`; in Loki, `{app="appstudio", container="opencode"} \|= "appstudio-reaper:"` |
+| Playwright MCP                                       | `@playwright/mcp` with Chrome for Testing in `/opt/ms-playwright`, one server on `127.0.0.1:8931` that `appstudio-reaper` runs and every app connects to, registered as `playwright` in the managed config (headless, an in-memory context per app in one browser, closed after 10 minutes without a browser call); the chart gives `/dev/shm` 512 Mi                                                                                                                                                                                                                             |
+| `appstudio-reaper`                                   | Started beside opencode, restarted if it exits. Once no browser and no agent activity have been seen for 30 minutes, stops what the agent left running and the Playwright MCP server; starts it again and restarts the preview when a browser returns. `appstudio-reaper plan` shows what it would stop. Logs to the container's output and `/tmp/appstudio-reaper.log`; in Loki, `{app="appstudio", container="opencode"} \|= "appstudio-reaper:"` |
 
 For local development the image carries PostgreSQL 18 and Garage (Freepod's
 S3), neither started. `eval "$(dev-postgres)"` and `eval "$(dev-s3)"` start one
@@ -42,8 +42,9 @@ whatever held the port: one app is in the preview at a time.
 The reaper tells a browser by an established connection to opencode's port
 from outside the container (the web UI holds `GET /api/event` open), agent
 activity by `session.*` events on that stream (`session.execution.*` for busy)
-and, before suspending, by `GET /api/session/active`; it stops and restarts MCP
-servers with `POST /api/experimental/mcp/<name>/disconnect` and `connect`. The
+and, before suspending, by `GET /api/session/active`; after starting the
+Playwright MCP server it reconnects every location in `GET /api/debug/location`
+whose `playwright` server failed, with `POST /api/experimental/mcp/<name>/connect`. The
 chrome lists apps with `GET /api/fs/list`, runs `appstudio-new-app` with
 `POST /api/pty`, and writes opencode's project list and first draft tab into
 browser storage. An opencode upgrade has to keep these.
