@@ -51,6 +51,17 @@ credential that does not match.
   another
 - **THEN** the request receives `401` with `invalid_client`
 
+#### Scenario: No credential
+
+- **WHEN** a request posts only `grant_type=client_credentials`
+- **THEN** it receives `401` with `invalid_client`
+
+#### Scenario: A client id not in canonical form
+
+- **WHEN** `client_id` is the deployment's id in uppercase or without dashes, with its
+  valid credential
+- **THEN** the request receives `401` with `invalid_client`
+
 #### Scenario: A deleted deployment
 
 - **WHEN** the credential of a deleted deployment is presented
@@ -73,7 +84,7 @@ description SHALL NOT contain the presented credential.
 
 - **WHEN** a request is refused
 - **THEN** the body is a JSON object whose `error` is one of `invalid_request`,
-  `invalid_client` or `unsupported_grant_type`, with a description that holds no part of
+  `invalid_client`, `unsupported_grant_type` or `temporarily_unavailable`, with a description that holds no part of
   the credential
 
 ### Requirement: The grant is the template's scopes under a fixed ceiling
@@ -138,8 +149,8 @@ space-separated, `iat`, and `exp` 300 seconds after `iat`.
 ### Requirement: An environment without keys refuses with 503
 
 When the credential keyring or the token signing keys are not configured, the endpoint
-SHALL answer `503` with `temporarily_unavailable`, so a client keeps the credential it
-holds.
+SHALL answer `503` with `temporarily_unavailable` to every request, before checking it,
+so a client keeps the credential it holds.
 
 #### Scenario: Signing keys missing
 

@@ -154,10 +154,16 @@ Stopping and starting a deployment makes no release, so the number is unchanged.
 - **Client authentication:** `client_secret_post` (what the CLI sends) or HTTP Basic,
   as RFC 6749 §2.3.1 requires servers to support; both at once is `invalid_request`.
 - **Checks, in order:**
-  1. `grant_type` is `client_credentials`.
-  2. The credential parses, and its hex id equals `client_id`.
-  3. The deployment exists and is not `deleting` or `deleted`, and its owner has no
-     `deleted_at`.
+  0. The keyring and a signing key are configured; otherwise `503
+     temporarily_unavailable` before anything else, since no credential can be checked.
+  1. `grant_type` is `client_credentials`, and the client authenticated one way only.
+  2. The credential parses, and `client_id` is the deployment id from its prefix in
+     lowercase canonical form (with dashes), as `azp` is (`deployment-selection`). A
+     missing credential fails here.
+  3. The deployment exists, has no `deleted_at`, and is not `deleting` or `deleted`,
+     and its owner has no `deleted_at`. `deleted_at` is set when deletion is requested
+     and stays set if the uninstall fails and the status becomes `error`, so the status
+     alone would revive a deployment whose deletion failed.
   4. Its desired template grants at least one scope within the ceiling (D1, D11).
   5. `n` is in the window (D3).
   6. The MAC matches under some key, compared in constant time.
@@ -199,13 +205,16 @@ Stopping and starting a deployment makes no release, so the number is unchanged.
 
 - **Signing key, in the app-auth module:** `tls_private_key.platform_token_t1` (RSA
   2048), beside `oidc_signing_s1`.
-  - Its private PEM is output to the caelus module (`CAELUS_PLATFORM_TOKEN_SIGNING_KEYS`,
-    API and worker Secret).
+  - Its private PEM is output to the caelus module (`CAELUS_PLATFORM_TOKEN_SIGNING_KEYS`),
+    in a Secret of its own mounted by the API only: the worker derives and publishes
+    credentials but never signs. `CAELUS_API_AUDIENCE` is not secret and goes in the
+    API's config.
   - Its public PEM goes to app-auth as `APP_AUTH_PLATFORM_TOKEN_KEYS`.
   - Rotating: add a key in front, apply, and drop the old one after five minutes.
 - **Credential keyring, in the caelus module:**
   `random_bytes.deployment_credential_key_d1`, as `d1:<base64>`.
-  - Only the API and the worker need it.
+  - In a Secret of its own, mounted by the API and the worker, which are the only ones
+    that need it.
   - Rotating: add `d2` in front, apply, and let each opted-in deployment reconcile so
     it republishes its credential. Then drop `d1`.
 
@@ -314,9 +323,8 @@ whose gate keeps strangers out rather than revoking members.
 ## Risks / Trade-offs
 
 - [The agent can act for the owner from the first second, before the owner has
-  approved anything] → Only within `deployments:write git:write` over the apps it
-  creates. Today's
-  device login, which nearly every studio performs, grants everything. Creating the
+  approved anything] → Only within `deployments:write git:write` over the studio's
+  selection: the apps it created and those the owner added to it. Today's device login, which nearly every studio performs, grants everything. Creating the
   studio is the owner's consent to what the studio can do.
 - [People on the studio's access list act through the agent and the terminal with the
   studio's reach] → They can create apps, change and delete the ones in the studio's

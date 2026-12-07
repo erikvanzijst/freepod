@@ -114,13 +114,19 @@ Derivation SHALL use the first.
 
 ### Requirement: Deletion revokes the credential
 
-A credential SHALL be refused once its deployment is deleted or being deleted, once its
-owner's account is deleted, and once the deployment's desired template no longer grants
-any scope.
+A credential SHALL be refused once deletion of its deployment has been requested, even if
+the deletion then failed, once its owner's account is deleted, and once the deployment's
+desired template no longer grants any scope.
 
 #### Scenario: A deleted studio's credential
 
 - **WHEN** a deployment has been deleted and its last credential is presented
+- **THEN** it is refused
+
+#### Scenario: A studio whose deletion failed
+
+- **WHEN** the owner deleted a studio, its uninstall failed and left it in `error`, and
+  its last credential is presented
 - **THEN** it is refused
 
 #### Scenario: A deleted owner
