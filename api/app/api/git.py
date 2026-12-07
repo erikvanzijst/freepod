@@ -10,7 +10,7 @@ from sqlmodel import Session
 
 from app.config import get_settings
 from app.db import get_session
-from app.deps import get_current_user, require_self
+from app.deps import get_current_user, require_in_selection, require_self
 from app.scopes import (
     ACCOUNT_WRITE,
     DEPLOYMENTS_READ,
@@ -278,6 +278,7 @@ SOURCE_PATH = "/users/{user_id}/deployments/{deployment_id}/source"
 
 @router.get(
     SOURCE_PATH,
+    dependencies=[Depends(require_in_selection)],
     openapi_extra=requires(DEPLOYMENTS_READ),
     response_model=DeploymentSourceRead,
     summary="Show the repository a deployment is built from",
@@ -294,6 +295,7 @@ def get_deployment_source(
 
 @router.put(
     SOURCE_PATH,
+    dependencies=[Depends(require_in_selection)],
     openapi_extra=requires(DEPLOYMENTS_WRITE, GIT_WRITE),
     response_model=DeploymentSourceRead,
     summary="Link a deployment to the repository it is built from",
@@ -338,6 +340,7 @@ def put_deployment_source(
 
 @router.delete(
     SOURCE_PATH,
+    dependencies=[Depends(require_in_selection)],
     openapi_extra=requires(DEPLOYMENTS_WRITE),
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Unlink a deployment from its repository",

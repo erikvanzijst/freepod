@@ -8,9 +8,10 @@ from sqlmodel import Session
 
 from app.config import get_settings
 from app.db import get_session
-from app.deps import acts_as_admin, get_current_user
+from app.deps import acts_as_admin, caller_delegate, get_current_user
 from app.scopes import DEPLOYMENTS_READ, requires
 from app.models import DeploymentORM, UserORM
+from app.services import delegation
 from app.services.errors import HostnameException
 from app.services.hostnames import (
     check_hostname_for_deployment,
@@ -110,7 +111,8 @@ def check_hostname(
     `photos-alice.freepod.app` is usable is a different answer for the account
     holding `alice` than for any other. With `deployment`, it is answered for
     that deployment's owner, and the deployment must be the caller's own, or
-    the caller an administrator.
+    the caller an administrator, and in the caller's selection when it acts
+    through a delegate.
 
     ## Parameters
     - `value` (path): a bare application label, completed to
@@ -159,8 +161,14 @@ def check_hostname(
     handle, exclude = current_user.handle, None
     if deployment is not None:
         owned = session.get(DeploymentORM, deployment)
-        if owned is None or (
-            owned.user_id != current_user.id and not acts_as_admin(request, current_user)
+        delegate_id = caller_delegate(request)
+        if (
+            owned is None
+            or (owned.user_id != current_user.id and not acts_as_admin(request, current_user))
+            or (
+                delegate_id is not None
+                and not delegation.in_selection(session, delegate_id=delegate_id, deployment_id=owned.id)
+            )
         ):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Deployment not found")
         handle, exclude = owned.user.handle, owned.id

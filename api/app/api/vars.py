@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Path, Request, Response, status
 from sqlmodel import Session
 
 from app.db import get_session
-from app.deps import acts_as_admin, require_self
+from app.deps import acts_as_admin, require_in_selection, require_self
 from app.scopes import DEPLOYMENTS_WRITE, requires
 from app.models import UserORM, VarsRead, VarsWrite
 from app.services import deployments as deployment_service
@@ -15,6 +15,7 @@ from app.services import vars as vars_service
 router = APIRouter(
     prefix="/users/{user_id}/deployments/{deployment_id}/vars",
     tags=["vars"],
+    dependencies=[Depends(require_in_selection)],
 )
 
 PHASE_DESCRIPTION = (

@@ -34,6 +34,7 @@ from app.models import (
     BillingInterval,
     UsageBucket,
     UsageDimension,
+    DelegationRead,
     DeploymentORM,
     VarWrite,
     VarsWrite,
@@ -2038,6 +2039,74 @@ def ssh_key_rm(
         except CaelusException as e:
             _exit_for_domain_error(e)
         typer.echo(f"Removed {fingerprint}")
+
+
+# ── Delegations ───────────────────────────────────────────────────────
+
+delegation_app = typer.Typer(
+    help="Manage the deployments a delegate reaches (its selection).",
+    no_args_is_help=True,
+)
+app.add_typer(delegation_app, name="delegation")
+
+
+def _delegation_owner(session: Session, delegate_id: UUID) -> int:
+    """The account the delegate belongs to: the acting user's own, or for an
+    administrator, whichever account holds the delegate."""
+    user = _require_cli_user(session)
+    if user.is_admin and (delegate := session.get(DeploymentORM, delegate_id)) is not None:
+        return delegate.user_id
+    return user.id
+
+
+@delegation_app.command("list")
+def delegation_list(
+    delegate_id: UUID = typer.Argument(..., help="The delegate: the deployment whose credential acts"),
+) -> None:
+    """List the deployments in a delegate's selection."""
+    from app.services import delegation
+
+    with session_scope() as session:
+        owner = _delegation_owner(session, delegate_id)
+        try:
+            selected = delegation.list_selection(session, user_id=owner, delegate_id=delegate_id)
+        except CaelusException as e:
+            _exit_for_domain_error(e)
+        _echo_yaml_entity(DelegationRead(deployments=selected))
+
+
+@delegation_app.command("add")
+def delegation_add(
+    delegate_id: UUID = typer.Argument(..., help="The delegate: the deployment whose credential acts"),
+    deployment_id: UUID = typer.Argument(..., help="The deployment to add to its selection"),
+) -> None:
+    """Add one of the account's deployments to a delegate's selection."""
+    from app.services import delegation
+
+    with session_scope() as session:
+        owner = _delegation_owner(session, delegate_id)
+        try:
+            delegation.add(session, user_id=owner, delegate_id=delegate_id, deployment_id=deployment_id)
+        except CaelusException as e:
+            _exit_for_domain_error(e)
+        typer.echo(f"Added {deployment_id} to the selection of {delegate_id}")
+
+
+@delegation_app.command("rm")
+def delegation_rm(
+    delegate_id: UUID = typer.Argument(..., help="The delegate: the deployment whose credential acts"),
+    deployment_id: UUID = typer.Argument(..., help="The deployment to remove from its selection"),
+) -> None:
+    """Remove a deployment from a delegate's selection."""
+    from app.services import delegation
+
+    with session_scope() as session:
+        owner = _delegation_owner(session, delegate_id)
+        try:
+            delegation.remove(session, user_id=owner, delegate_id=delegate_id, deployment_id=deployment_id)
+        except CaelusException as e:
+            _exit_for_domain_error(e)
+        typer.echo(f"Removed {deployment_id} from the selection of {delegate_id}")
 
 
 # ── Git hosting connections ───────────────────────────────────────────

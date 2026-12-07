@@ -1,16 +1,20 @@
-"""An account's SSH public keys — owned by a user, scoped to no deployment.
+"""An account's SSH public keys — owned by a user. A key a person added is
+scoped to no deployment; one added through a delegate follows that delegate's
+selection (`deployment-selection`).
 
 Nothing consumes these rows yet; see the `account-ssh-keys` design doc.
 """
 
 from datetime import datetime
 from typing import Optional
+from uuid import UUID
 
 from pydantic import ConfigDict
 from sqlmodel import Field, SQLModel
-from sqlalchemy import Column, ForeignKey, Index, Integer, SmallInteger, String, Text
+from sqlalchemy import Column, ForeignKey, Index, Integer, SmallInteger, String, Text, Uuid
 
 from app.models.core import _utcnow
+from app.models.delegation import delegate_name
 
 
 class SshKeyORM(SQLModel, table=True):
@@ -40,6 +44,16 @@ class SshKeyORM(SQLModel, table=True):
     label: Optional[str] = Field(default=None, sa_column=Column(String(128), nullable=True))
     # The scopes of the credential that added the key, as it stated them.
     scopes: str = Field(sa_column=Column(Text(), nullable=False))
+    # The delegate that added the key; None when a person did.
+    delegate_id: Optional[UUID] = Field(
+        default=None,
+        sa_column=Column(
+            Uuid,
+            ForeignKey("deployment.id", name="fk_user_ssh_key_delegate_id_deployment", ondelete="CASCADE"),
+            nullable=True,
+            index=True,
+        ),
+    )
     created_at: datetime = Field(default_factory=_utcnow, nullable=False)
 
 
@@ -61,4 +75,6 @@ class SshKeyRead(SQLModel):
     label: Optional[str] = None
     public_key: str
     scopes: str
+    # `deployment:<id>` for a key a delegate added, None for a person's.
+    delegate: Optional[str] = None
     created_at: datetime

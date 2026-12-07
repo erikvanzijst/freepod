@@ -12,12 +12,14 @@ import hashlib
 import re
 import struct
 from typing import Optional
+from uuid import UUID
 
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from cryptography.hazmat.primitives.serialization import load_ssh_public_key
 from sqlmodel import Session, select
 
 from app.models import SshKeyORM, SshKeyRead
+from app.models.delegation import delegate_name
 from app.services.errors import IntegrityException, NotFoundException, ValidationException
 
 
@@ -185,13 +187,26 @@ def default_label(parsed: ParsedSshKey) -> Optional[str]:
 
 
 def to_read(orm: SshKeyORM) -> SshKeyRead:
-    return SshKeyRead.model_validate(orm, from_attributes=True)
+    read = SshKeyRead.model_validate(orm, from_attributes=True)
+    read.delegate = delegate_name(orm.delegate_id) if orm.delegate_id else None
+    return read
 
 
-def list_keys(session: Session, *, user_id: int) -> list[SshKeyRead]:
+def _visible(user_id: int, delegate_id: UUID | None) -> list:
+    """The account's keys, or, for a caller acting through a delegate, only the
+    keys added through it (`ssh-key-api`)."""
+    where = [SshKeyORM.user_id == user_id]
+    if delegate_id is not None:
+        where.append(SshKeyORM.delegate_id == delegate_id)
+    return where
+
+
+def list_keys(
+    session: Session, *, user_id: int, delegate_id: UUID | None = None
+) -> list[SshKeyRead]:
     rows = session.exec(
         select(SshKeyORM)
-        .where(SshKeyORM.user_id == user_id)
+        .where(*_visible(user_id, delegate_id))
         .order_by(SshKeyORM.created_at, SshKeyORM.id)
     ).all()
     return [to_read(row) for row in rows]
@@ -205,10 +220,12 @@ def account_has_key(session: Session, *, user_id: int) -> bool:
     )
 
 
-def get_key(session: Session, *, user_id: int, fingerprint: str) -> SshKeyORM:
+def get_key(
+    session: Session, *, user_id: int, fingerprint: str, delegate_id: UUID | None = None
+) -> SshKeyORM:
     row = session.exec(
         select(SshKeyORM).where(
-            SshKeyORM.user_id == user_id,
+            *_visible(user_id, delegate_id),
             SshKeyORM.fingerprint == fingerprint,
         )
     ).one_or_none()
@@ -224,7 +241,11 @@ def add_key(
     public_key: str,
     scopes: str,
     label: Optional[str] = None,
+    delegate_id: UUID | None = None,
 ) -> SshKeyRead:
+    """Register a key, recording the delegate it was added through, if any. A
+    delegate's duplicate refusal does not name the existing key's label, which
+    it may not otherwise read."""
     parsed = parse_public_key(public_key)
 
     existing = session.exec(
@@ -237,7 +258,7 @@ def add_key(
         raise DuplicateSshKeyException(
             f"This key is already registered as '{existing.label}' "
             f"({existing.fingerprint})."
-            if existing.label
+            if existing.label and delegate_id is None
             else f"This key is already registered ({existing.fingerprint})."
         )
 
@@ -256,6 +277,7 @@ def add_key(
         bits=parsed.bits,
         label=chosen,
         scopes=scopes,
+        delegate_id=delegate_id,
     )
     session.add(row)
     session.commit()
@@ -263,8 +285,10 @@ def add_key(
     return to_read(row)
 
 
-def delete_key(session: Session, *, user_id: int, fingerprint: str) -> None:
+def delete_key(
+    session: Session, *, user_id: int, fingerprint: str, delegate_id: UUID | None = None
+) -> None:
     """Remove a key outright, or raise if the account does not hold it."""
-    row = get_key(session, user_id=user_id, fingerprint=fingerprint)
+    row = get_key(session, user_id=user_id, fingerprint=fingerprint, delegate_id=delegate_id)
     session.delete(row)
     session.commit()

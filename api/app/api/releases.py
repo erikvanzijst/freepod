@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Path, Request
 from sqlmodel import Session
 
 from app.db import get_session
-from app.deps import acts_as_admin, require_self
+from app.deps import acts_as_admin, require_in_selection, require_self
 from app.scopes import DEPLOYMENTS_READ, requires
 from app.models import DeploymentReleaseWithBuildRead, UserORM
 from app.services import deployments as deployment_service
@@ -14,6 +14,7 @@ from app.services import deployments as deployment_service
 router = APIRouter(
     prefix="/users/{user_id}/deployments/{deployment_id}/releases",
     tags=["releases"],
+    dependencies=[Depends(require_in_selection)],
 )
 
 

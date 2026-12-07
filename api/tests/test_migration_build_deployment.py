@@ -49,8 +49,9 @@ def _user(conn) -> int:
     ).scalar_one()
 
 
-def _deployment(conn, user_id: int) -> UUID:
-    """A deployment with an initial release naming no build."""
+def _deployment(conn, user_id: int, **columns) -> UUID:
+    """A deployment with an initial release naming no build. ``columns`` adds
+    values for columns a later revision requires, such as ``display_name``."""
     product_id = conn.execute(
         text("INSERT INTO product (name, created_at) VALUES (:n, now()) RETURNING id"),
         {"n": f"prod-{uuid4().hex[:8]}"},
@@ -92,8 +93,11 @@ def _deployment(conn, user_id: int) -> UUID:
     conn.execute(
         text(
             "INSERT INTO deployment (id, user_id, desired_template_id, name, namespace, "
-            "status, generation, created_at, subscription_id, desired_release_id) "
-            "VALUES (:id, :u, :t, :name, :ns, 'ready', 1, now(), :sub, :rel)"
+            "status, generation, created_at, subscription_id, desired_release_id"
+            + "".join(f", {c}" for c in columns)
+            + ") VALUES (:id, :u, :t, :name, :ns, 'ready', 1, now(), :sub, :rel"
+            + "".join(f", :{c}" for c in columns)
+            + ")"
         ),
         {
             "id": deployment_id,
@@ -103,6 +107,7 @@ def _deployment(conn, user_id: int) -> UUID:
             "ns": f"ns-{uuid4().hex[:8]}",
             "sub": sub_id,
             "rel": release_id,
+            **columns,
         },
     )
     conn.execute(

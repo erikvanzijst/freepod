@@ -8,12 +8,16 @@ from sqlmodel import Session
 from uuid import UUID
 
 from app.db import get_session
-from app.deps import require_self
+from app.deps import require_in_selection, require_self
 from app.scopes import DEPLOYMENTS_READ, DEPLOYMENTS_WRITE, requires
 from app.models import BuildCreate, BuildRead, UserORM
 from app.services import builds as build_service
 
-router = APIRouter(prefix="/users/{user_id}/deployments/{deployment_id}/builds", tags=["builds"])
+router = APIRouter(
+    prefix="/users/{user_id}/deployments/{deployment_id}/builds",
+    tags=["builds"],
+    dependencies=[Depends(require_in_selection)],
+)
 
 USER_ID = Path(..., description="ID of the user who owns the deployment.")
 DEPLOYMENT_ID = Path(..., description="ID of the deployment the build belongs to.")

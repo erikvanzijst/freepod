@@ -34,6 +34,7 @@ from app.models.core import DeploymentPowerORM
 from app.network_policy import deployment_namespace_labels
 from app.services.jobs import JobService
 from app.services import admin_notices, app_access, object_storage, relational_storage
+from app.services import delegation
 from app.services import deployment_identity as identity
 from app.services import image_retention
 from app.services import power as power_service
@@ -372,7 +373,10 @@ def create_deployment(
     *,
     payload: DeploymentCreate,
     payment_provider: PaymentProvider | None = None,
+    delegate_id: UUID | None = None,
 ) -> DeploymentCreateResult:
+    """Create a deployment. One created through a delegate joins that delegate's
+    selection in the same transaction (`deployment-selection`)."""
     # ensure that the user exists (need ORM object to read/write mollie_customer_id)
     user = session.get(UserORM, payload.user_id)
     if not user or user.deleted_at:
@@ -577,6 +581,8 @@ def create_deployment(
 
     try:
         session.flush()
+        if delegate_id is not None:
+            delegation.select_into(session, delegate_id=delegate_id, deployment_id=deployment.id)
         if not is_paid:
             _enqueue_reconcile_job(session, deployment_id=deployment.id, reason=JOB_REASON_CREATE)
         session.commit()
@@ -620,11 +626,16 @@ def _read_with_vars(session: Session, deployment: DeploymentORM) -> DeploymentRe
     return read
 
 
-def list_deployments(session: Session, *, user_id: int | None = None) -> list[DeploymentRead]:
-    # Return non-deleted deployments for the given user if provided, otherwise all
+def list_deployments(
+    session: Session, *, user_id: int | None = None, delegate_id: UUID | None = None
+) -> list[DeploymentRead]:
+    """Non-deleted deployments, of one user when given, and only those in the
+    delegate's selection when the caller acts through one."""
     stmt = select(DeploymentORM).where(DeploymentORM.status != DEPLOYMENT_STATUS_DELETED)
     if user_id is not None:
         stmt = stmt.where(DeploymentORM.user_id == user_id)
+    if delegate_id is not None:
+        stmt = stmt.where(DeploymentORM.id.in_(delegation.selected(delegate_id)))  # type: ignore[union-attr]
     found = session.exec(stmt).all()
     summaries = app_access.auth_summaries(session, found)
     reads = [DeploymentRead.model_validate(d) for d in found]
@@ -789,8 +800,10 @@ def delete_deployment(session: Session, *, user_id: int, deployment_id: UUID) ->
     """Mark a deployment as deleted.
 
     Retrieves the deployment ensuring it belongs to the given user. If not found,
-    raises NotFoundException. Otherwise, sets the status to ``deleting`` and
-    commits the transaction (the reconciler worker will perform the actual deletion).
+    raises NotFoundException. Otherwise, sets the status to ``deleting``,
+    empties its own selection and removes the keys added through it, and
+    commits the transaction (the reconciler worker will perform the actual
+    deletion).
     """
     deployment = _get_deployment_orm(session, user_id=user_id, deployment_id=deployment_id)
     if deployment.status not in (DEPLOYMENT_STATUS_DELETING, DEPLOYMENT_STATUS_DELETED):
@@ -799,6 +812,7 @@ def delete_deployment(session: Session, *, user_id: int, deployment_id: UUID) ->
         deployment.last_error = None
         deployment.deleted_at = datetime.now(UTC)
         session.add(deployment)
+        delegation.forget(session, deployment_id=deployment_id)
         try:
             _enqueue_reconcile_job(session, deployment_id=deployment_id, reason=JOB_REASON_DELETE)
             session.commit()

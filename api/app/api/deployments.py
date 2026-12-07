@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from sqlmodel import Session
 
 from app.db import get_session
-from app.deps import require_admin
+from app.deps import caller_delegate, require_admin
 from app.scopes import ADMINISTRATION, requires
 from app.models import DeploymentRead, UserORM
 from app.services import deployments as deployment_service
@@ -24,6 +24,7 @@ router = APIRouter(prefix="/deployments", tags=["deployments"])
     },
 )
 def list_all_deployments(
+    request: Request,
     current_user: UserORM = Depends(require_admin),
     session: Session = Depends(get_session),
 ) -> list[DeploymentRead]:
@@ -42,4 +43,4 @@ def list_all_deployments(
     ## Errors
     - **403 Forbidden** — the caller is not an administrator.
     """
-    return deployment_service.list_deployments(session)
+    return deployment_service.list_deployments(session, delegate_id=caller_delegate(request))

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from urllib.parse import unquote
+from uuid import UUID
 
 from fastapi import Depends, HTTPException, Path, Request, status
 from sqlalchemy import func
@@ -12,6 +13,8 @@ from app.db import get_session
 from app.models import UserORM
 from app.scopes import ADMIN, Scopes, authorize_route, caller_scopes
 from app.services import admin_notices
+from app.services import delegation
+from app.services.errors import NotFoundException
 from app.services.mollie import MolliePaymentProvider, PaymentProvider
 
 
@@ -102,8 +105,9 @@ def get_current_user(
     """The caller's user record, resolved by the Keycloak subject the edge
     sends. A request without one (local development, tests) resolves by email
     alone and binds nothing. How the caller authenticated is left in
-    ``request.state.credential``, and what it may do in ``request.state.scopes``,
-    already checked against the matched route's declaration."""
+    ``request.state.credential``, what it may do in ``request.state.scopes``,
+    already checked against the matched route's declaration, and the delegate
+    it acts through, if any, in ``request.state.delegate``."""
     caller = _caller_headers(request)
     if caller is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not authenticated")
@@ -113,14 +117,53 @@ def get_current_user(
     request.state.credential = credential
     request.state.scopes = scopes
     authorize_route(request, scopes)
+    request.state.delegate = None
     ip = request.client.host if request.client else None
     name = get_caller_name(request)
     try:
-        return _resolve_user(session, email, subject, ip, name=name)
+        user = _resolve_user(session, email, subject, ip, name=name)
     except IntegrityError:
         # A concurrent first request created or bound the same record.
         session.rollback()
-        return _resolve_user(session, email, subject, ip, name=name)
+        user = _resolve_user(session, email, subject, ip, name=name)
+    request.state.delegate = _delegate(request, session, user)
+    return user
+
+
+def _delegate(request: Request, session: Session, user: UserORM) -> UUID | None:
+    """The deployment the caller acts through, from ``X-Freepod-Delegate``, or
+    None for a person. A delegate that is not a live deployment of the account
+    is refused outright (`deployment-selection` D2)."""
+    value = request.headers.get("x-freepod-delegate")
+    if value is None:
+        return None
+    delegate_id = delegation.live_delegate(session, user_id=user.id, value=value)
+    if delegate_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This credential's delegate is not a live deployment of the account",
+        )
+    return delegate_id
+
+
+def caller_delegate(request: Request) -> UUID | None:
+    """The delegate ``get_current_user`` resolved for this request, if any."""
+    return getattr(request.state, "delegate", None)
+
+
+def require_in_selection(
+    request: Request,
+    deployment_id: UUID = Path(..., description="UUID of the deployment."),
+    current_user: UserORM = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> None:
+    """For a caller acting through a delegate, a deployment outside its
+    selection does not exist. Required on every route that names one."""
+    delegate_id = caller_delegate(request)
+    if delegate_id is not None and not delegation.in_selection(
+        session, delegate_id=delegate_id, deployment_id=deployment_id
+    ):
+        raise NotFoundException("Deployment not found")
 
 
 def get_optional_user(

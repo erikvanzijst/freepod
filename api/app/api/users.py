@@ -10,9 +10,11 @@ from app.config import get_settings
 from app.db import get_session
 from app.deps import (
     acts_as_admin,
+    caller_delegate,
     get_current_user,
     get_payment_provider,
     require_admin,
+    require_in_selection,
     require_self,
 )
 from app.scopes import (
@@ -345,6 +347,7 @@ def get_user(
     },
 )
 def create_deployment(
+    request: Request,
     user_id: int = Path(..., description="ID of the user that will own the deployment."),
     payload: DeploymentCreate = ...,
     current_user: UserORM = Depends(require_self),
@@ -411,6 +414,7 @@ def create_deployment(
         session,
         payload=payload,
         payment_provider=payment_provider,
+        delegate_id=caller_delegate(request),
     )
     return DeploymentCreateResponse(
         deployment=result.deployment,
@@ -429,6 +433,7 @@ def create_deployment(
     },
 )
 def list_deployments(
+    request: Request,
     user_id: int = Path(..., description="ID of the user whose deployments to list."),
     current_user: UserORM = Depends(require_self),
     session: Session = Depends(get_session),
@@ -449,11 +454,14 @@ def list_deployments(
     - **403 Forbidden** — listing another account's deployments without
       administrator privileges.
     """
-    return deployment_service.list_deployments(session, user_id=user_id)
+    return deployment_service.list_deployments(
+        session, user_id=user_id, delegate_id=caller_delegate(request)
+    )
 
 
 @router.get(
     "/{user_id}/deployments/{deployment_id}",
+    dependencies=[Depends(require_in_selection)],
     openapi_extra=requires(DEPLOYMENTS_READ),
     response_model=DeploymentRead,
     summary="Get a single deployment",
@@ -492,6 +500,7 @@ def get_deployment(
 
 @router.get(
     "/{user_id}/deployments/{deployment_id}/sftp",
+    dependencies=[Depends(require_in_selection)],
     openapi_extra=requires(DEPLOYMENTS_WRITE),
     response_model=SftpCredentialsRead,
     summary="Get a deployment's SFTP connection details",
@@ -539,6 +548,7 @@ def get_deployment_sftp(
 
 @router.get(
     "/{user_id}/deployments/{deployment_id}/database",
+    dependencies=[Depends(require_in_selection)],
     openapi_extra=requires(DEPLOYMENTS_WRITE),
     response_model=DeploymentDatabaseRead,
     summary="Get a deployment's database connection details",
@@ -622,6 +632,7 @@ def get_deployment_database(
 
 @router.get(
     "/{user_id}/deployments/{deployment_id}/bucket",
+    dependencies=[Depends(require_in_selection)],
     openapi_extra=requires(DEPLOYMENTS_WRITE),
     response_model=DeploymentBucketRead,
     summary="Get a deployment's bucket and its credentials",
@@ -692,6 +703,7 @@ def get_deployment_bucket(
 
 @router.put(
     "/{user_id}/deployments/{deployment_id}",
+    dependencies=[Depends(require_in_selection)],
     openapi_extra=requires(DEPLOYMENTS_WRITE),
     response_model=DeploymentRead,
     summary="Update a deployment",
@@ -794,6 +806,7 @@ _POWER_RESPONSES = {
 
 @router.post(
     "/{user_id}/deployments/{deployment_id}/stop",
+    dependencies=[Depends(require_in_selection)],
     openapi_extra=requires(DEPLOYMENTS_WRITE),
     response_model=DeploymentRead,
     summary="Stop a deployment",
@@ -838,6 +851,7 @@ def stop_deployment_endpoint(
 
 @router.post(
     "/{user_id}/deployments/{deployment_id}/start",
+    dependencies=[Depends(require_in_selection)],
     openapi_extra=requires(DEPLOYMENTS_WRITE),
     response_model=DeploymentRead,
     summary="Start a deployment",
@@ -885,6 +899,7 @@ def start_deployment_endpoint(
 
 @router.delete(
     "/{user_id}/deployments/{deployment_id}",
+    dependencies=[Depends(require_in_selection)],
     openapi_extra=requires(DEPLOYMENTS_WRITE),
     status_code=204,
     summary="Delete a deployment",
@@ -928,6 +943,7 @@ def delete_deployment_endpoint(
 
 @router.get(
     "/{user_id}/deployments/{deployment_id}/log",
+    dependencies=[Depends(require_in_selection)],
     openapi_extra=requires(DEPLOYMENTS_WRITE),
     summary="Stream a deployment's application output",
     response_description=(
@@ -1057,6 +1073,7 @@ async def get_deployment_log(
 
 @router.get(
     "/{user_id}/deployments/{deployment_id}/http-log",
+    dependencies=[Depends(require_in_selection)],
     openapi_extra=requires(DEPLOYMENTS_WRITE),
     summary="Stream a deployment's HTTP access log",
     response_description=(

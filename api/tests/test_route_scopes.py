@@ -3,7 +3,7 @@
 
 from fastapi.routing import APIRoute
 
-from app.deps import get_current_user, get_optional_user
+from app.deps import get_current_user, get_optional_user, require_in_selection
 from app.main import app
 from app.scopes import (
     ACCOUNT_READ,
@@ -75,6 +75,9 @@ CLASSIFICATION = {
     ("GET", "/users/{user_id}/deployments/{deployment_id}/access"): DW,
     ("POST", "/users/{user_id}/deployments/{deployment_id}/access"): DW,
     ("DELETE", "/users/{user_id}/deployments/{deployment_id}/access/{entry_id}"): DW,
+    ("GET", "/users/{user_id}/deployments/{deployment_id}/delegation"): DR,
+    ("PUT", "/users/{user_id}/deployments/{deployment_id}/delegation/{target_id}"): DW,
+    ("DELETE", "/users/{user_id}/deployments/{deployment_id}/delegation/{target_id}"): DW,
     ("GET", "/users/{user_id}/ssh-keys"): DR,
     ("POST", "/users/{user_id}/ssh-keys"): DW,
     ("GET", "/users/{user_id}/ssh-keys/{fingerprint:path}"): DR,
@@ -145,3 +148,15 @@ def test_each_declaration_is_the_reviewed_one():
     }
     assert declared == CLASSIFICATION
 
+
+def test_every_route_that_names_a_deployment_applies_the_selection():
+    """`deployment-selection` D4: a delegate reaches no deployment outside its
+    selection, on any route that names one."""
+    named = [r for r in _routes() if "{deployment_id}" in r.path]
+    assert len(named) >= 30
+    unchecked = [
+        f"{sorted(r.methods)} {r.path}"
+        for r in named
+        if require_in_selection not in _calls(r.dependant)
+    ]
+    assert unchecked == [], f"add dependencies=[Depends(require_in_selection)] to: {unchecked}"

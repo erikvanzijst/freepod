@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response, 
 from sqlmodel import Session
 
 from app.db import get_session
-from app.deps import acts_as_admin, require_self
+from app.deps import acts_as_admin, require_in_selection, require_self
 from app.scopes import DEPLOYMENTS_WRITE, requires
 from app.models import AccessEntryCreate, AccessEntryRead, AccessListRead, UserORM
 from app.services import app_access
@@ -16,6 +16,7 @@ from app.services.errors import InvalidInputException
 router = APIRouter(
     prefix="/users/{user_id}/deployments/{deployment_id}/access",
     tags=["access"],
+    dependencies=[Depends(require_in_selection)],
 )
 
 

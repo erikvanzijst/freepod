@@ -11,8 +11,10 @@ The models are split across three modules:
                 SubscriptionStatus, and PaymentStatus enums.
   - build.py:   Build (and its Base/Create/Read variants). A build belongs to
                 a deployment, whose owner is the build's owner.
-  - ssh_key.py: SshKey (and its Create/Read variants). Owned by a user and
-                scoped to no deployment.
+  - ssh_key.py: SshKey (and its Create/Read variants). Owned by a user; one
+                a delegate added follows that delegate's selection.
+  - delegation.py: DeploymentDelegation -- the deployments a delegate's
+                selection holds.
   - git.py:     GitConnection -- a user's OAuth connection to a git host;
                 DeploymentSource -- the repository a deployment is built from.
   - app_auth.py: AppAuthConsent, AppAuthCode -- written only by `daemons/app-auth/`;
@@ -189,4 +191,9 @@ from app.models.feedback import (  # noqa: F401,E402
     FeedbackSummary,
     FeedbackTopic,
     FeedbackUpdate,
+)
+
+from app.models.delegation import (  # noqa: F401,E402
+    DelegationRead,
+    DeploymentDelegationORM,
 )

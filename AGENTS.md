@@ -347,10 +347,16 @@ This repository is a monorepo with:
   `openapi_extra=requires(...)` (`app/scopes.py`), a route that declares none
   admits only `*`, and `tests/test_route_scopes.py` pins each declaration.
   Administrator rights need the `admin` scope too, through `deps.acts_as_admin`.
-  `GET /api/me` is the session initialization endpoint. The CLI uses
-  `CAELUS_USER_EMAIL` with an optional `--as-user` override. Spec:
+  A caller may act through a delegate (`X-Freepod-Delegate`,
+  `deployment:<id>`), which reaches only the deployments in its selection:
+  every route with `{deployment_id}` carries `deps.require_in_selection`, which
+  `tests/test_route_scopes.py` enforces, and a route that names a deployment
+  any other way must check the selection itself. `GET /api/me` is the session
+  initialization endpoint. The CLI uses `CAELUS_USER_EMAIL` with an optional
+  `--as-user` override. Spec:
   [platform-authentication](openspec/specs/platform-authentication/spec.md),
   [api-scopes](openspec/specs/api-scopes/spec.md),
+  [deployment-selection](openspec/specs/deployment-selection/spec.md),
   [caller-identity-resolution](openspec/specs/caller-identity-resolution/spec.md),
   [user-endpoint-authorization](openspec/specs/user-endpoint-authorization/spec.md)
 

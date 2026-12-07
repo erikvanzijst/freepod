@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response, 
 from sqlmodel import Session
 
 from app.db import get_session
-from app.deps import get_current_user, require_self
+from app.deps import caller_delegate, get_current_user, require_self
 from app.scopes import DEPLOYMENTS_READ, DEPLOYMENTS_WRITE, caller_scopes, requires
 from app.models import SshKeyCreate, SshKeyRead, UserORM
 from app.services import ssh_keys as ssh_key_service
@@ -33,6 +33,7 @@ FINGERPRINT_DESCRIPTION = (
     },
 )
 def list_ssh_keys(
+    request: Request,
     user_id: int = Path(..., description="ID of the account whose keys are listed."),
     current_user: UserORM = Depends(require_self),
     session: Session = Depends(get_session),
@@ -46,7 +47,11 @@ def list_ssh_keys(
     ## Behavior
     A plain array, empty when the account holds no keys — never a `404`. Each
     entry carries the fingerprint, key type, size in bits, label, the
-    normalized public key body and when it was registered. No response on any
+    normalized public key body and when it was registered, and `delegate`:
+    `deployment:<id>` for a key added through a deployment's credential, which
+    opens only the deployments in that delegate's selection, or `null` for a
+    key a person added. A caller acting through a delegate sees only the keys
+    added through it; any other key is not found to it. No response on any
     path contains private key material; none is ever stored.
 
     These keys are the SSH credential: the edge resolves every connection to a
@@ -57,7 +62,9 @@ def list_ssh_keys(
     - **403 Forbidden** — listing another account's keys without administrator
       privileges.
     """
-    return ssh_key_service.list_keys(session, user_id=user_id)
+    return ssh_key_service.list_keys(
+        session, user_id=user_id, delegate_id=caller_delegate(request)
+    )
 
 
 @router.post(
@@ -140,6 +147,7 @@ def add_ssh_key(
         public_key=payload.public_key,
         scopes=caller_scopes(request).stated,
         label=payload.label,
+        delegate_id=caller_delegate(request),
     )
     response.headers["Location"] = (
         f"/api/users/{user_id}/ssh-keys/{quote(key.fingerprint, safe='')}"
@@ -160,6 +168,7 @@ def add_ssh_key(
     },
 )
 def get_ssh_key(
+    request: Request,
     user_id: int = Path(..., description="ID of the account that owns the key."),
     fingerprint: str = Path(..., description=FINGERPRINT_DESCRIPTION),
     current_user: UserORM = Depends(require_self),
@@ -180,7 +189,12 @@ def get_ssh_key(
     - **404 Not Found** — the account holds no key with this fingerprint.
     """
     return ssh_key_service.to_read(
-        ssh_key_service.get_key(session, user_id=user_id, fingerprint=fingerprint)
+        ssh_key_service.get_key(
+            session,
+            user_id=user_id,
+            fingerprint=fingerprint,
+            delegate_id=caller_delegate(request),
+        )
     )
 
 
@@ -197,6 +211,7 @@ def get_ssh_key(
     },
 )
 def delete_ssh_key(
+    request: Request,
     user_id: int = Path(..., description="ID of the account that owns the key."),
     fingerprint: str = Path(..., description=FINGERPRINT_DESCRIPTION),
     current_user: UserORM = Depends(require_self),
@@ -226,5 +241,7 @@ def delete_ssh_key(
       privileges.
     - **404 Not Found** — the account holds no key with this fingerprint.
     """
-    ssh_key_service.delete_key(session, user_id=user_id, fingerprint=fingerprint)
+    ssh_key_service.delete_key(
+        session, user_id=user_id, fingerprint=fingerprint, delegate_id=caller_delegate(request)
+    )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
