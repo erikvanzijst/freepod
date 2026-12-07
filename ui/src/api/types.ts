@@ -353,6 +353,9 @@ export interface SshKey {
   label: string | null
   /** Normalized `<type> <blob>`; the comment lives in `label` instead. */
   public_key: string
+  /** The scopes of the credential that added the key: `*` for the account's
+   * owner, otherwise a space-separated list. */
+  scopes: string
   created_at: IsoDate
 }
 

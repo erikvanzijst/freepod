@@ -40,6 +40,7 @@ const key: SshKey = {
   bits: 256,
   label: 'erik@thinkpad',
   public_key: KEY_LINE,
+  scopes: '*',
   created_at: '2026-08-27T10:12:03Z',
 }
 
@@ -72,6 +73,31 @@ describe('SshKeysPanel', () => {
     expect(screen.getByText(key.fingerprint)).toBeInTheDocument()
     expect(screen.getByText('Ed25519')).toBeInTheDocument()
     expect(screen.getByText(/Added/)).toBeInTheDocument()
+  })
+
+  it('shows nothing about scopes for a key the owner added', async () => {
+    listSshKeysMock.mockResolvedValue([key])
+    const { container } = renderPanel()
+
+    await screen.findByText('erik@thinkpad')
+    expect(container.textContent).not.toMatch(/scope/i)
+  })
+
+  it("shows a scoped key's scopes as they were given", async () => {
+    listSshKeysMock.mockResolvedValue([
+      key,
+      {
+        ...key,
+        fingerprint: 'SHA256:studio',
+        label: 'app-studio',
+        scopes: 'deployments:write git:write',
+      },
+    ])
+    renderPanel()
+
+    await screen.findByText('app-studio')
+    expect(screen.getAllByText(/Scopes:/)).toHaveLength(1)
+    expect(screen.getByText('Scopes: deployments:write git:write')).toBeInTheDocument()
   })
 
   it('explains itself when the account holds no keys', async () => {

@@ -46,6 +46,21 @@ function describeType(keyType: string, bits: number): string {
   return hardware ? `${name} · security key` : name
 }
 
+/** The scopes a key was added with, shown as given when they are not `*`. */
+function KeyScopes({ scopes }: { scopes: string }) {
+  if (scopes === '*') return null
+  return (
+    <Typography
+      variant="caption"
+      color="text.secondary"
+      component="div"
+      sx={{ fontFamily: MONO, overflowWrap: 'anywhere' }}
+    >
+      Scopes: {scopes}
+    </Typography>
+  )
+}
+
 function KeyRow({ item, onDelete }: { item: SshKey; onDelete: (key: SshKey) => void }) {
   // An unlabeled key is named by its fingerprint rather than a placeholder:
   // the fingerprint is the identity, and inventing a label here would be the
@@ -124,6 +139,7 @@ function KeyRow({ item, onDelete }: { item: SshKey; onDelete: (key: SshKey) => v
         <Typography variant="caption" color="text.secondary">
           Added {formatAdded(item.created_at)}
         </Typography>
+        <KeyScopes scopes={item.scopes} />
       </Box>
 
       <Box className="key-actions" sx={{ opacity: { xs: 1, md: 0.35 }, transition: 'opacity 0.15s' }}>

@@ -12,7 +12,7 @@ describe('useAuthHeaders', () => {
 
     act(() => result.current.setEmail('Alice@Example.com'))
 
-    expect(getStoredAuthHeaders()).toEqual({ 'X-Freepod-Email': 'Alice@Example.com', 'X-Freepod-Credential': 'session' })
+    expect(getStoredAuthHeaders()).toEqual({ 'X-Freepod-Email': 'Alice@Example.com', 'X-Freepod-Credential': 'session', 'X-Freepod-Scope': '*' })
   })
 
   it('forgets the email when it is cleared', () => {
@@ -30,7 +30,7 @@ describe('useAuthHeaders', () => {
       JSON.stringify({ 'X-Freepod-Email': 'bob@example.com', 'X-Freepod-User': 'dev:bob@example.com' }),
     )
 
-    expect(getStoredAuthHeaders()).toEqual({ 'X-Freepod-Email': 'bob@example.com', 'X-Freepod-Credential': 'session' })
+    expect(getStoredAuthHeaders()).toEqual({ 'X-Freepod-Email': 'bob@example.com', 'X-Freepod-Credential': 'session', 'X-Freepod-Scope': '*' })
   })
 
   it('treats a stored entry under the old header name as no email', () => {

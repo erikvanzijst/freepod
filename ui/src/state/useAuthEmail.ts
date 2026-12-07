@@ -10,12 +10,12 @@ export function clearStoredAuthHeaders(): void {
   }
 }
 
-// Local development stands in for the edge with the email alone, as a session.
-// Without a subject the API resolves the caller by email and binds nothing,
-// which also reaches an account already bound to its real Keycloak subject, as
-// on the dev database.
+// Local development stands in for the edge with the email alone, as an
+// unrestricted session. Without a subject the API resolves the caller by email
+// and binds nothing, which also reaches an account already bound to its real
+// Keycloak subject, as on the dev database.
 function identityHeaders(email: string): AuthHeaders {
-  return { 'X-Freepod-Email': email, 'X-Freepod-Credential': 'session' }
+  return { 'X-Freepod-Email': email, 'X-Freepod-Credential': 'session', 'X-Freepod-Scope': '*' }
 }
 
 export function getStoredAuthHeaders(): AuthHeaders {
