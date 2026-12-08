@@ -2,7 +2,7 @@
 
 ## 1. API
 
-- [ ] 1.1 Add `api_scopes: list[str]` to `DeploymentRead`, set from `deployment_credentials.grant(desired_template.system_values_json)` wherever a read is built: the single read, the owner's listing and the admin listing (design D1). Verify with API tests: a studio's read and listing entry carry `["deployments:write", "git:write"]`, a Nextcloud carries `[]`, and a template version without `api.scopes` gives `[]`.
+- [ ] 1.1 Add `api_scopes: list[str]` to `DeploymentRead`, set in its model validator from `deployment_credentials.grant(desired_template.system_values_json)`, so every path that builds a read carries it (design D1). Verify with API tests: a studio's read and listing entry carry `["deployments:write", "git:write"]`, a Nextcloud carries `[]`, and a template version without `api.scopes` gives `[]`.
 - [ ] 1.2 Add `GET /api/users/{user_id}/delegations`, as design D2 describes:
   - on its own router in `app/api/delegation.py`;
   - with `requires(DEPLOYMENTS_READ)` and `require_self`;
@@ -25,44 +25,46 @@
 
 ## 3. Settings › API access
 
-- [ ] 3.1 Add the `/settings/api-access` route and sidebar item, and the section component (spec `api-access-ui`). It lists live deployments with a non-empty `api_scopes`, each with its name, product, date added, summary, app count and key count, linking to its page. Below the list it shows the explanation, which is also the empty state. Verify with component tests for:
+- [ ] 3.1 Add the `/settings/api-access` route and sidebar item, and the section component (spec `api-access-ui`). It lists the delegates `delegations` returns, oldest first, each with its name, product, date added, summary, app count and key count (no key pill when it has none), linking to its page (design D3, D4). Below the list it shows the explanation, which is also the empty state. Verify with component tests for:
   - a studio listed and a Nextcloud not;
   - "No apps yet";
-  - a studio being deleted left out;
+  - a studio being deleted, and one whose deletion failed, left out;
+  - the read-scope summary;
   - the empty state.
-- [ ] 3.2 Add the delegate page at `/settings/api-access/:deploymentId` as a component of its own. In order, it shows:
+- [ ] 3.2 Add the delegate page at `/settings/api-access/:deploymentId` as a component of its own, below the settings heading (design D6). In order, it shows:
+  - a breadcrumb back to API access;
   - the header with "Open app";
-  - the shared warning when `auth.listed_count > 0`, whose link opens the Share dialog;
+  - the shared warning when the access list holds others (design D7), whose link opens the Share dialog;
   - "What it can do";
   - "Apps it can see or control";
-  - "SSH keys it added", whose removal reuses the SSH keys panel's confirmation;
+  - "SSH keys it added", whose removal reuses the SSH keys panel's confirmation, with one short line when there are none;
   - the disconnect note;
   - the not-found state.
 
   Verify with component tests for:
   - each section's content for a studio shared with two people;
   - no warning when it isn't shared;
-  - the not-found state for a Nextcloud's id and for an unknown id.
+  - the not-found state for a Nextcloud's id, an unknown id, and a delegate whose deletion failed.
 - [ ] 3.3 Remove and Undo on "Apps it can see or control" (design D5). Remove sends `DELETE` at once and dims the row with Undo, which sends `PUT`. Verify with component tests that Remove sends `DELETE`, Undo sends `PUT`, and the footer note is shown.
 - [ ] 3.4 The add dialog, as its own component:
   - titled "Grant <delegate> access to an app";
   - the picker excludes the delegate itself, its selection and deployments being deleted, and searches by name or address;
   - Continue is enabled only once an app is chosen;
-  - the consequence step has the shared line when it applies;
-  - confirming sends `PUT`, closes the dialog and refreshes the page;
+  - the consequence step opens "<delegate> will be able to:", lists design D4's bullets for the grant, and has the shared line when the access list holds others (design D7);
+  - confirming sends `PUT`, closes the dialog and refreshes the page; a `404` keeps the dialog open with an inline error;
   - Back returns to the picker.
 
   Verify with component tests for:
   - the exclusions;
   - the no-match message;
-  - the consequence text for `deployments:write` with two people shared;
-  - confirm and Back.
+  - the consequence text for `deployments:write` with two people shared, and for `deployments:read` alone;
+  - confirm, a `404` on confirm, and Back.
 - [ ] 3.5 `?add=<name>` (design D6). It opens the dialog, preselects the offered app whose name matches case-insensitively (otherwise it searches for the name with nothing selected), and removes the parameter with `replace`. Verify with component tests for a known name, an unknown name, a name already in the selection (searched, not selected), and that nothing is sent before confirming.
 
 ## 4. Dashboard and SSH keys
 
-- [ ] 4.1 In `DeploymentRow`, add the "API access" action when `api_scopes` is non-empty, linking to the delegate's page. Rename the Access button and the `AccessDialog` title to "Share", keeping component names (design D7). Verify with component tests that a studio row offers API access and a Nextcloud row doesn't, and that the existing access-dialog tests read "Share".
-- [ ] 4.2 In `SshKeysPanel`, split keys into "Your keys" and one group per delegate (design D8). Each group is headed by the delegate's name, its app count and a link to its page, and its keys stay removable. Verify with component tests for owner keys only (no group), and for an owner key plus a studio key, grouped and linked.
+- [ ] 4.1 In `DeploymentRow`, add the "API access" action when `api_scopes` is non-empty, linking to the delegate's page. Rename the Access button and the `AccessDialog` title to "Share", keeping component names (design D8). Verify with component tests that a studio row offers API access and a Nextcloud row doesn't, and that the existing access-dialog tests read "Share".
+- [ ] 4.2 In `SshKeysPanel`, split keys into "Your keys" and one group per delegate (design D9). Each group is headed by the delegate's name, from the listing for the ids `delegations` returns, its app count and a link to its page, and its keys stay removable. Verify with component tests for owner keys only (no group), and for an owner key plus a studio key, grouped and linked.
 
 ## 5. Docs and checks
 

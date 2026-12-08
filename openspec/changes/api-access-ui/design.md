@@ -41,10 +41,11 @@
 
 ### D1. `api_scopes` on the read model, computed from the desired template
 
-- **Where:** every place that builds a `DeploymentRead` (the single read, the owner's
-  listing and the admin listing) sets
-  `api_scopes = deployment_credentials.grant(desired_template.system_values_json)`.
-  `desired_template` is already loaded for each of them, so this adds no query.
+- **Where:** `DeploymentRead`'s model validator sets
+  `api_scopes = deployment_credentials.grant(desired_template.system_values_json)`, so
+  every path that builds a read carries it: the single read, both listings, create,
+  update and power changes among them. Every read already serializes
+  `desired_template`, so this adds no query.
 - **Why the desired template:** the token endpoint reads the grant from it, so the UI
   shows what a token issued now would carry.
 - **Alternative: the UI reads `desired_template.system_values_json.api.scopes`.**
@@ -75,14 +76,19 @@
 
 ### D3. UI data comes from three queries the app already has, plus one
 
-- **Section:** the owner's deployment listing (`listDeployments`), filtered to
-  `api_scopes.length > 0` and not deleting; `delegations` for app counts; `ssh-keys`
-  for key counts.
-- **Delegate page:** the same three queries. The page finds its delegate in the
-  listing and its selection in `delegations`. It looks up each selected id in the
-  listing for name and address.
+- **Who is a delegate:** `delegations` alone decides. It applies the API's liveness
+  test, which `deleted_at` is part of. The read model has no `deleted_at`, so a
+  delegate whose deletion failed looks like any app in `error` there. This holds for
+  the section's list, the page's found or not-found state, and the SSH key group
+  names.
+- **Details:** the owner's deployment listing (`listDeployments`) supplies names,
+  addresses, products, dates, `api_scopes` and `auth` for those ids. `ssh-keys`
+  supplies key counts.
+- **Order:** the section lists delegates oldest first, sorting on `created_at`, since
+  the listing has no defined order.
 - **Add dialog:** the listing, minus the delegate, minus its selection, minus
-  deployments being deleted.
+  deployments being deleted. A target whose deletion failed can still be offered; its
+  `PUT` answers `404`, which the dialog shows inline.
 - **Writes:** the existing `PUT` and `DELETE` on `.../delegation/{target_id}`, then
   invalidate `delegations`. Removing a key reuses the SSH keys panel's mutation and
   confirmation.
@@ -93,18 +99,23 @@ A module in `components/apiaccess/` maps the ceiling's four scopes to two areas:
 
 | Area | write | read | neither |
 |---|---|---|---|
-| Apps | "Create apps. Change, stop and delete the apps listed below, and read their settings, secrets and logs." Read and write | "See the apps listed below and their releases and builds." Read only | No access |
+| Apps | "Create apps. Change, stop and delete the apps listed below, and read their settings, secrets and logs." Read and write | "See the apps listed below: their settings, releases, builds and build logs, and their source." Read only | No access |
 | GitHub | "List and create repositories in your connected GitHub, and push code to them." Read and write | "List repositories in your connected GitHub." Read only | No access |
 
 - **Your account** is always "No access". The ceiling makes that a fact, not a
   default.
-- **The consequence step** uses the same table for the chosen app. With
-  `deployments:write`, the delegate can change its code and settings, stop it and
-  delete it, read its settings, secrets, database password and logs, and open a shell
-  and its files with SSH keys the delegate adds. With `deployments:read` only, it can
-  see the app's description.
-- **The row summary** on the section is derived the same way: "Manages apps · Uses your
-  GitHub".
+- **The consequence step** opens "<delegate> will be able to:", with no mention of an
+  agent, since the dialog is the same for every product. It uses the same table for
+  the chosen app:
+  - with `deployments:write`, the delegate can change its code and settings, stop it
+    and delete it, read its settings, secrets, database password and logs, and open a
+    shell and its files with SSH keys it adds;
+  - with `deployments:read` only, it can see its settings, releases, builds and build
+    logs, and its source.
+- **The row summary** on the section is derived the same way. Apps read "Manages apps"
+  for write and "Sees apps" for read; GitHub reads "Uses your GitHub" for write and
+  "Reads your GitHub" for read. Areas are joined with "·", and an area without access
+  is left out.
 - **An unknown scope name** appears only in the verbatim scope line.
 
 ### D5. Remove acts at once; Undo adds back
@@ -118,17 +129,29 @@ owner would believe the access was gone while the delegate still had it.
 
 - `/settings/api-access` is the section, and `/settings/api-access/:deploymentId` is a
   delegate's page. Both are nested under `Settings`, beside the other panels.
+- **Heading:** the settings page keeps its heading above every panel, the delegate page
+  included. The page starts with a breadcrumb back to API access, inside the panel.
 - `?add=<name>` is read once on mount. The page opens the dialog, then removes the
   parameter with `replace`, so a reload or a back navigation does not reopen it.
 
-### D7. Share is a relabel
+### D7. The shared warning follows the access list only
+
+The warning and the consequence step's shared line appear when `auth.access` is
+`listed` and `listed_count > 0`: "<delegate> is shared with N others, and everyone who
+can open it acts with this access.", with the link to the Share dialog.
+
+Products that grant scopes are curated by Freepod, and none will be open beyond its
+access list. App Studio pins `listed`. The UI therefore has no wording for `anyone` or
+for auth disabled.
+
+### D8. Share is a relabel
 
 - **Changes:** the dashboard button's label and the dialog's title become "Share". The
   delegate page's warning opens the same dialog.
 - **Stays:** component, hook and file names (`AccessDialog`, `useAccessList`), because
   "access list" remains the API's and the spec's term for the data.
 
-### D8. SSH keys grouped by `delegate`
+### D9. SSH keys grouped by `delegate`
 
 - **Type:** `SshKey` gains `delegate: string | null`.
 - **Grouping:** the panel puts keys with `delegate === null` under "Your keys", and the
@@ -136,9 +159,9 @@ owner would believe the access was gone while the delegate still had it.
   group header's app count comes from `delegations`.
 - **The existing "Scopes:" line** stays on delegate keys. It is the scopes the key was
   added with, which may differ from the delegate's current grant.
-- **A key whose delegate is missing from the listing:** this can only happen briefly,
-  because deleting a delegate deletes its keys. Such a key groups under its raw
-  `deployment:<id>`.
+- **A key whose delegate `delegations` does not return:** this can only happen
+  briefly, because deleting a delegate deletes its keys. Such a key groups under its
+  raw `deployment:<id>`.
 
 ## Risks / Trade-offs
 

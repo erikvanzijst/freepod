@@ -13,8 +13,8 @@ added, and where they hand it an app or take one back.
 The account settings page SHALL offer a section named "API access", at
 `/settings/api-access`, described as "Apps and tokens that act on your behalf on
 Freepod." It SHALL list each of the account's deployments that acts on the owner's
-behalf: one whose read model carries a non-empty `api_scopes` and that is not being
-deleted.
+behalf, as the delegations read returns them: those whose deletion was never requested
+or failed are the only ones listed.
 
 #### Scenario: A studio is listed
 
@@ -25,6 +25,11 @@ deleted.
 
 - **WHEN** the owner has just deleted their only studio
 - **THEN** the section lists nothing
+
+#### Scenario: A studio whose deletion failed
+
+- **WHEN** the owner deleted a studio and its uninstall failed, leaving it in `error`
+- **THEN** the section does not list it, and its page shows the not-found state
 
 ### Requirement: A delegate's row summarizes it
 
@@ -135,11 +140,16 @@ from its grant, and, when the delegate is shared, that the people it is shared w
 will be able to as well. Confirming SHALL add the app to the selection and return to the
 delegate's page, which then lists it. Back SHALL return to the picker.
 
+#### Scenario: A target that cannot be granted
+
+- **WHEN** the owner confirms an app whose deletion was requested in the meantime
+- **THEN** the dialog stays open and says the app can no longer be added
+
 #### Scenario: Granting an app to a shared studio
 
 - **WHEN** the owner chooses `wedding` for a studio granted `deployments:write` and
   shared with two people
-- **THEN** the dialog says the studio's agent will be able to change, stop and delete
+- **THEN** the dialog says the studio will be able to change, stop and delete
   `wedding` and read its secrets and logs, and that the 2 people it is shared with will
   too
 - **AND** confirming closes the dialog and the page lists `wedding`
@@ -170,7 +180,7 @@ Each SHALL be removable with the same confirmation as on the SSH keys panel.
 
 #### Scenario: The studio's key
 
-- **WHEN** the studio's agent registered one key
+- **WHEN** one key was registered through the studio
 - **THEN** the page lists that key with a Remove action
 
 ### Requirement: A delegate's page ends with how to disconnect it
