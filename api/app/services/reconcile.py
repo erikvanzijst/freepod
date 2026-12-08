@@ -20,7 +20,7 @@ from app.services import (
     template_values,
     var_crypto,
 )
-from app.services import app_access, app_auth_oidc, office
+from app.services import app_access, app_auth_oidc, deployment_credentials, office
 from app.services import deployments as deployment_service
 from app.services import registry_tokens
 from app.services import vars as vars_service
@@ -399,6 +399,7 @@ class DeploymentReconciler:
         pull_secret = self._ensure_registry_pull_secret(deployment)
         oidc_secret = self._ensure_oidc_secret(deployment, template)
         office_secret = self._ensure_office_tenant(deployment, template)
+        credential_secret = self._ensure_credential_secret(deployment, template, release)
         merged_values = self._build_merged_values(
             deployment,
             template,
@@ -409,6 +410,7 @@ class DeploymentReconciler:
             pull_secret=pull_secret,
             oidc_secret=oidc_secret,
             office_secret=office_secret,
+            credential_secret=credential_secret,
         )
 
         settings = get_settings()
@@ -441,6 +443,8 @@ class DeploymentReconciler:
             self._remove_oidc_secret(deployment)
         if office_secret is None:
             self._remove_office_tenant(deployment)
+        if credential_secret is None:
+            self._remove_credential_secret(deployment)
 
         return ReconcileResult(
             status=DEPLOYMENT_STATUS_READY,
@@ -648,6 +652,61 @@ class DeploymentReconciler:
                 "Failed to remove the OIDC Secret of deployment_id=%s", deployment.id, exc_info=True
             )
 
+    def _ensure_credential_secret(
+            self,
+            deployment: DeploymentORM,
+            template: ProductTemplateVersionORM,
+            release: DeploymentReleaseORM,
+    ) -> str | None:
+        """Publish an opted-in deployment's credential for the release being
+        applied. Returns the Secret's name, or None.
+
+        Derived rather than stored, so rewriting it on every reconcile is what
+        rotates it on a release and rolls a keyring rotation out. The credential
+        never enters the Helm values.
+        """
+        if not deployment_credentials.grant(template.system_values_json):
+            return None
+        keyring = deployment_credentials.keys()
+        if not keyring:
+            logger.warning(
+                "Deployment_id=%s is granted API scopes, but this environment has no credential keyring",
+                deployment.id,
+            )
+            return None
+        name = deployment_credentials.secret_name(deployment)
+        self._provisioner.upsert_secret(
+            namespace=deployment.namespace,
+            name=name,
+            string_data={
+                deployment_credentials.SECRET_KEY: deployment_credentials.record(
+                    deployment, keyring[0], release.number
+                )
+            },
+            labels={
+                "app.kubernetes.io/managed-by": "caelus",
+                "app.kubernetes.io/instance": deployment.name,
+                "caelus.dev/component": deployment_credentials.SECRET_COMPONENT,
+            },
+        )
+        return name
+
+    def _remove_credential_secret(self, deployment: DeploymentORM) -> None:
+        """Drop the credential Secret of a deployment that no longer opts in.
+        After Helm succeeds only, like the OIDC Secret."""
+        try:
+            self._provisioner.delete_secrets_by_label(
+                namespace=deployment.namespace,
+                selector=(
+                    f"app.kubernetes.io/instance={deployment.name},"
+                    f"caelus.dev/component={deployment_credentials.SECRET_COMPONENT}"
+                ),
+            )
+        except Exception:  # noqa: BLE001 - never fail a good rollout over cleanup
+            logger.warning(
+                "Failed to remove the credential Secret of deployment_id=%s", deployment.id, exc_info=True
+            )
+
     def _ensure_office_tenant(
             self, deployment: DeploymentORM, template: ProductTemplateVersionORM
     ) -> str | None:
@@ -773,6 +832,7 @@ class DeploymentReconciler:
             pull_secret: str | None = None,
             oidc_secret: str | None = None,
             office_secret: str | None = None,
+            credential_secret: str | None = None,
     ) -> dict:
         template_values.validate_user_values(deployment.user_values_json, template.values_schema_json)
         system_overrides = self._build_system_overrides(
@@ -784,6 +844,7 @@ class DeploymentReconciler:
             pull_secret=pull_secret,
             oidc_secret=oidc_secret,
             office_secret=office_secret,
+            credential_secret=credential_secret,
         )
         return template_values.merge_values_scoped(
             template.system_values_json,
@@ -803,6 +864,7 @@ class DeploymentReconciler:
             pull_secret: str | None = None,
             oidc_secret: str | None = None,
             office_secret: str | None = None,
+            credential_secret: str | None = None,
     ) -> dict | None:
         """Combine all system-controlled value overrides under the ``caelus`` namespace.
 
@@ -824,6 +886,7 @@ class DeploymentReconciler:
                 cls._build_registry_overrides(pull_secret),
                 cls._build_oidc_overrides(deployment, oidc_secret),
                 cls._build_office_overrides(deployment, office_secret),
+                cls._build_credential_overrides(credential_secret),
         ):
             if part:
                 overrides = template_values.deep_merge(overrides, part)
@@ -859,6 +922,18 @@ class DeploymentReconciler:
                     "clientId": app_auth_oidc.client_id(deployment.id),
                     "secretName": oidc_secret,
                 }
+            }
+        }
+
+    @staticmethod
+    def _build_credential_overrides(credential_secret: str | None) -> dict | None:
+        """Where an opted-in chart finds its credential: the Secret by name and
+        the environment the record is for. No block without a published Secret."""
+        if credential_secret is None:
+            return None
+        return {
+            "caelus": {
+                "api": {"secretName": credential_secret, "environment": get_settings().environment}
             }
         }
 

@@ -74,6 +74,14 @@ class CaelusSettings(BaseSettings):
     # tokens are signed with (app-access-list D9). Empty means a removal that
     # owes an app a logout token fails.
     app_auth_oidc_signing_keys: str = ""
+    # Deployment credentials (deployment-credentials D2, D5): the keyring they
+    # are derived from, `id:base64[,...]` current first; the PEM keys the token
+    # endpoint signs with, current first; and the audience its tokens carry,
+    # the one app-auth requires. An empty keyring or signing key turns the
+    # feature off; a malformed one refuses to start.
+    deployment_credential_keys: str = ""
+    platform_token_signing_keys: str = ""
+    api_audience: str = ""
     # The shared Document Server (tf/app/office): where tenant secrets are
     # published, the parent of every tenant's editor host, the label its
     # sidecar selects by, and the key tenant secrets are derived from. Any of
@@ -404,6 +412,32 @@ class CaelusSettings(BaseSettings):
                 f"storage_class {self.storage_class!r} is not in storage_classes {self.storage_classes}"
             )
         return self
+
+    @field_validator("deployment_credential_keys")
+    @classmethod
+    def _credential_keyring_parses(cls, v: str) -> str:
+        if v.strip():
+            from app.services.app_auth_oidc import parse_keyring
+
+            parse_keyring(v)
+        return v
+
+    @field_validator("platform_token_signing_keys")
+    @classmethod
+    def _signing_keys_parse(cls, v: str) -> str:
+        if v.strip():
+            from app.services.platform_tokens import parse_signing_keys
+
+            parse_signing_keys(v)
+        return v
+
+    @property
+    def platform_token_issuer(self) -> str:
+        return f"https://{self.domain}/api/oauth"
+
+    @property
+    def platform_token_endpoint(self) -> str:
+        return f"{self.platform_token_issuer}/token"
 
     @field_validator("var_encryption_keys", mode="before")
     @classmethod

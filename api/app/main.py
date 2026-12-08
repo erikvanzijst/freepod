@@ -19,6 +19,7 @@ from app.api import (
     products,
     deployments,
     hostnames,
+    oauth,
     plans,
     registry,
     releases,
@@ -124,6 +125,7 @@ app.include_router(usage.router, prefix="/api")
 app.include_router(usage.admin_router, prefix="/api")
 app.include_router(ssh.router, prefix="/api")
 app.include_router(registry.router, prefix="/api")
+app.include_router(oauth.router, prefix="/api")
 
 _init_static_dir()
 class ImmutableStaticFiles(StaticFiles):

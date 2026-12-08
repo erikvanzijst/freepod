@@ -16,6 +16,7 @@ from app.models import (
     ProductTemplateVersionCreate,
     UserORM,
 )
+from app.services import deployment_credentials
 from app.services.errors import NotFoundException, IntegrityException, ValidationException
 from app.services.template_values import (
     check_immutable_markers,
@@ -98,6 +99,10 @@ def create_template(
     hand-made drift distinguishable from catalog-produced history.
     """
     _check_values_schema(payload.values_schema_json)
+    try:
+        deployment_credentials.check_grant(payload.system_values_json)
+    except ValueError as exc:
+        raise ValidationException(str(exc)) from exc
     template = ProductTemplateVersionORM.model_validate(payload)
     # verify that the product exists:
     product = _get_product_orm(session, template.product_id)
