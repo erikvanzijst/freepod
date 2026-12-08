@@ -387,23 +387,6 @@ def test_a_deleted_deployment_is_reported_before_a_build_is_spent(make_api, tmp_
     assert "/api/users/7/builds" not in platform.paths()
 
 
-def test_from_inside_another_deployment_the_owner_is_linked_to_add_it(make_api, tmp_path, monkeypatch):
-    """A studio reaches only the apps its owner gave it, so a 404 there may mean
-    it was never given this one."""
-    monkeypatch.setenv("FREEPOD_DEPLOYMENT_ID", "5tud10")
-    platform = Platform(deployment_missing=True)
-    project_at(tmp_path, pointer={"id": "40bd8dea-dead", "name": "custom-gone"})
-
-    with pytest.raises(FreepodError) as raised:
-        run(make_api, platform, tmp_path)
-
-    assert (
-        "https://freepod.eu/.freepod/auth/login?rd="
-        "%2Fsettings%2Fapi-access%2F5tud10%3Fadd%3D40bd8dea-dead"
-    ) in str(raised.value)
-    assert "freepod init --force" in str(raised.value)
-
-
 def test_preflight_completes_before_anything_is_packed(make_api, tmp_path):
     platform = Platform(
         reads=[deployment(), deployment(status="ready", generation=4)],

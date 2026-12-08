@@ -12,18 +12,14 @@ from __future__ import annotations
 import os
 from pathlib import Path
 from typing import Dict, Optional
-from urllib.parse import quote
 
-from . import FreepodError, UsageError, __version__
+from . import UsageError, __version__
 from .project import DEFAULT_ENV, PROJECT_FILE
 
 ISSUER = "https://keycloak.freepod.eu/realms/freepod"
 
 #: Selects the environment when no explicit choice is made.
 ENV_VAR = "FREEPOD_ENV"
-
-#: Set in a deployment's own pods to its id, by the platform.
-DEPLOYMENT_ID_VAR = "FREEPOD_DEPLOYMENT_ID"
 
 #: The stable slug of the product that runs tenant-supplied images. Resolved by
 #: slug rather than by display name, which is presentation and can change.
@@ -127,26 +123,6 @@ def env_suffix(name: str, preposition: str = "on") -> str:
     environment only when another one is in use.
     """
     return "" if name == DEFAULT_ENV else f" {preposition} '{name}'"
-
-
-def out_of_reach(deployment_id: str, env_name: str) -> Optional[FreepodError]:
-    """The refusal for a deployment the API does not find, run from inside another one.
-
-    A deployment that acts for its owner reaches only the apps they gave it, so
-    the same 404 also means it was never given this one: the refusal links to
-    where the owner can. None outside a deployment, where a 404 means deleted.
-    """
-    here = os.environ.get(DEPLOYMENT_ID_VAR, "").strip()
-    env = ENVIRONMENTS.get(env_name)
-    if not here or here == deployment_id or env is None:
-        return None
-    page = f"/settings/api-access/{quote(here, safe='')}?add={quote(deployment_id, safe='')}"
-    return FreepodError(
-        f"this app cannot reach deployment {deployment_id}{env_suffix(env_name)}: its "
-        f"owner has not let it manage that one, or it was deleted.\n"
-        f"  To let it, the owner opens: {env.api_base}/.freepod/auth/login?rd={quote(page, safe='')}\n"
-        f"  If it was deleted, run `freepod init --force` to create a new one."
-    )
 
 
 def login_command(name: str) -> str:

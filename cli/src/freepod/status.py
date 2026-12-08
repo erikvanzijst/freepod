@@ -16,7 +16,7 @@ from . import bucket as bucket_module
 from . import database as database_module
 from .api import ApiClient
 from .apply import unapplied_keys
-from .config import env_suffix, out_of_reach
+from .config import env_suffix
 from .database import STATE_CONSEQUENCE, format_bytes, format_usage
 from .delete import address, read_deployment
 from .power import (
@@ -88,7 +88,7 @@ def collect(api: ApiClient, env_name: str, *, root: Optional[Path] = None) -> Di
     user_id = api.me()["id"]
     record = read_deployment(api, user_id, project.deployment_id)
     if record is None:
-        raise out_of_reach(project.deployment_id, env_name) or FreepodError(
+        raise FreepodError(
             f"deployment {project.deployment_id} no longer exists{env_suffix(env_name)}.\n"
             f"  Run `freepod init --force` to create a new one."
         )
