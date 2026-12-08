@@ -308,3 +308,43 @@ def test_a_tenant_cannot_choose_the_runtime(runtime):
         validate_user_values(
             {"hostname": "studio.example", "runtimeClassName": runtime}, catalog["template"]["values_schema"]
         )
+
+
+# ── the studio's Freepod credential (app-studio-cli-credential) ──────────
+
+CREDENTIAL = {"caelus.api.secretName": "t-freepod-credential", "caelus.api.environment": "dev"}
+
+
+def _pod(docs: list[dict]) -> dict:
+    return next(d for d in docs if d["kind"] == "StatefulSet")["spec"]["template"]["spec"]
+
+
+def _container(pod: dict, name: str) -> dict:
+    return next(c for c in pod["containers"] if c["name"] == name)
+
+
+def test_the_credential_is_mounted_in_the_studio_container_only():
+    pod = _pod(_render(**CREDENTIAL))
+    volume = next(v for v in pod["volumes"] if v["name"] == "freepod-credential")
+    assert volume["secret"]["secretName"] == "t-freepod-credential"
+    assert {"name": "freepod-credential", "mountPath": "/run/secrets/freepod", "readOnly": True} in _container(
+        pod, "opencode"
+    )["volumeMounts"]
+    for container in pod["containers"]:
+        if container["name"] != "opencode":
+            assert all(m["name"] != "freepod-credential" for m in container.get("volumeMounts", [])), container["name"]
+
+
+def test_the_cli_targets_the_credentials_environment():
+    env = {e["name"]: e.get("value") for e in _container(_pod(_render(**CREDENTIAL)), "opencode")["env"]}
+    assert env["FREEPOD_ENV"] == "dev"
+
+
+def test_without_a_credential_nothing_is_mounted_and_freepod_env_is_unset():
+    docs = _render()
+    pod = _pod(docs)
+    assert all(v["name"] != "freepod-credential" for v in pod["volumes"])
+    opencode = _container(pod, "opencode")
+    assert all(m["name"] != "freepod-credential" for m in opencode["volumeMounts"])
+    assert "FREEPOD_ENV" not in {e["name"] for e in opencode["env"]}
+    assert "/run/secrets/freepod" not in json.dumps(docs)

@@ -72,6 +72,9 @@ RUN git config --system --add credential.https://github.com.helper '' \
 # config, which overrides the user's.
 ENV XDG_CONFIG_HOME=/workspace/.config
 COPY opencode.json /etc/opencode/opencode.json
+# The CLI's own login first, then the credential the platform mounts, when it
+# does: an owner's deliberate `freepod login` takes precedence.
+COPY freepod-config.json /etc/freepod/config.json
 COPY bin/appstudio-start bin/appstudio-new-app bin/appstudio-app bin/appstudio-reaper /usr/local/bin/
 # The starter every app is copied from, and a reference app built on it; the
 # agent's instructions point at both. Neither is copied into the project, so

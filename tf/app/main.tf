@@ -64,9 +64,8 @@ module "app_auth" {
   oidc_issuer    = "https://keycloak.freepod.eu/realms/freepod"
   oidc_client_id = var.app_auth_client_ids[terraform.workspace]
 
-  # Bearer tokens name this audience (tf/deps freepod-prod / freepod-dev), and
-  # dev is gated on Keycloak group membership, as the realm is shared.
-  api_audience       = local.is_prod_workspace ? "freepod-prod" : "freepod-dev"
+  # Dev is gated on Keycloak group membership, as the realm is shared.
+  api_audience       = local.api_audience
   platform_group     = local.is_prod_workspace ? "" : "freepod-dev"
   oidc_client_secret = var.app_auth_client_secrets[terraform.workspace]
 
@@ -187,6 +186,9 @@ module "caelus" {
   app_auth_oidc_issuer       = module.app_auth.oidc_issuer
   app_auth_oidc_client_keys  = module.app_auth.oidc_client_keys
   app_auth_oidc_signing_keys = module.app_auth.oidc_signing_keys
+
+  api_audience                = local.api_audience
+  platform_token_signing_keys = module.app_auth.platform_token_signing_keys
 
   depends_on = [kubernetes_namespace.caelus, kubernetes_namespace.builds]
 }

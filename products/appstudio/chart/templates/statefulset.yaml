@@ -97,7 +97,7 @@ spec:
             - name: APPSTUDIO_OWNER_EMAIL
               value: {{ . | quote }}
             {{- end }}
-            {{- with .Values.freepodEnv }}
+            {{- with .Values.caelus.api.environment }}
             - name: FREEPOD_ENV
               value: {{ . | quote }}
             {{- end }}
@@ -120,6 +120,13 @@ spec:
             {{- /* gVisor otherwise keeps /tmp in memory (see the custom chart). */}}
             - name: tmp
               mountPath: /tmp
+            {{- end }}
+            {{- /* The studio's Freepod credential, outside the workspace so the
+                   agent never commits it. */}}
+            {{- if .Values.caelus.api.secretName }}
+            - name: freepod-credential
+              mountPath: /run/secrets/freepod
+              readOnly: true
             {{- end }}
           {{- with .Values.resources }}
           resources:
@@ -164,4 +171,10 @@ spec:
         {{- if .Values.runtimeClassName }}
         - name: tmp
           emptyDir: {}
+        {{- end }}
+        {{- with .Values.caelus.api.secretName }}
+        - name: freepod-credential
+          secret:
+            secretName: {{ . | quote }}
+            defaultMode: 0444
         {{- end }}

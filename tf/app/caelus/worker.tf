@@ -483,6 +483,13 @@ resource "kubernetes_deployment" "worker" {
               name = kubernetes_secret.office_tenant_key.metadata[0].name
             }
           }
+
+          # Derives each opted-in deployment's credential, likewise.
+          env_from {
+            secret_ref {
+              name = kubernetes_secret.deployment_credential_keys.metadata[0].name
+            }
+          }
         }
         volume {
           name = "tenant-db-bootstrap"

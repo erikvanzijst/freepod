@@ -20,7 +20,7 @@ from app import deps
 from app.main import app
 
 PATTERNS_FILE = Path(__file__).resolve().parents[2] / "tf/app/caelus/platform-public-paths.json"
-OUTSIDE_AUTHENTICATION = ("/api/webhooks/", "/api/registry/token")
+OUTSIDE_AUTHENTICATION = ("/api/webhooks/", "/api/registry/token", "/api/oauth/token")
 REQUIRED_CALLER = {deps.get_current_user, deps.require_admin, deps.require_self}
 
 
@@ -99,7 +99,7 @@ def test_a_protected_read_made_public_is_caught():
     assert check([*load_patterns(), re.compile(r"^/api/me$")])
 
 
-def test_registry_token_and_webhooks_are_not_public_patterns():
+def test_outside_authentication_routes_are_not_public_patterns():
     patterns = load_patterns()
-    for path in ("/api/registry/token", "/api/webhooks/mollie", "/oauth2/start"):
+    for path in ("/api/registry/token", "/api/oauth/token", "/api/webhooks/mollie", "/oauth2/start"):
         assert not public(path, patterns)

@@ -165,6 +165,20 @@ resource "kubernetes_deployment" "api" {
             }
           }
 
+          # The token endpoint recomputes a deployment credential, then signs
+          # the access token it issues.
+          env_from {
+            secret_ref {
+              name = kubernetes_secret.deployment_credential_keys.metadata[0].name
+            }
+          }
+
+          env_from {
+            secret_ref {
+              name = kubernetes_secret.platform_token_signing_keys.metadata[0].name
+            }
+          }
+
           volume_mount {
             name       = "static-data"
             mount_path = "/var/static"

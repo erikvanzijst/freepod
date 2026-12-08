@@ -698,3 +698,17 @@ def test_auth_that_states_its_access_or_stays_off_loads(tmp_path, auth):
 
 def test_the_shipped_catalog_loads():
     assert load_catalog(Path(__file__).resolve().parents[2] / "products" / "catalog")
+
+
+@pytest.mark.parametrize(
+    ("scopes", "match"),
+    [(["account:write"], "account:write"), (["deployments:write", "admin"], "admin"), ("deployments:write", "list of scope names")],
+    ids=["account", "admin", "a string"],
+)
+def test_a_grant_above_the_ceiling_is_rejected(tmp_path, scopes, match):
+    _expect_error(tmp_path, document(**{"template.system_values": {"api": {"scopes": scopes}}}), match)
+
+
+def test_a_grant_within_the_ceiling_loads(tmp_path):
+    doc = document(**{"template.system_values": {"api": {"scopes": ["deployments:write", "git:write"]}}})
+    load_catalog(write_catalog(tmp_path, {"immich.yaml": doc}))

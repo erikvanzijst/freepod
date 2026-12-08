@@ -7,7 +7,7 @@ hostname: ""
 # --- System values ------------------------------------------------------------
 
 # Built from products/appstudio/image.
-image: ghcr.io/erikvanzijst/freepod/appstudio:0.1.38
+image: ghcr.io/erikvanzijst/freepod/appstudio:0.1.40
 pullPolicy: IfNotPresent
 
 # Injected as STUDIO_PORT; the image runs `opencode serve --port $STUDIO_PORT`.
@@ -38,10 +38,6 @@ platformUrl: https://freepod.eu
 preview:
   enabled: true
   port: 8080
-
-# Default environment of the freepod CLI in the container (FREEPOD_ENV); empty
-# leaves the CLI's own default, prod.
-freepodEnv: ""
 
 # "Sign in with Freepod" on the studio and the preview, for the owner and the
 # people on the deployment's access list. `enabled: true` and `access: listed`
@@ -84,6 +80,10 @@ caelus:
   plan: {}
   owner: {}
   appAuth: {}
+  # The studio's Freepod credential, injected when its template grants API
+  # scopes: the Secret holding its token request record, and the environment
+  # that record is for, which becomes FREEPOD_ENV.
+  api: {}
   ingress:
     enabled: false
     tls: {}

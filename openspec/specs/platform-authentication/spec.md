@@ -96,6 +96,25 @@ When the environment configures a required group, the broker SHALL issue a platf
 - **WHEN** a user who is not in `freepod-dev` signs in to an auth-enabled tenant app in development
 - **THEN** the group plays no part in the decision
 
+### Requirement: Tokens of the API's issuer are exempt from the development group gate
+
+A bearer token issued by the API's token endpoint SHALL NOT be refused for lacking the
+development group. Such a token carries no `groups` claim; it can only be obtained with
+the credential of a live deployment, which its owner created while signed in through
+the gate.
+
+#### Scenario: A studio on development
+
+- **WHEN** a request to `dev.freepod.eu` carries a valid token issued by the API's token
+  endpoint
+- **THEN** the request reaches the API, although the token carries no `groups` claim
+
+#### Scenario: The gate still applies to realm tokens
+
+- **WHEN** a request to `dev.freepod.eu` carries a valid realm token without the
+  `freepod-dev` group
+- **THEN** it receives `403` with `error="insufficient_scope"`
+
 ### Requirement: Platform access is re-checked at every sign-in, at least every 12 hours
 
 The group and the account's standing at the identity provider SHALL be checked when a platform session is issued, not on every request. Because a platform session expires after 12 hours, a user who is disabled at the identity provider or removed from the required group SHALL lose platform access no later than 12 hours after their last sign-in, without any operator action beyond the change itself. Taking access away sooner SHALL be done by ending the user's Keycloak sessions.
@@ -150,12 +169,22 @@ Every request on the platform host under `/.freepod/auth/` SHALL be answered by 
 
 ### Requirement: Bearer tokens authenticate on the platform host
 
-On the platform host, a request that carries `Authorization: Bearer <token>` SHALL be authenticated by that token alone. The token SHALL be accepted only if it is a JWT signed by a key the realm publishes, its `iss` is the realm's issuer, it has not expired, `typ` is `Bearer`, `aud` contains the environment's API audience, it carries `sub`, and `email_verified` is true with a non-empty `email`.
+On the platform host, a request that carries `Authorization: Bearer <token>` SHALL be authenticated by that token alone. The token SHALL be accepted only if it is a JWT, `iss` is either the realm's issuer or the API's token issuer (`https://<platform domain>/api/oauth`), it is signed by a key that issuer has (the realm's published keys, or the API's token keys the verifier is configured with), it has not expired, `typ` is `Bearer`, `aud` contains the environment's API audience, it carries `sub`, and `email_verified` is true with a non-empty `email`. A token signed by one issuer's key SHALL NOT be accepted under the other issuer.
 
 #### Scenario: Valid CLI token
 
 - **WHEN** a request to `/api/me` on `freepod.eu` carries an unexpired access token issued to `freepod-cli-prod` for a verified user
 - **THEN** the request reaches the API with the token's subject, email and name as identity headers
+
+#### Scenario: Valid token of the API's issuer
+
+- **WHEN** a request to `/api/me` on `freepod.eu` carries an unexpired access token from `https://freepod.eu/api/oauth`, signed with one of the API's token keys
+- **THEN** the request reaches the API with the token's subject, email and name as identity headers, `X-Freepod-Credential: bearer`, and the token's `scope` claim as `X-Freepod-Scope`
+
+#### Scenario: Issuer and key that do not belong together
+
+- **WHEN** a request carries a token whose `iss` is the API's token issuer but which is signed by a realm key, or whose `iss` is the realm's but which is signed by an API token key
+- **THEN** the request is refused with `401` and `error="invalid_token"`
 
 #### Scenario: Expired token
 
@@ -490,12 +519,17 @@ Every public path pattern SHALL correspond to an endpoint that has no required-c
 
 ### Requirement: Some API routes are outside authentication
 
-`/api/webhooks` and `/api/registry/token` SHALL be routed to the API without forward-auth, because their callers authenticate in the request itself. These routes SHALL receive no identity headers, and SHALL receive the client's `Authorization` header unchanged.
+`/api/webhooks`, `/api/registry/token` and `/api/oauth/token` SHALL be routed to the API without forward-auth, because their callers authenticate in the request itself. These routes SHALL receive no identity headers, and SHALL receive the client's `Authorization` header unchanged.
 
 #### Scenario: Registry token exchange
 
 - **WHEN** the node's container runtime requests `GET /api/registry/token` with `Authorization: Basic …`
 - **THEN** the API receives that `Authorization` header unchanged and no identity headers
+
+#### Scenario: Deployment token exchange
+
+- **WHEN** a studio posts to `/api/oauth/token` with `X-Freepod-User` set and `Authorization: Basic …`
+- **THEN** the API receives that `Authorization` header unchanged and no `X-Freepod-User` header
 
 #### Scenario: Mollie webhook
 
@@ -505,7 +539,7 @@ Every public path pattern SHALL correspond to an endpoint that has no required-c
 #### Scenario: The verifier is down
 
 - **WHEN** the verifier is unavailable
-- **THEN** webhooks and registry token requests are still served
+- **THEN** webhooks, registry token requests and deployment token requests are still served
 
 ### Requirement: The platform fails closed
 

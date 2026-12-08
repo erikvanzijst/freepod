@@ -80,13 +80,15 @@ upstream:
   version_path: template.chart_version
 template:
   chart_ref: oci://ghcr.io/erikvanzijst/freepod/charts/appstudio
-  chart_version: 0.2.31
+  chart_version: 0.2.33
   system_values:
     nodePool: tenant
     runtimeClassName: gvisor
     auth:
       enabled: true
       access: listed
+    api:
+      scopes: [deployments:write, git:write]
   values_schema:
     $schema: https://json-schema.org/draft/2020-12/schema
     type: object

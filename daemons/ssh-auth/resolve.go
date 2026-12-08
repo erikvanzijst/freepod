@@ -55,8 +55,9 @@ const (
 //
 // A key added through a delegate opens only the deployments in that delegate's
 // current selection, read here on every connection rather than copied into the
-// key (`deployment-selection` D7). The delegate's own status is checked too, so
-// a delegate whose deletion did not clean up its rows still opens nothing.
+// key (`deployment-selection` D7). The delegate's own state is checked too, so
+// a delegate whose deletion did not clean up its rows still opens nothing:
+// `deleted_at` as well as the status, which a failed deletion leaves `error`.
 const resolveQuery = `
 SELECT d.name,
        d.namespace,
@@ -69,6 +70,7 @@ SELECT d.name,
                      JOIN deployment AS s ON s.id = g.delegate_id
                     WHERE g.delegate_id = k.delegate_id
                       AND g.deployment_id = d.id
+                      AND s.deleted_at IS NULL
                       AND s.status NOT IN ('deleting', 'deleted'))) AS key_in_selection
   FROM deployment AS d
   LEFT JOIN user_ssh_key AS k

@@ -428,6 +428,12 @@ func TestADelegateBeingDeletedOpensNothing(t *testing.T) {
 	}
 }
 
+func TestADelegateWhoseDeletionFailedOpensNothing(t *testing.T) {
+	d := newDelegated(t, "qqq777")
+	d.f.exec(`UPDATE deployment SET deleted_at = now(), status = 'error' WHERE id = $1`, d.studio)
+	d.h.mustRefuse(t, d.app, strangerKey)
+}
+
 func TestAKeyWithoutADelegateOpensEveryDeploymentAsBefore(t *testing.T) {
 	d := newDelegated(t, "qqq555")
 	for _, id := range []string{d.studio, d.app, d.others} {

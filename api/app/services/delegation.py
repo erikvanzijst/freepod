@@ -34,9 +34,15 @@ def parse(value: str) -> UUID | None:
     return parsed if str(parsed) == ident else None
 
 
+def _gone(deployment: DeploymentORM) -> bool:
+    """Deleted or being deleted. `deleted_at` stays set when a deletion fails
+    and the status becomes `error`, so the status alone is not enough."""
+    return deployment.deleted_at is not None or deployment.status in GONE
+
+
 def _live(session: Session, *, user_id: int, deployment_id: UUID) -> DeploymentORM | None:
     deployment = session.get(DeploymentORM, deployment_id)
-    if deployment is None or deployment.user_id != user_id or deployment.status in GONE:
+    if deployment is None or deployment.user_id != user_id or _gone(deployment):
         return None
     return deployment
 
@@ -92,7 +98,7 @@ def forget(session: Session, *, deployment_id: UUID) -> None:
 def list_selection(session: Session, *, user_id: int, delegate_id: UUID) -> list[UUID]:
     """The deployments in a delegate's selection, oldest grant first, without
     deleted ones. A delegate being deleted has none."""
-    if _owned(session, user_id=user_id, deployment_id=delegate_id).status in GONE:
+    if _gone(_owned(session, user_id=user_id, deployment_id=delegate_id)):
         return []
     return list(
         session.exec(

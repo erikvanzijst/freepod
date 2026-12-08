@@ -40,9 +40,22 @@ resource "tls_private_key" "oidc_signing_s1" {
   rsa_bits  = 2048
 }
 
+# The key the API signs its own access tokens with (POST /api/oauth/token),
+# separate from the provider's so the two issuers stay apart at the signature.
+# app-auth trusts its public half for the API's issuer only. Rotating: add a
+# key in FRONT of this one in both locals below, apply, and drop the old one
+# after five minutes (the token lifetime).
+resource "tls_private_key" "platform_token_t1" {
+  algorithm = "RSA"
+  rsa_bits  = 2048
+}
+
 locals {
   oidc_client_keys  = "c1:${random_bytes.oidc_client_key_c1.base64}"
   oidc_signing_keys = tls_private_key.oidc_signing_s1.private_key_pem
+
+  platform_token_signing_keys = tls_private_key.platform_token_t1.private_key_pem
+  platform_token_public_keys  = tls_private_key.platform_token_t1.public_key_pem
 }
 
 resource "kubernetes_secret" "app_auth" {
@@ -131,6 +144,11 @@ resource "kubernetes_deployment" "app_auth" {
           env {
             name  = "APP_AUTH_API_AUDIENCE"
             value = var.api_audience
+          }
+
+          env {
+            name  = "APP_AUTH_PLATFORM_TOKEN_KEYS"
+            value = local.platform_token_public_keys
           }
 
           dynamic "env" {

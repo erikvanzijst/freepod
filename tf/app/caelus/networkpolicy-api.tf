@@ -2,8 +2,10 @@
 # pod, or other in-cluster component.
 #
 # The sole legitimate in-cluster client is Traefik. Every public route to the
-# API -- `/api` (behind forward-auth), `/api/webhooks` and `/api/registry/token`
-# (the registry's token realm is the public URL) -- is a Traefik Ingress, and
+# API -- `/api` (behind forward-auth), `/api/webhooks`, `/api/registry/token`
+# (the registry's token realm is the public URL) and `/api/oauth/token` (where
+# a deployment redeems its credential, at the public URL) -- is a Traefik
+# Ingress, and
 # Traefik itself forwards the request upstream after forward-auth, so the
 # connection the API sees comes from the Traefik pod. The API serves no scraped
 # `/metrics` and defines no httpGet probes, so there is no kubelet- or

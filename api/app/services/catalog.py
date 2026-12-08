@@ -51,6 +51,7 @@ from app.models import (
     StoredScreenshot,
     screenshot_thumbnail_path,
 )
+from app.services import deployment_credentials
 from app.services.errors import CaelusException, ValidationException
 from app.services.images import (
     SCREENSHOTS_MAX_COUNT,
@@ -248,6 +249,12 @@ class TemplateBlock(CatalogModel):
         auth = v.get("auth")
         if isinstance(auth, dict) and auth.get("enabled") is True and "access" not in auth:
             raise ValueError("system_values.auth enables Sign in with Freepod, so it must also set auth.access")
+        return v
+
+    @field_validator("system_values")
+    @classmethod
+    def _validate_api_grant(cls, v: dict[str, Any]) -> dict[str, Any]:
+        deployment_credentials.check_grant(v)
         return v
 
     @field_validator("values_schema")

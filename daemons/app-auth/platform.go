@@ -47,12 +47,12 @@ func (v *verifier) servePlatform(w http.ResponseWriter, r *http.Request, host, m
 	public := canonicalPath(target) && v.patterns.match(r.URL.Query().Get("p"), target.Path)
 
 	if auth := r.Header.Values("Authorization"); len(auth) > 0 {
-		sess, verdict := v.platform.bearer.verify(auth)
+		id, verdict := v.platform.bearer.verify(auth)
 		switch {
 		case verdict == bearerValid:
-			v.admit(w, r.Header, &sess, "bearer")
+			v.admit(w, r.Header, &id.session, "bearer", id.scope, id.delegate)
 		case public:
-			v.admit(w, r.Header, nil, "")
+			v.admit(w, r.Header, nil, "", "", "")
 		case verdict == bearerKeysUnavailable:
 			http.Error(w, "sign-in is temporarily unavailable", http.StatusServiceUnavailable)
 		case verdict == bearerGroupDenied:
@@ -79,9 +79,9 @@ func (v *verifier) servePlatform(w http.ResponseWriter, r *http.Request, host, m
 	}
 	switch {
 	case ok:
-		v.admit(w, r.Header, &sess, "session")
+		v.admit(w, r.Header, &sess, "session", unrestricted, "")
 	case public:
-		v.admit(w, r.Header, nil, "")
+		v.admit(w, r.Header, nil, "", "", "")
 	case isNavigation(method, r.Header):
 		v.startLogin(w, host, safeReturnPath(target.RequestURI()))
 	default:
@@ -89,16 +89,19 @@ func (v *verifier) servePlatform(w http.ResponseWriter, r *http.Request, host, m
 	}
 }
 
-// admit lets the request through, with the identity and how it was
-// established when there is one.
-func (v *verifier) admit(w http.ResponseWriter, h http.Header, sess *session, credential string) {
+// admit lets the request through, with the identity, how it was established,
+// its scopes and its delegate when there is one.
+func (v *verifier) admit(w http.ResponseWriter, h http.Header, sess *session, credential, scope, delegate string) {
 	if cookies := filterCookies(h); cookies != "" {
 		w.Header().Set("Cookie", cookies)
 	}
 	if sess != nil {
 		setIdentity(w.Header(), *sess)
 		w.Header().Set(credentialHeader, credential)
-		w.Header().Set(scopeHeader, unrestricted)
+		w.Header().Set(scopeHeader, scope)
+		if delegate != "" {
+			w.Header().Set(delegateHeader, delegate)
+		}
 	}
 	w.WriteHeader(http.StatusOK)
 }

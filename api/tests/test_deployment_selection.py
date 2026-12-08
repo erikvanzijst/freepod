@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 import pytest
@@ -144,6 +145,16 @@ def test_a_studio_being_deleted_or_deleted_is_refused(client, db_session, accoun
     assert client.get(f"/api/users/{owner}/deployments", headers=through(studio)).status_code == 403
     assert client.get("/api/me", headers=through(studio)).status_code == 403
     assert client.get("/api/products", headers=through(studio)).status_code == 403
+
+
+def test_a_studio_whose_deletion_failed_is_refused(client, db_session, account):
+    owner, studio = account[0], account[1]
+    deployment = db_session.get(DeploymentORM, studio)
+    deployment.status = "error"
+    deployment.deleted_at = datetime.now(UTC)
+    db_session.commit()
+    assert client.get(f"/api/users/{owner}/deployments", headers=through(studio)).status_code == 403
+    assert client.get("/api/me", headers=through(studio)).status_code == 403
 
 
 def test_a_studio_token_after_deletion_is_refused(client, account):

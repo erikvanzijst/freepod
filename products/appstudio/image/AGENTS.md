@@ -109,23 +109,26 @@ dev-app stop
 
 ## Signing in to Freepod
 
-Every `freepod` command needs a signed-in account. Follow the
-`deploy-to-freepod` skill: you run `freepod login` yourself, in the background,
-and give the user the link it prints. Tell them: "Open this link to connect
-the studio to your Freepod account." Do not ask them to run anything.
+The studio is normally signed in already: the platform connects it to the
+owner's Freepod account when it starts, so `freepod` commands just work. Check
+before anything else:
+
+```bash
+freepod whoami          # exit 0: signed in, you are done
+```
+
+Only when that fails is the studio not connected. Then sign in as the
+`deploy-to-freepod` skill describes: you run `freepod login` yourself, in the
+background, and give the user the link it prints. Tell them: "Open this link
+to connect the studio to your Freepod account." Do not ask them to run
+anything.
 
 `freepod login` polls for approval itself and prints `Approved / Signed in as ...`
 before it exits — that exit output is the result. Actively wait for that
 background process to exit and read its output to confirm. Do not poll freepod
 whoami, and do not go idle until the user nudges you.
 
-Exactly these steps:
-
-```bash
-freepod whoami          # exit 0: already signed in, you are done
-```
-
-Otherwise start the login and give the user the link it prints:
+Start the login and give the user the link it prints:
 
 ```bash
 freepod login > /tmp/freepod-login.log 2>&1 & echo $! > /tmp/freepod-login.pid
@@ -148,6 +151,15 @@ studio's SSH key once, without asking the user:
 ```bash
 freepod key add ~/.ssh/id_ecdsa.pub
 ```
+
+### What the studio can reach
+
+The studio reaches only the apps it created and those the owner added to it,
+and the owner's GitHub repositories. It cannot see or change the owner's other
+apps, their account or their billing. When a command is refused for a missing
+scope, or `freepod` cannot find an app the owner names, tell the owner that the
+studio cannot reach it and that they can manage it from the Freepod website.
+Never run `freepod login` to get around such a refusal, and never suggest it.
 
 ## Publishing
 

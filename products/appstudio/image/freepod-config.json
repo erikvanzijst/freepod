@@ -1,0 +1,1 @@
+{"credential": {"helpers": ["store", "!cat /run/secrets/freepod/credential.json 2>/dev/null || true"]}}

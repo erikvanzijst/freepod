@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"crypto/rsa"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -37,6 +38,11 @@ type config struct {
 	// host; platformGroup, when set, is the group a platform user must be in.
 	apiAudience   string
 	platformGroup string
+	// The API's token issuer, derived from the platform, and its signing
+	// public keys by thumbprint (deployment-credentials D7). No keys: the
+	// platform host accepts the realm's tokens only.
+	platformTokenIssuer string
+	platformTokenKeys   map[string]*rsa.PublicKey
 	// The OpenID Provider's keys. Optional: without both, its routes are
 	// absent, so an image can roll out ahead of the configuration.
 	providerClientKeys  string
@@ -97,6 +103,10 @@ func loadConfig() (config, error) {
 		return c, errors.New("APP_AUTH_PLATFORM_URL must be https://<host>, with no port or path")
 	}
 	c.platformHost = strings.ToLower(u.Hostname())
+	c.platformTokenIssuer = "https://" + c.platformHost + "/api/oauth"
+	if c.platformTokenKeys, err = parsePlatformTokenKeys(os.Getenv("APP_AUTH_PLATFORM_TOKEN_KEYS")); err != nil {
+		return c, fmt.Errorf("APP_AUTH_PLATFORM_TOKEN_KEYS: %w", err)
+	}
 	return c, nil
 }
 
@@ -133,9 +143,10 @@ func run(log *slog.Logger) error {
 		access:   newAccessCache(st, cfg.tenantDomain, time.Now, log),
 		ended:    newEndedCache(st, time.Now, log),
 		platform: &platform{
-			host:   cfg.platformHost,
-			group:  cfg.platformGroup,
-			bearer: newBearerVerifier(cfg.issuer, cfg.apiAudience, cfg.platformGroup, time.Now, log),
+			host:  cfg.platformHost,
+			group: cfg.platformGroup,
+			bearer: newBearerVerifier(cfg.issuer, cfg.apiAudience, cfg.platformGroup, time.Now, log).
+				trustingAPI(cfg.platformTokenIssuer, cfg.platformTokenKeys),
 		},
 	}
 	b := &broker{

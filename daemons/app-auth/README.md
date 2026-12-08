@@ -61,14 +61,27 @@ verified email and the group. A bearer token decides the request alone.
 Refusals follow RFC 6750: `401` with `error="invalid_token"`, `403` with
 `error="insufficient_scope"` for the group, `401` without an error code for no
 credential, and `503` while the keys have never been fetched. Unknown key IDs
-refetch the keys at most every 30 seconds. Every identified request also
-carries `X-Freepod-Credential: session` or `bearer`, and `X-Freepod-Scope: *`:
-sessions and realm tokens are unrestricted, whatever the token's own `scope`
-claim says. The API authorizes on that header. `X-Freepod-Delegate` is
-reserved for the party a token of another issuer was issued to, its `azp`
-(`deployment:<uuid>`, read by `delegateClaim`); no session or realm token
-carries it, whatever its own `azp`. Public paths must be in
-canonical form (no dot or empty segments, no encoded `/`, `\` or `.`).
+refetch the keys at most every 30 seconds.
+
+It also accepts the API's own tokens, which `POST /api/oauth/token` issues for a
+deployment credential: issuer `<APP_AUTH_PLATFORM_URL>/api/oauth`, signed by
+one of the PEM public keys in `APP_AUTH_PLATFORM_TOKEN_KEYS`, named by their
+RFC 7638 thumbprint. A token's `kid` picks the issuer, and each issuer is
+verified with its own keys only, so a realm key cannot vouch for the API's
+issuer or the reverse. These keys are static, so this path never answers `503`;
+an unparsable value stops app-auth at start, and an empty one accepts realm
+tokens only. The API's tokens skip the group gate: the API knows no groups, and
+a token comes only from a live deployment its owner created while signed in
+through the gate.
+
+Every identified request also carries `X-Freepod-Credential: session` or
+`bearer`, and `X-Freepod-Scope`: `*` for sessions and realm tokens, whatever
+the token's own `scope` claim says, and for the API's tokens their `scope`
+claim (read by `scopeClaim`, which refuses `*`). The API authorizes on that
+header. `X-Freepod-Delegate` is an API token's `azp` (`deployment:<uuid>`, read
+by `delegateClaim`); no session or realm token carries it, whatever its own
+`azp`. Public paths must be in canonical form (no dot or empty segments, no
+encoded `/`, `\` or `.`).
 
 **Logout** (`/.freepod/auth/logout?rd=…`) clears the app host's session, then
 goes through the broker's `/logout` to Keycloak's end-session endpoint, so the
