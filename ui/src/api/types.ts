@@ -250,6 +250,8 @@ export interface Deployment {
   /** Sign in with Freepod as the serving release has it; null before anything serves. */
   auth?: DeploymentAuth | null
   power: DeploymentPower
+  /** What a token issued now would carry; empty when it does not act on its owner's behalf. */
+  api_scopes: string[]
 }
 
 export type PowerState = 'running' | 'stopped'
@@ -356,7 +358,19 @@ export interface SshKey {
   /** The scopes of the credential that added the key: `*` for the account's
    * owner, otherwise a space-separated list. */
   scopes: string
+  /** `deployment:<id>` for a key a delegate added; null for the owner's own. */
+  delegate: string | null
   created_at: IsoDate
+}
+
+/** A deployment that acts on its owner's behalf, and the deployments it reaches. */
+export interface Delegate {
+  deployment_id: string
+  deployments: string[]
+}
+
+export interface Delegations {
+  delegates: Delegate[]
 }
 
 /** A connection from the account to a git host. */

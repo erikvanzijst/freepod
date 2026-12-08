@@ -5,6 +5,7 @@ import VpnKeyOutlinedIcon from '@mui/icons-material/VpnKeyOutlined'
 import InsightsOutlinedIcon from '@mui/icons-material/InsightsOutlined'
 import CommitRoundedIcon from '@mui/icons-material/CommitRounded'
 import GavelRoundedIcon from '@mui/icons-material/GavelRounded'
+import VerifiedUserOutlinedIcon from '@mui/icons-material/VerifiedUserOutlined'
 import { PageHeading } from '../components/PageHeading'
 import { SectionSidebar, type SectionNavItem } from '../components/SectionSidebar'
 
@@ -17,6 +18,7 @@ const navItems: SectionNavItem[] = [
   { label: 'Handle', path: '/settings/handle', icon: <LanguageOutlinedIcon /> },
   { label: 'SSH keys', path: '/settings/ssh-keys', icon: <VpnKeyOutlinedIcon /> },
   { label: 'Git', path: '/settings/git', icon: <CommitRoundedIcon /> },
+  { label: 'API access', path: '/settings/api-access', icon: <VerifiedUserOutlinedIcon /> },
   { label: 'Usage', path: '/settings/usage', icon: <InsightsOutlinedIcon /> },
   { label: 'Terms', path: '/settings/terms', icon: <GavelRoundedIcon /> },
 ]

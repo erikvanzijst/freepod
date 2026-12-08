@@ -31,7 +31,7 @@ Do not reuse the hostname of a deleted server either. People on other Matrix ser
 
 With **Sign in with Freepod**, everyone signs in with their Freepod account, and nobody has a separate password for the server. Select **Open** on the app's row: Element takes you to Freepod to sign in, and the server creates your account, `@<your handle>:<hostname>`.
 
-The first account on the server becomes its administrator. Sign in yourself before you add anyone under **Access**, so that the first account is yours.
+The first account on the server becomes its administrator. Sign in yourself before you add anyone under **Share**, so that the first account is yours.
 
 Each time you sign in on a new device or browser, the server asks you to approve the app, naming it and the address it hands the sign-in back to. Approve only if you just started signing in to that app yourself.
 
@@ -41,7 +41,7 @@ Without it, select **Open**, create an account and enter the registration token 
 
 With Sign in with Freepod, you decide who can use your server from the Freepod dashboard:
 
-1. Select **Access** on the app's row.
+1. Select **Share** on the app's row.
 2. Enter the person's email address under **Add someone by email** and select **Add**.
 
 Freepod emails them a link to your server. They sign in with a Freepod account that uses that address, creating one if they don't have one yet, and the server creates their Matrix account the first time they sign in. Their Matrix address can't be changed later. It is made from, in order:
@@ -50,7 +50,7 @@ Freepod emails them a link to your server. They sign in with a Freepod account t
 2. otherwise the part of their email address before the `@`;
 3. random letters and digits, when that name is already taken on your server or can't be used as a Matrix name.
 
-To stop someone signing in, remove them from the list in **Access**. They stay signed in on devices where they already are, so also deactivate their account in Element's admin room (`!admin users deactivate @<name>:<hostname>`).
+To stop someone signing in, remove them from the list in **Share**. They stay signed in on devices where they already are, so also deactivate their account in Element's admin room (`!admin users deactivate @<name>:<hostname>`).
 
 Element shows a warning in the server's admin room that the room isn't encrypted. That is expected: the server reads the `!admin` commands typed there, which it can't do in an encrypted room. Don't turn on encryption there, as it can't be turned off again and the commands would stop working.
 

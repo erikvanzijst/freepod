@@ -1,6 +1,6 @@
 import { requestBlob, requestForm, requestJson, requestMultipart } from './client'
 import type { Feedback, FeedbackList, FeedbackState, FeedbackSubmission, FeedbackTopic } from './types'
-import type { AccessEntry, AccessList, Deployment, DeploymentCreateResponse, DeploymentDatabase, GitConnection, GitHubConnectStart, GitHubInstallation, HostnameCheckResult, Plan, PlanTemplatePayload, PlanTemplateVersion, Product, ProductListing, ProductRelease, ProductTemplate, ProductVisibility, SftpCredentials, SshKey, Handle, TosAcceptance, UsageQuery, UsageReport, User, VarWrite } from './types'
+import type { AccessEntry, AccessList, Delegations, Deployment, DeploymentCreateResponse, DeploymentDatabase, GitConnection, GitHubConnectStart, GitHubInstallation, HostnameCheckResult, Plan, PlanTemplatePayload, PlanTemplateVersion, Product, ProductListing, ProductRelease, ProductTemplate, ProductVisibility, SftpCredentials, SshKey, Handle, TosAcceptance, UsageQuery, UsageReport, User, VarWrite } from './types'
 
 export function getMe() {
   return requestJson<User>('/me')
@@ -291,6 +291,22 @@ export function deleteSshKey(userId: number, fingerprint: string) {
     `/users/${userId}/ssh-keys/${encodeURIComponent(fingerprint)}`,
     { method: 'DELETE' },
   )
+}
+
+export function listDelegations(userId: number) {
+  return requestJson<Delegations>(`/users/${userId}/delegations`)
+}
+
+export function addToSelection(userId: number, delegateId: string, deploymentId: string) {
+  return requestJson<null>(`/users/${userId}/deployments/${delegateId}/delegation/${deploymentId}`, {
+    method: 'PUT',
+  })
+}
+
+export function removeFromSelection(userId: number, delegateId: string, deploymentId: string) {
+  return requestJson<null>(`/users/${userId}/deployments/${delegateId}/delegation/${deploymentId}`, {
+    method: 'DELETE',
+  })
 }
 
 export function listGitConnections(userId: number) {

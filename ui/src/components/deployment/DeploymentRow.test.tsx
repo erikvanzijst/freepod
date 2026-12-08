@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { ApiError } from '../../api/client'
 import type { Deployment, DeploymentDatabase } from '../../api/types'
@@ -43,6 +44,7 @@ function deployment(status: Deployment['status']): Deployment {
     namespace: 'ns',
     status,
     power: { desired: 'running', applied: 'running' },
+    api_scopes: [],
     generation: 2,
   }
 }
@@ -138,13 +140,13 @@ describe('DeploymentRow sign-in', () => {
   }
   const expand = () => fireEvent.click(screen.getByRole('button', { expanded: false }))
 
-  it('offers Access and counts the list when listed', async () => {
+  it('offers Share and counts the list when listed', async () => {
     renderAuth({ enabled: true, protocol: 'header', access: 'listed', listed_count: 3 })
     expect(screen.getByTestId('sign-in-summary')).toHaveTextContent('You and 3 people')
     expand()
     expect(screen.getByText('Who can sign in')).toBeInTheDocument()
     expect(screen.getAllByText('You and 3 people')).toHaveLength(2)
-    expect(screen.getByRole('button', { name: 'Access' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument()
     await waitFor(() => expect(getDeploymentDatabaseMock).toHaveBeenCalled())
   })
 
@@ -160,7 +162,7 @@ describe('DeploymentRow sign-in', () => {
     expand()
     expect(screen.getByText('Managed in Immich')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Managed in Immich' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Access' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument()
     await waitFor(() => expect(getDeploymentDatabaseMock).toHaveBeenCalled())
   })
 
@@ -170,7 +172,7 @@ describe('DeploymentRow sign-in', () => {
       renderAuth(auth)
       expand()
       expect(screen.queryByText('Who can sign in')).not.toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Access' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument()
       await waitFor(() => expect(getDeploymentDatabaseMock).toHaveBeenCalled())
     },
   )
@@ -178,15 +180,42 @@ describe('DeploymentRow sign-in', () => {
   it.each([
     { id: 2, name: 'App Studio', slug: 'appstudio' },
     { id: 3, name: 'Custom user app', slug: 'custom' },
-  ])('offers the same Access action for $name', async (product) => {
+  ])('offers the same Share action for $name', async (product) => {
     renderAuth({ enabled: true, protocol: 'header', access: 'listed', listed_count: 1 }, product)
     expect(screen.getByTestId('sign-in-summary')).toHaveTextContent('You and 1 person')
     expand()
-    expect(screen.getByRole('button', { name: 'Access' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument()
     await waitFor(() => expect(getDeploymentDatabaseMock).toHaveBeenCalled())
   })
 })
 
+describe('DeploymentRow API access', () => {
+  function renderScopes(api_scopes: string[], product = { id: 2, name: 'App Studio', slug: 'appstudio' }) {
+    getDeploymentDatabaseMock.mockRejectedValue(new ApiError('no database', 404))
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const dep = { ...deployment('ready'), api_scopes, desired_template: { id: 1, product } as Deployment['desired_template'] }
+    render(
+      <MemoryRouter>
+        <QueryClientProvider client={client}>
+          <DeploymentRow deployment={dep} userId={1} deletePending={false} onEdit={vi.fn()} onDelete={vi.fn()} />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    )
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
+  }
+
+  it("offers a studio's API access page", async () => {
+    renderScopes(['deployments:write', 'git:write'])
+    expect(screen.getByRole('link', { name: 'API access' })).toHaveAttribute('href', '/settings/api-access/d1')
+    await waitFor(() => expect(getDeploymentDatabaseMock).toHaveBeenCalled())
+  })
+
+  it('offers none for an app that does not act on your behalf', async () => {
+    renderScopes([], { id: 3, name: 'Nextcloud', slug: 'nextcloud' })
+    expect(screen.queryByRole('link', { name: 'API access' })).not.toBeInTheDocument()
+    await waitFor(() => expect(getDeploymentDatabaseMock).toHaveBeenCalled())
+  })
+})
 
 describe('DeploymentRow power actions', () => {
   function renderPower(power: Deployment['power']) {

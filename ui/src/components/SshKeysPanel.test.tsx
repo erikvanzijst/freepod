@@ -1,18 +1,24 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { SshKeysPanel } from './SshKeysPanel'
 import { ApiError } from '../api/client'
 import type { SshKey } from '../api/types'
+import { BLOG_ID, STUDIO_ID, blog, nextcloud, studio, studioKey } from './apiaccess/testFixtures'
 
 const listSshKeysMock = vi.fn()
 const addSshKeyMock = vi.fn()
 const deleteSshKeyMock = vi.fn()
+const listDeploymentsMock = vi.fn()
+const listDelegationsMock = vi.fn()
 
 vi.mock('../api/endpoints', () => ({
   listSshKeys: (...args: unknown[]) => listSshKeysMock(...args),
   addSshKey: (...args: unknown[]) => addSshKeyMock(...args),
   deleteSshKey: (...args: unknown[]) => deleteSshKeyMock(...args),
+  listDeployments: (...args: unknown[]) => listDeploymentsMock(...args),
+  listDelegations: (...args: unknown[]) => listDelegationsMock(...args),
 }))
 
 vi.mock('../state/AuthContext', () => ({
@@ -42,14 +48,17 @@ const key: SshKey = {
   public_key: KEY_LINE,
   scopes: '*',
   created_at: '2026-08-27T10:12:03Z',
+  delegate: null,
 }
 
 function renderPanel() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
-    <QueryClientProvider client={client}>
-      <SshKeysPanel />
-    </QueryClientProvider>,
+    <MemoryRouter>
+      <QueryClientProvider client={client}>
+        <SshKeysPanel />
+      </QueryClientProvider>
+    </MemoryRouter>,
   )
 }
 
@@ -57,6 +66,8 @@ beforeEach(() => {
   listSshKeysMock.mockReset()
   addSshKeyMock.mockReset()
   deleteSshKeyMock.mockReset()
+  listDeploymentsMock.mockReset().mockResolvedValue([studio, nextcloud, blog])
+  listDelegationsMock.mockReset().mockResolvedValue({ delegates: [{ deployment_id: STUDIO_ID, deployments: [BLOG_ID] }] })
 })
 
 async function openAddDialog() {
@@ -365,5 +376,38 @@ describe('SshKeysPanel', () => {
 
     await openAddDialog()
     expect(screen.getByText(/never generated in the browser/i)).toBeInTheDocument()
+  })
+
+  it('shows no delegate group when every key is the owner\'s', async () => {
+    listSshKeysMock.mockResolvedValue([key])
+    renderPanel()
+    expect(await screen.findByText('erik@thinkpad')).toBeInTheDocument()
+    expect(screen.getByText('Your keys')).toBeInTheDocument()
+    expect(screen.queryByText('Added by apps with API access')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('delegate-key-group')).not.toBeInTheDocument()
+  })
+
+  it("groups a studio's key under the studio, linked to its page", async () => {
+    listSshKeysMock.mockResolvedValue([key, studioKey])
+    renderPanel()
+    const group = await screen.findByTestId('delegate-key-group')
+    await waitFor(() => expect(group).toHaveTextContent('My Studio · 1 app'))
+    expect(group).toHaveTextContent('opencode@studio')
+    expect(group).not.toHaveTextContent('erik@thinkpad')
+    expect(within(group).getByRole('link', { name: 'View in API access' })).toHaveAttribute(
+      'href',
+      `/settings/api-access/${STUDIO_ID}`,
+    )
+    expect(screen.getByText('Each opens all of your apps.')).toBeInTheDocument()
+    expect(within(group).getByRole('button', { name: 'Remove opencode@studio' })).toBeInTheDocument()
+  })
+
+  it('groups a key whose delegate is gone under its raw name', async () => {
+    listDelegationsMock.mockResolvedValue({ delegates: [] })
+    listSshKeysMock.mockResolvedValue([studioKey])
+    renderPanel()
+    const group = await screen.findByTestId('delegate-key-group')
+    expect(group).toHaveTextContent(`deployment:${STUDIO_ID}`)
+    expect(within(group).queryByRole('link')).not.toBeInTheDocument()
   })
 })

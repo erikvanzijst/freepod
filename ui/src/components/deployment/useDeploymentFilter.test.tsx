@@ -20,6 +20,7 @@ function deployment(id: string, name: string, hostname: string): Deployment {
     created_at: '2026-08-01T00:00:00Z',
     namespace: 'ns',
     power: { desired: 'running', applied: 'running' },
+    api_scopes: [],
   }
 }
 

@@ -20,3 +20,15 @@ To add one:
 To sign in with it, select the **Email** field on the sign-in page and choose the passkey, or select **Sign in with Passkey** to use a passkey on your phone or a security key.
 
 A passkey sign-in does not ask for your authenticator app's one-time code: the passkey already confirms that it is you, on your device. Your password and Google sign-in keep working. To remove a passkey, select **Delete** next to it under **Signing in**.
+
+## API access
+
+Some apps, like [App Studio](products/appstudio.mdx), act on your behalf on Freepod. They get this access automatically when you install them, and lose it when you delete them. [Settings › API access](app:/settings/api-access) lists each of them with what it can do, the apps of yours it can see or control, and the SSH keys it added.
+
+On an app's page there:
+
+- **Add an app** hands it one of your other apps. Before anything is granted, it says what the app will be able to do, and whether the people you shared it with can do so too.
+- **Remove** takes an app back at once. The app you removed keeps running.
+- Its SSH keys can be removed there too. **Settings › SSH keys** also lists them, under the app and apart from your own keys.
+
+None of these apps has access to your account itself: billing, your handle, your terms or the SSH keys you added yourself. To disconnect one altogether, delete it from your dashboard.

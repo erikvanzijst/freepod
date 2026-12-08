@@ -54,6 +54,12 @@ const TermsPanel = lazy(() =>
 const GitPanel = lazy(() =>
   import('./components/git/GitPanel').then((m) => ({ default: m.GitPanel })),
 )
+const ApiAccessPanel = lazy(() =>
+  import('./components/apiaccess/ApiAccessPanel').then((m) => ({ default: m.ApiAccessPanel })),
+)
+const DelegatePage = lazy(() =>
+  import('./components/apiaccess/DelegatePage').then((m) => ({ default: m.DelegatePage })),
+)
 
 /**
  * Layout route that wraps the signed-in app pages in the AppShell chrome. The
@@ -109,6 +115,8 @@ function AuthedApp() {
             <Route path="handle" element={<HandlePanel />} />
             <Route path="ssh-keys" element={<SshKeysPanel />} />
             <Route path="git" element={<GitPanel />} />
+            <Route path="api-access" element={<ApiAccessPanel />} />
+            <Route path="api-access/:deploymentId" element={<DelegatePage />} />
             <Route path="usage" element={<UsagePanel />} />
             <Route path="terms" element={<TermsPanel />} />
           </Route>

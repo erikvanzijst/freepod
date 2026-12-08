@@ -55,7 +55,7 @@ export function AccessDialog({ userId, deploymentId, hostname, appName, signOutB
         <Stack direction="row" spacing={1.5} alignItems="center">
           <PeopleOutlineRounded color="primary" />
           <Box sx={{ minWidth: 0 }}>
-            <Typography variant="h6" noWrap>Access</Typography>
+            <Typography variant="h6" noWrap>Share</Typography>
             {hostname && <Typography variant="body2" color="text.secondary" noWrap>{hostname}</Typography>}
           </Box>
         </Stack>
