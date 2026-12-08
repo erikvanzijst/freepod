@@ -161,13 +161,12 @@ apps, their account or their billing.
 
 To the studio, an app it cannot reach does not exist. So when `freepod` says
 that the deployment in the project's `.freepod.json` no longer exists, it is
-usually one the owner has not added to the studio. Print the link that adds
-it, give it to the owner and tell them: "Open this link and confirm, so the
-studio can manage this app." Run the command again once they say they have.
+usually one the owner has not added to the studio. Give the owner this link,
+with `$FREEPOD_DEPLOYMENT_ID` and the `deployment` from `.freepod.json` filled
+in, and tell them: "Open this link and confirm, so the studio can manage this
+app." Run the command again once they say they have.
 
-```bash
-echo "$([ "$FREEPOD_ENV" = dev ] && echo https://dev.freepod.eu || echo https://freepod.eu)/settings/api-access/$FREEPOD_DEPLOYMENT_ID?add=$(jq -r .deployment .freepod.json)"
-```
+    https://freepod.eu/settings/api-access/$FREEPOD_DEPLOYMENT_ID?add=DEPLOYMENT
 
 Run `freepod init --force` only when the owner says that app was deleted;
 then commit the new `.freepod.json`. When a command is refused for a missing
