@@ -144,15 +144,17 @@
   // location is mirrored into this page's fragment, so a reload returns to the
   // same place, and only a path on this origin is ever restored from it.
   //
-  // opencode keeps its project list in this browser's storage and reads it only
-  // when it starts; a write while it runs is lost at its next save. So before
-  // opencode loads, and again after New project with the iframe emptied first,
-  // every app in the apps directory is added to that list (from opencode's own
-  // file API), and Home is pointed at a new project.
+  // opencode's server knows a project once it has resolved its directory, and
+  // Home lists the ones this browser has used, which opencode keeps in this
+  // browser's storage and reads only when it starts; a write while it runs is
+  // lost at its next save. So before opencode loads, and again after New
+  // project with the iframe emptied first, every app in the apps directory is
+  // registered with the server and marked used (through opencode's own API),
+  // and Home is pointed at a new project.
   //
-  // First visit in a browser (no projects yet): a new session in the first app
-  // opens with an example prompt typed in, as a draft tab added here. The
-  // storage keys and shapes are opencode 2.1's.
+  // First visit in a browser (no projects used yet): a new session in the first
+  // app opens with an example prompt typed in, as a draft tab added here. The
+  // storage keys and shapes are opencode 2.4's.
   const EXAMPLE_PROMPT = "Build and deploy a link shortener";
   const SERVER_KEY = "opencode.global.dat:server";
   const TABS_KEY = "opencode.window.browser.dat:tabs";
@@ -192,21 +194,42 @@
     } catch { return null; }
   }
 
-  // Adds the apps opencode's project list lacks; true on a browser's first visit.
-  function registerApps(apps, select) {
+  // The apps' project ids by directory, resolving the ones the server lacks.
+  async function projectIds(apps) {
+    const ids = {};
+    try {
+      const res = await fetch("/api/project", { cache: "no-store" });
+      // A directory's id changes when it gains a remote; the newest is current.
+      const projects = res.ok ? await res.json() : [];
+      projects.sort((a, b) => a.time.created - b.time.created);
+      for (const project of projects) ids[project.canonical] = project.id;
+    } catch {}
+    await Promise.all(apps.filter((app) => !ids[app]).map(async (app) => {
+      try {
+        const query = new URLSearchParams({ "location[directory]": app });
+        const res = await fetch(`/api/location?${query}`, { cache: "no-store" });
+        if (res.ok) ids[app] = (await res.json()).project.id;
+      } catch {}
+    }));
+    return ids;
+  }
+
+  // Marks every app used in this browser; true on a browser's first visit.
+  async function registerApps(apps, select) {
+    const dirs = [config.firstApp, ...(apps || [])];
+    const ids = await projectIds(dirs);
     let first = false;
     try {
       const store = readJson(SERVER_KEY, {});
       store.list ??= [];
-      store.projects ??= {};
-      store.lastProject ??= {};
-      store.recentlyClosed ??= {};
-      const local = (store.projects.local ??= []);
-      first = local.length === 0;
-      for (const app of [config.firstApp, ...(apps || [])]) {
-        if (!local.some((p) => p.worktree === app)) local.push({ worktree: app, expanded: true });
+      store.usedProjectIDs ??= {};
+      store.lastProjectID ??= {};
+      const used = (store.usedProjectIDs.local ??= []);
+      first = used.length === 0 && !store.projects?.local?.length;
+      for (const dir of dirs) {
+        if (ids[dir] && !used.includes(ids[dir])) used.push(ids[dir]);
       }
-      store.lastProject.local ||= config.firstApp;
+      store.lastProjectID.local ||= ids[config.firstApp];
       localStorage.setItem(SERVER_KEY, JSON.stringify(store));
       if (select) {
         const layout = readJson(LAYOUT_KEY, {});
@@ -235,7 +258,7 @@
   });
 
   async function start() {
-    const first = registerApps(await listApps());
+    const first = await registerApps(await listApps());
     frame.src = restoredPath() || (first ? firstSession() : "/?home");
 
     // Mirror opencode's location and title, and its colors, which follow its theme.
@@ -389,7 +412,7 @@
       const apps = await createProject(name);
       // Empty the iframe first, so opencode cannot overwrite what is written next.
       await navigate("about:blank");
-      registerApps(apps, `${config.apps}/${name}`);
+      await registerApps(apps, `${config.apps}/${name}`);
       nameInput.value = "";
       showForm(false);
       await navigate("/?home");

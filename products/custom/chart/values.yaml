@@ -132,6 +132,8 @@ caelus:
   # chart renders the placeholder and never reads it, which is what keeps a
   # standalone render working.
   owner: {}
+  # The deployment's own id, rendered as FREEPOD_DEPLOYMENT_ID.
+  deployment: {}
   # Where tenant images are pulled from, and the Secret to pull them with.
   registry: {}
   ingress:

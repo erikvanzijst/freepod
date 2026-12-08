@@ -107,6 +107,10 @@ spec:
             # platform-side detail we can change unilaterally.
             - name: PORT
               value: {{ .Values.containerPort | quote }}
+            {{- with .Values.caelus.deployment.id }}
+            - name: FREEPOD_DEPLOYMENT_ID
+              value: {{ . | quote }}
+            {{- end }}
           {{- /*
           Order is load-bearing. A later `envFrom` source overrides an earlier
           one, and an explicit `env` entry beats every `envFrom`, so the

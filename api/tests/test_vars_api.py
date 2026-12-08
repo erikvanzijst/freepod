@@ -248,7 +248,7 @@ def test_writing_to_a_deployment_being_deleted_is_409(deployed):
 @pytest.mark.parametrize(
     "key",
     ["log-level", "1LEVEL", "PORT", "BUCKET_NAME", "AWS_SECRET_ACCESS_KEY",
-     "CAELUS_HOME", "S3_BUCKET", "RAILPACK_CONFIG_FILE"],
+     "CAELUS_HOME", "S3_BUCKET", "RAILPACK_CONFIG_FILE", "FREEPOD_DEPLOYMENT_ID"],
 )
 def test_a_reserved_or_malformed_key_is_400(deployed, key):
     response = deployed["client"].patch(

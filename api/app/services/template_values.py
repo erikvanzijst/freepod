@@ -53,7 +53,7 @@ VAR_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
 # a plan declares; no var reaches a build today, but reserving a prefix *later*
 # breaks whoever has already set one.
 RESERVED_VAR_PREFIXES = ("CAELUS_", "AWS_", "S3_", "RAILPACK_")
-RESERVED_VAR_NAMES = ("BUCKET_NAME", "PORT")
+RESERVED_VAR_NAMES = ("BUCKET_NAME", "FREEPOD_DEPLOYMENT_ID", "PORT")
 
 # `x-caelus-target: runtime` is legal only on a scalar, and only at the root.
 # Nesting would need a flattening convention (`signups.allowed` ->

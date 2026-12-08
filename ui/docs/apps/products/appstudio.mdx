@@ -3,6 +3,8 @@ title: App Studio
 ---
 
 import ProductHeader from '@site/src/components/ProductHeader'
+import Tabs from '@theme/Tabs'
+import TabItem from '@theme/TabItem'
 
 <ProductHeader slug="appstudio" />
 
@@ -65,13 +67,18 @@ freepod var set API_KEY --secret
 
 ## Models
 
-App Studio starts with OpenCode's free models. To use another model, connect a provider in OpenCode's settings with an API key from that provider.
+App Studio starts with OpenCode's free models. To use another, type `/connect` in a session's message box, pick the provider and enter an API key from that provider.
+
+![The /connect dialog in a session, listing connected and popular providers](./img/appstudio-connect.webp)
 
 ### Your own models
 
-To use your own locally hosted models, make sure your inference server (e.g. `llama.cpp` or `Ollama`) is accessible over the public internet and then configure it in OpenCode's settings -> Providers -> Custom provider.
+To use your own locally hosted models, make sure your inference server is accessible over the public internet, then add it to OpenCode's configuration file in the terminal: `vim /workspace/.config/opencode/opencode.jsonc`. It is kept when App Studio restarts, and OpenCode merges it with App Studio's own settings.
 
-Unfortunately, OpenCode's settings UI cannot configure everything a custom provider's model may need, such as its context size or reasoning effort. For those, edit OpenCode's configuration file in the terminal: `vim /workspace/.config/opencode/opencode.jsonc`. It is kept when App Studio restarts, and OpenCode merges it with App Studio's own settings. For example, a self-hosted OpenAI-compatible server with a reasoning model that also reads images:
+<Tabs groupId="inference-server" queryString>
+<TabItem value="llama-cpp" label="llama.cpp">
+
+`llama.cpp`, and any other OpenAI-compatible server, lists its models in the file. For example, a reasoning model that also reads images:
 
 ```json
 {
@@ -108,7 +115,66 @@ Unfortunately, OpenCode's settings UI cannot configure everything a custom provi
 }
 ```
 
-OpenCode reads the file when it starts. To apply your changes, run `pkill -x opencode` in the terminal: App Studio restarts, which takes a few seconds, and the preview's local databases and file storage start empty again. See OpenCode's [configuration](https://opencode.ai/docs/config/) and [providers](https://opencode.ai/docs/providers/) documentation for every setting.
+</TabItem>
+<TabItem value="ollama" label="Ollama">
+
+OpenCode lists the server's models itself, with their context size and whether they can call tools:
+
+```json
+{
+  "provider": {
+    "ollama": {
+      "options": {
+        "baseURL": "https://ollama.example.com/v1"
+      }
+    }
+  }
+}
+```
+
+</TabItem>
+<TabItem value="lm-studio" label="LM Studio">
+
+OpenCode lists the server's models itself, with their context size and whether they can call tools:
+
+```json
+{
+  "provider": {
+    "lmstudio": {
+      "options": {
+        "baseURL": "https://lmstudio.example.com/v1"
+      }
+    }
+  }
+}
+```
+
+</TabItem>
+<TabItem value="vllm" label="vLLM">
+
+OpenCode lists the server's models itself, but vLLM does not report whether a model can call tools, which the agent needs. Name each model that can, as served with `--enable-auto-tool-choice`:
+
+```json
+{
+  "provider": {
+    "vllm": {
+      "options": {
+        "baseURL": "https://vllm.example.com/v1"
+      },
+      "models": {
+        "Qwen/Qwen3-8B": { "tool_call": true }
+      }
+    }
+  }
+}
+```
+
+</TabItem>
+</Tabs>
+
+OpenCode reads the file when it starts. To apply your changes, run `pkill -x opencode` in the terminal: App Studio restarts, which takes a few seconds, and the preview's local databases and file storage start empty again. If your server needs an API key, type `/connect` in a session afterwards, pick the server and enter the key.
+
+See OpenCode's [configuration](https://opencode.ai/docs/config/) and [providers](https://opencode.ai/docs/providers/) documentation for every setting.
 
 ## Your code
 

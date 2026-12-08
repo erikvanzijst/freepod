@@ -101,6 +101,10 @@ spec:
             - name: FREEPOD_ENV
               value: {{ . | quote }}
             {{- end }}
+            {{- with .Values.caelus.deployment.id }}
+            - name: FREEPOD_DEPLOYMENT_ID
+              value: {{ . | quote }}
+            {{- end }}
           readinessProbe:
             tcpSocket:
               port: http

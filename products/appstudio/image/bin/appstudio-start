@@ -49,7 +49,10 @@ freepod skill install --agent opencode >/dev/null 2>&1 \
   || echo "appstudio: could not install the freepod skill" >&2
 
 cd "$FIRST_APP"
-# Stops what the agent left running once nobody uses the studio; its output
-# goes to the container's log as well as its own file.
+# Runs the Playwright MCP server and stops what the agent left running once
+# nobody uses the studio; its output goes to the container's log as well as its
+# own file.
 (while :; do appstudio-reaper || true; sleep 10; done) 2>&1 | tee -a /tmp/appstudio-reaper.log &
+i=0
+until curl -so /dev/null http://127.0.0.1:8931/ || [ $((i += 1)) -gt 150 ]; do sleep 0.2; done
 exec opencode serve --hostname 0.0.0.0 --port "${STUDIO_PORT:-4096}"

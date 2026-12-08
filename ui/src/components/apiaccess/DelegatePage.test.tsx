@@ -143,7 +143,7 @@ describe('DelegatePage', () => {
     expect(await screen.findByRole('button', { name: 'Remove blog from My Studio' })).toBeInTheDocument()
   })
 
-  describe('?add=<name>', () => {
+  describe('?add=<name, hostname or id>', () => {
     it('opens the dialog with a known app selected and clears the parameter', async () => {
       renderPage(STUDIO_ID, '?add=WEDDING')
       const dialog = await screen.findByRole('dialog', { name: 'Grant My Studio access to an app' })
@@ -151,6 +151,22 @@ describe('DelegatePage', () => {
       expect(within(dialog).getByRole('button', { name: 'Continue' })).toBeEnabled()
       await waitFor(() => expect(screen.getByTestId('location-search')).toBeEmptyDOMElement())
       expect(addToSelectionMock).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['id', WEDDING_ID],
+      ['hostname', 'Wedding.Example.com'],
+    ])('selects an app named by its %s', async (_kind, value) => {
+      renderPage(STUDIO_ID, `?add=${value}`)
+      const dialog = await screen.findByRole('dialog', { name: 'Grant My Studio access to an app' })
+      expect(within(dialog).getByRole('option', { name: /wedding/ })).toHaveAttribute('aria-selected', 'true')
+    })
+
+    it('keeps the parameter until the page can open the dialog', async () => {
+      listDeploymentsMock.mockReturnValue(new Promise(() => {}))
+      renderPage(STUDIO_ID, '?add=wedding')
+      await screen.findByRole('progressbar')
+      expect(screen.getByTestId('location-search')).toHaveTextContent('?add=wedding')
     })
 
     it('searches an unknown name with nothing selected', async () => {

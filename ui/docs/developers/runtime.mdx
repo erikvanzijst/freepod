@@ -125,10 +125,11 @@ The platform sets these variables:
 | Variable | Contents |
 | --- | --- |
 | `PORT` | Port to listen on |
+| `FREEPOD_DEPLOYMENT_ID` | The deployment's id, as in `.freepod.json` |
 | `DATABASE_URL`, `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE` | PostgreSQL connection. See [PostgreSQL](storage/postgresql.mdx). |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_DEFAULT_REGION`, `S3_BUCKET`, `BUCKET_NAME` | Object storage. See [Object storage](storage/object-storage.mdx). |
 
-Set your own variables with `freepod var`. See [Variables and secrets](variables-and-secrets.md). These names are reserved and cannot be set: `PORT`, `BUCKET_NAME`, and names starting with `AWS_`, `S3_`, `CAELUS_` or `RAILPACK_`.
+Set your own variables with `freepod var`. See [Variables and secrets](variables-and-secrets.md). These names are reserved and cannot be set: `PORT`, `FREEPOD_DEPLOYMENT_ID`, `BUCKET_NAME`, and names starting with `AWS_`, `S3_`, `CAELUS_` or `RAILPACK_`.
 
 ## Releases
 

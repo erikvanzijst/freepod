@@ -7,7 +7,7 @@ hostname: ""
 # --- System values ------------------------------------------------------------
 
 # Built from products/appstudio/image.
-image: ghcr.io/erikvanzijst/freepod/appstudio:0.1.40
+image: ghcr.io/erikvanzijst/freepod/appstudio:0.1.41
 pullPolicy: IfNotPresent
 
 # Injected as STUDIO_PORT; the image runs `opencode serve --port $STUDIO_PORT`.
@@ -79,6 +79,7 @@ caelus:
   releaseId: ""
   plan: {}
   owner: {}
+  deployment: {}
   appAuth: {}
   # The studio's Freepod credential, injected when its template grants API
   # scopes: the Secret holding its token request record, and the environment

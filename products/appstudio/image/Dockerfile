@@ -5,7 +5,7 @@
 # context: --build-context freepod-cli=cli (see ../README.md).
 FROM node:24-trixie
 
-ARG OPENCODE_VERSION=2.1.2
+ARG OPENCODE_VERSION=2.4.6
 ARG YQ_VERSION=v4.54.1
 ARG YQ_SHA256=8e34fc298390875de416e6a4afcb8cabeceb25d9aa8506c1a2f9353cf702ea5f
 
@@ -49,7 +49,7 @@ RUN npm install -g @opencode/cli@${OPENCODE_VERSION} \
  && npm cache clean --force
 
 # Playwright's MCP server, for the agent to open and inspect the app in a
-# headless browser; opencode starts it (`mcp` in opencode.json). The browser is
+# headless browser; appstudio-reaper runs it. The browser is
 # the one this exact version expects, installed with its own command.
 ARG PLAYWRIGHT_MCP_VERSION=0.0.83
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright

@@ -8,19 +8,8 @@
   "mcp": {
     "servers": {
       "playwright": {
-        "type": "local",
-        "command": [
-          "playwright-mcp",
-          "--headless",
-          "--browser",
-          "chromium",
-          "--no-sandbox",
-          "--isolated",
-          "--idle-timeout",
-          "600000",
-          "--output-dir",
-          "/tmp/playwright-mcp"
-        ]
+        "type": "remote",
+        "url": "http://127.0.0.1:8931/mcp"
       }
     }
   },

@@ -877,6 +877,7 @@ class DeploymentReconciler:
                 cls._build_plan_overrides(deployment),
                 cls._build_ingress_overrides(deployment),
                 cls._build_owner_overrides(deployment),
+                cls._build_deployment_overrides(deployment),
                 cls._build_object_storage_overrides(deployment, storage),
                 cls._build_database_overrides(deployment, database),
                 cls._build_vars_overrides(vars_secret),
@@ -974,6 +975,11 @@ class DeploymentReconciler:
         if vars_secret is None:
             return None
         return {"caelus": {"vars": {"secretName": vars_secret}}}
+
+    @staticmethod
+    def _build_deployment_overrides(deployment: DeploymentORM) -> dict:
+        """The deployment's own id, which its owner sees in `.freepod.json` and the dashboard."""
+        return {"caelus": {"deployment": {"id": str(deployment.id)}}}
 
     @staticmethod
     def _build_release_overrides(release: DeploymentReleaseORM) -> dict:

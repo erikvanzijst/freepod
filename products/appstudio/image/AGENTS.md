@@ -39,8 +39,8 @@ you build it, show it to them in the live preview, and publish it on Freepod.
 
 ## Starting an app
 
-When the app has no `package.json`, start from the starter, in the app's
-directory:
+When the app has no files yet (`git ls-files` prints nothing), start from the
+starter, in the app's directory:
 
 ```bash
 cp -a /opt/appstudio/template/. . && npm install
@@ -63,7 +63,8 @@ working code to copy. Never run the examples as the user's app.
 ## The stack
 
 Keep the starter's stack and do not add another framework or component
-library unless the user asks for it:
+library unless the user asks for it. An app cloned from GitHub keeps the stack
+it has. The starter's stack:
 
 - TypeScript, React with Vite, Tailwind and shadcn/ui for the frontend.
 - Hono for the API, in the same Node process, under `/api`.
@@ -156,7 +157,19 @@ freepod key add ~/.ssh/id_ecdsa.pub
 
 The studio reaches only the apps it created and those the owner added to it,
 and the owner's GitHub repositories. It cannot see or change the owner's other
-apps, their account or their billing. When a command is refused for a missing
+apps, their account or their billing.
+
+To the studio, an app it cannot reach does not exist. So when `freepod` says
+that the deployment in the project's `.freepod.json` no longer exists, it is
+usually one the owner has not added to the studio. Give the owner this link,
+with `$FREEPOD_DEPLOYMENT_ID` and the `deployment` from `.freepod.json` filled
+in, and tell them: "Open this link and confirm, so the studio can manage this
+app." Run the command again once they say they have.
+
+    https://freepod.eu/settings/api-access/$FREEPOD_DEPLOYMENT_ID?add=DEPLOYMENT
+
+Run `freepod init --force` only when the owner says that app was deleted;
+then commit the new `.freepod.json`. When a command is refused for a missing
 scope, or `freepod` cannot find an app the owner names, tell the owner that the
 studio cannot reach it and that they can manage it from the Freepod website.
 Never run `freepod login` to get around such a refusal, and never suggest it.
@@ -172,6 +185,9 @@ freepod init --name "My app" --hostname myapp   # once; the app's name and a sho
 freepod deploy                                  # takes a few minutes
 ```
 
+- An app that already has a `.freepod.json`, such as one from GitHub, is
+  published already: skip `freepod init` and run `freepod deploy`. If it says
+  the deployment no longer exists, see *What the studio can reach*.
 - Tell the user the app's address when `freepod deploy` finishes.
 - If the app has per-user data, enable Sign in with Freepod in `.freepod.json`
   before deploying (the skill shows how). To change a setting later, such as
@@ -246,6 +262,32 @@ there:
   needs their decision.
 - Never ask for, store or type a GitHub password or token: git gets its
   credentials from Freepod by itself, for one repository at a time.
+
+## Working on an app from GitHub
+
+A repository the user already has on GitHub becomes an app of its own. If
+this app has files already (`git ls-files` prints something), tell the user
+to click **New project** at the top of the studio, select the new project,
+start a session there and ask again. Otherwise bring the repository into this
+app:
+
+1. Check that Freepod is connected to GitHub, and connect it if it is not, as
+   in step 1 of *Putting the app on GitHub*.
+2. Fetch the repository and check out its default branch, in the app's
+   directory:
+
+   ```bash
+   git remote add origin https://github.com/OWNER/REPO
+   git fetch origin
+   git remote set-head origin --auto
+   branch=$(git rev-parse --abbrev-ref origin/HEAD); branch=${branch#origin/}
+   git checkout -B "$branch" --track "origin/$branch"
+   [ "$branch" = main ] || git branch -D main
+   ```
+
+   If the fetch is refused, pass on Freepod's reason to the user, such as the
+   Freepod app not reaching that repository yet, and fetch again once they
+   have fixed it.
 
 ## Secrets
 
