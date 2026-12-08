@@ -70,6 +70,7 @@ const makeDeployment = (userId: number): Deployment => {
     namespace: `user-${userId}`,
     status: 'ready',
     power: { desired: 'running', applied: 'running' },
+    api_scopes: [],
   }
 }
 

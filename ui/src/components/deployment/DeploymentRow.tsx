@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link as RouterLink } from 'react-router-dom'
 import { Alert, Box, Button, Collapse, LinearProgress, Stack, Typography } from '@mui/material'
 import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded'
 import TuneRounded from '@mui/icons-material/TuneRounded'
@@ -10,6 +11,7 @@ import PeopleOutlineRounded from '@mui/icons-material/PeopleOutlineRounded'
 import LockOutlined from '@mui/icons-material/LockOutlined'
 import StopCircleOutlined from '@mui/icons-material/StopCircleOutlined'
 import PlayCircleOutlined from '@mui/icons-material/PlayCircleOutlined'
+import VerifiedUserOutlined from '@mui/icons-material/VerifiedUserOutlined'
 import { fg, line } from '../landing/landingTokens'
 import AppIcon from '../apppage/AppIcon'
 import { CopyButton } from '../CopyButton'
@@ -111,7 +113,12 @@ export function DeploymentRow({ deployment, userId, deletePending, onEdit, onDel
               <Button variant="outlined" size="small" startIcon={<TuneRounded />} onClick={() => onEdit(deployment)}>Settings</Button>
             )}
             {view.listed && (
-              <Button variant="outlined" size="small" startIcon={<PeopleOutlineRounded />} onClick={() => setAccessOpen(true)}>Access</Button>
+              <Button variant="outlined" size="small" startIcon={<PeopleOutlineRounded />} onClick={() => setAccessOpen(true)}>Share</Button>
+            )}
+            {deployment.api_scopes?.length > 0 && (
+              <Button variant="outlined" size="small" startIcon={<VerifiedUserOutlined />} component={RouterLink} to={`/settings/api-access/${deployment.id}`}>
+                API access
+              </Button>
             )}
             {access.files && <Button variant="outlined" size="small" startIcon={<FolderOutlined />} onClick={access.files} title="Browse and download (read-only)">Files</Button>}
             {access.database && <Button variant="outlined" size="small" startIcon={<StorageOutlined />} onClick={access.database}>Database</Button>}

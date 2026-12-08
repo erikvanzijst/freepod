@@ -194,6 +194,8 @@ from app.models.feedback import (  # noqa: F401,E402
 )
 
 from app.models.delegation import (  # noqa: F401,E402
+    DelegateRead,
     DelegationRead,
+    DelegationsRead,
     DeploymentDelegationORM,
 )

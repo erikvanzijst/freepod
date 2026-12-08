@@ -106,6 +106,7 @@ function makeDeployment(applied: ProductTemplate): Deployment {
     applied_template: { ...applied, product },
     status: 'ready',
     power: { desired: 'running', applied: 'running' },
+    api_scopes: [],
     generation: 1,
     created_at: '2026-09-20T00:00:00Z',
     user: { id: 3, email: 'fred@example.com', is_admin: false, created_at: '2026-01-01T00:00:00Z' },

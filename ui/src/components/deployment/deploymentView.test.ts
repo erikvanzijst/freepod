@@ -16,6 +16,7 @@ function deployment(overrides: Partial<Deployment> = {}): Deployment {
     namespace: 'ns',
     status: 'ready',
     power: { desired: 'running', applied: 'running' },
+    api_scopes: [],
     generation: 1,
     ...overrides,
   }

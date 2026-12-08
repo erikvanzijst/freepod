@@ -54,6 +54,7 @@ describe('AccessDialog', () => {
     getMock.mockResolvedValue(list([ana, jules]))
     renderDialog()
     expect(await screen.findByText('you@example.com · always has access')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Share' })).toBeInTheDocument()
     expect(screen.getByText('Owner')).toBeInTheDocument()
     expect(screen.getByText('3 people can sign in')).toBeInTheDocument()
     expect(screen.getByText('Ana Costa')).toBeInTheDocument()

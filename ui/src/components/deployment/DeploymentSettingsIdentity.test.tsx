@@ -82,6 +82,7 @@ function deployment(overrides: Partial<Deployment> = {}): Deployment {
     desired_template: template,
     status: 'ready',
     power: { desired: 'running', applied: 'running' },
+    api_scopes: [],
     generation: 2,
     created_at: '2026-01-15T00:00:00Z',
     user: { id: 1, email: 'o@example.com', is_admin: false, created_at: '2026-01-01T00:00:00Z' },

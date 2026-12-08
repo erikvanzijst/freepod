@@ -1,161 +1,30 @@
 import { useState } from 'react'
+import { Link as RouterLink } from 'react-router-dom'
 import {
   Alert,
   Box,
   Button,
   Card,
-  Chip,
   CircularProgress,
   Divider,
-  IconButton,
+  Link,
   Stack,
-  Tooltip,
   Typography,
 } from '@mui/material'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
-import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import VpnKeyOutlinedIcon from '@mui/icons-material/VpnKeyOutlined'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { addSshKey, deleteSshKey, listSshKeys } from '../api/endpoints'
+import { addSshKey, listSshKeys } from '../api/endpoints'
 import type { SshKey } from '../api/types'
 import { useAuth } from '../state/AuthContext'
-import { parseUtc } from '../utils/formatDate'
 import { AddSshKeyDialog } from './AddSshKeyDialog'
-import { ConfirmDeleteDialog } from './ConfirmDeleteDialog'
-import { CopyButton } from './CopyButton'
-import { accent, fg, line, MONO } from './landing/landingTokens'
-
-function formatAdded(iso: string): string {
-  const date = parseUtc(iso)
-  if (Number.isNaN(date.getTime())) return iso
-  return date.toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  })
-}
-
-/** `ssh-ed25519` → `Ed25519`; `sk-ecdsa-...` → `ECDSA (security key)`. */
-function describeType(keyType: string, bits: number): string {
-  const hardware = keyType.startsWith('sk-')
-  const base = keyType.replace(/^sk-/, '').replace(/@openssh\.com$/, '')
-  let name = base
-  if (base.startsWith('ssh-ed25519')) name = 'Ed25519'
-  else if (base.startsWith('ssh-rsa')) name = `RSA ${bits}`
-  else if (base.startsWith('ecdsa')) name = `ECDSA ${bits}`
-  return hardware ? `${name} · security key` : name
-}
-
-/** The scopes a key was added with, shown as given when they are not `*`. */
-function KeyScopes({ scopes }: { scopes: string }) {
-  if (scopes === '*') return null
-  return (
-    <Typography
-      variant="caption"
-      color="text.secondary"
-      component="div"
-      sx={{ fontFamily: MONO, overflowWrap: 'anywhere' }}
-    >
-      Scopes: {scopes}
-    </Typography>
-  )
-}
-
-function KeyRow({ item, onDelete }: { item: SshKey; onDelete: (key: SshKey) => void }) {
-  // An unlabeled key is named by its fingerprint rather than a placeholder:
-  // the fingerprint is the identity, and inventing a label here would be the
-  // same mistake the platform deliberately does not make.
-  const titled = Boolean(item.label)
-  return (
-    <Stack
-      direction="row"
-      alignItems="flex-start"
-      spacing={1.5}
-      sx={{
-        py: 2,
-        px: { xs: 0, sm: 0.5 },
-        borderRadius: '12px',
-        transition: 'background 0.15s',
-        '&:hover': { background: 'rgba(255,255,255,0.02)' },
-        '&:hover .key-actions': { opacity: 1 },
-      }}
-    >
-      <Box
-        sx={{
-          mt: 0.25,
-          width: 34,
-          height: 34,
-          flexShrink: 0,
-          borderRadius: '50%',
-          display: 'grid',
-          placeItems: 'center',
-          color: accent.cyan,
-          border: `1px solid ${line.soft}`,
-          background: 'rgba(56,189,248,0.08)',
-        }}
-      >
-        <VpnKeyOutlinedIcon fontSize="small" />
-      </Box>
-
-      <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.25, minWidth: 0 }}>
-          <Typography
-            noWrap
-            sx={
-              titled
-                ? { fontWeight: 600 }
-                : { fontWeight: 600, fontFamily: MONO, fontSize: 13.5 }
-            }
-            title={titled ? undefined : item.fingerprint}
-          >
-            {titled ? item.label : item.fingerprint}
-          </Typography>
-          <Chip
-            size="small"
-            variant="outlined"
-            label={describeType(item.key_type, item.bits)}
-            sx={{ height: 20, fontSize: 11, color: fg.muted, flexShrink: 0 }}
-          />
-          {!titled && <CopyButton value={item.fingerprint} label="fingerprint" />}
-        </Stack>
-        {titled && (
-          <Stack direction="row" alignItems="center" spacing={0.5} sx={{ minWidth: 0 }}>
-            <Typography
-              sx={{
-                fontFamily: MONO,
-                fontSize: 12.5,
-                color: fg.muted,
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}
-              title={item.fingerprint}
-            >
-              {item.fingerprint}
-            </Typography>
-            <CopyButton value={item.fingerprint} label="fingerprint" />
-          </Stack>
-        )}
-        <Typography variant="caption" color="text.secondary">
-          Added {formatAdded(item.created_at)}
-        </Typography>
-        <KeyScopes scopes={item.scopes} />
-      </Box>
-
-      <Box className="key-actions" sx={{ opacity: { xs: 1, md: 0.35 }, transition: 'opacity 0.15s' }}>
-        <Tooltip title="Remove this key">
-          <IconButton
-            size="small"
-            aria-label={`Remove ${item.label ?? item.fingerprint}`}
-            onClick={() => onDelete(item)}
-          >
-            <DeleteOutlineIcon fontSize="small" />
-          </IconButton>
-        </Tooltip>
-      </Box>
-    </Stack>
-  )
-}
+import { accent, fg, line } from './landing/landingTokens'
+import AppIcon from './apppage/AppIcon'
+import { KeyRow } from './sshkeys/SshKeyRow'
+import { useSshKeyRemoval } from './sshkeys/useSshKeyRemoval'
+import { appCount } from './apiaccess/grantText'
+import { useApiAccess, type DelegateInfo } from './apiaccess/useApiAccess'
+import { deploymentView } from './deployment/deploymentView'
 
 function EmptyState({ onAdd }: { onAdd: () => void }) {
   return (
@@ -191,18 +60,77 @@ function EmptyState({ onAdd }: { onAdd: () => void }) {
   )
 }
 
+function KeyList({ keys, onDelete }: { keys: SshKey[]; onDelete: (key: SshKey) => void }) {
+  return (
+    <>
+      {keys.map((item, index) => (
+        <Box key={item.fingerprint}>
+          {index > 0 && <Divider />}
+          <KeyRow item={item} onDelete={onDelete} />
+        </Box>
+      ))}
+    </>
+  )
+}
+
+function GroupHeading({ title, subtitle }: { title: string; subtitle: string }) {
+  return (
+    <Box sx={{ mt: 3, mb: 0.5 }}>
+      <Typography sx={{ fontWeight: 600, fontSize: 16 }}>{title}</Typography>
+      <Typography color="text.secondary" variant="body2">{subtitle}</Typography>
+    </Box>
+  )
+}
+
+/** One delegate's keys, headed by the delegate; `delegate` is absent for a key whose delegate is gone (D9). */
+function DelegateKeys({
+  name,
+  delegate,
+  keys,
+  onDelete,
+}: {
+  name: string
+  delegate: DelegateInfo | undefined
+  keys: SshKey[]
+  onDelete: (key: SshKey) => void
+}) {
+  const view = delegate && deploymentView(delegate.deployment)
+  return (
+    <Box sx={{ mt: 1.5 }} data-testid="delegate-key-group">
+      <Stack
+        direction="row"
+        alignItems="center"
+        spacing={1.25}
+        sx={{ py: 1, px: 1.25, borderRadius: '10px', border: `1px solid ${line.soft}`, background: 'rgba(255,255,255,0.02)' }}
+      >
+        {view && <AppIcon name={view.appName} src={view.iconUrl} size={24} />}
+        <Typography sx={{ fontWeight: 600, fontSize: 14, flex: 1, minWidth: 0 }} noWrap>
+          {view ? view.appName : name}
+          {delegate && (
+            <Box component="span" sx={{ color: fg.muted, fontWeight: 400 }}> · {appCount(delegate.selection.length)}</Box>
+          )}
+        </Typography>
+        {delegate && (
+          <Link component={RouterLink} to={`/settings/api-access/${delegate.deployment.id}`} sx={{ fontSize: 14, flexShrink: 0 }}>
+            View in API access
+          </Link>
+        )}
+      </Stack>
+      <KeyList keys={keys} onDelete={onDelete} />
+    </Box>
+  )
+}
+
 /**
- * Manages the account's SSH public keys.
- *
- * The keys are the SSH credential the edge resolves connections against, but
- * this panel is about registering and revoking them; the copy says what a key
- * is, not what a connection does.
+ * Manages the account's SSH public keys: the owner's own, and those each app
+ * with API access added, grouped under it (D9).
  */
 export function SshKeysPanel() {
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const [addOpen, setAddOpen] = useState(false)
-  const [deleteTarget, setDeleteTarget] = useState<SshKey | null>(null)
+  const removal = useSshKeyRemoval(user?.id)
+  const { delegates } = useApiAccess(user?.id)
 
   const keysQuery = useQuery({
     queryKey: ['ssh-keys', user?.id],
@@ -219,15 +147,13 @@ export function SshKeysPanel() {
     },
   })
 
-  const deleteMutation = useMutation({
-    mutationFn: (fingerprint: string) => deleteSshKey(user!.id, fingerprint),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['ssh-keys'] })
-      setDeleteTarget(null)
-    },
-  })
-
   const keys = keysQuery.data ?? []
+  const own = keys.filter((k) => k.delegate === null)
+  const groups = new Map<string, SshKey[]>()
+  for (const k of keys) {
+    if (k.delegate !== null) groups.set(k.delegate, [...(groups.get(k.delegate) ?? []), k])
+  }
+  const delegateFor = (name: string) => delegates.find((d) => `deployment:${d.deployment.id}` === name)
 
   return (
     <Card sx={{ p: { xs: 2.5, sm: 3 } }}>
@@ -273,12 +199,23 @@ export function SshKeysPanel() {
           <EmptyState onAdd={() => setAddOpen(true)} />
         ) : (
           <Box sx={{ mt: 1 }}>
-            {keys.map((item, index) => (
-              <Box key={item.fingerprint}>
-                {index > 0 && <Divider />}
-                <KeyRow item={item} onDelete={setDeleteTarget} />
-              </Box>
-            ))}
+            {own.length > 0 && (
+              <>
+                <GroupHeading title="Your keys" subtitle="Each opens all of your apps." />
+                <KeyList keys={own} onDelete={removal.request} />
+              </>
+            )}
+            {groups.size > 0 && (
+              <>
+                <GroupHeading
+                  title="Added by apps with API access"
+                  subtitle="Each only grants access to the apps that app can see or control."
+                />
+                {[...groups].map(([name, group]) => (
+                  <DelegateKeys key={name} name={name} delegate={delegateFor(name)} keys={group} onDelete={removal.request} />
+                ))}
+              </>
+            )}
           </Box>
         )
       )}
@@ -294,15 +231,7 @@ export function SshKeysPanel() {
         }}
       />
 
-      {deleteTarget && (
-        <ConfirmDeleteDialog
-          subject="SSH key"
-          name={deleteTarget.label ?? deleteTarget.fingerprint}
-          consequence="Any machine holding this key will lose access."
-          onConfirm={() => deleteMutation.mutate(deleteTarget.fingerprint)}
-          onCancel={() => setDeleteTarget(null)}
-        />
-      )}
+      {removal.dialog}
     </Card>
   )
 }

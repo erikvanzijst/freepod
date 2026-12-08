@@ -78,6 +78,7 @@ CLASSIFICATION = {
     ("GET", "/users/{user_id}/deployments/{deployment_id}/delegation"): DR,
     ("PUT", "/users/{user_id}/deployments/{deployment_id}/delegation/{target_id}"): DW,
     ("DELETE", "/users/{user_id}/deployments/{deployment_id}/delegation/{target_id}"): DW,
+    ("GET", "/users/{user_id}/delegations"): DR,
     ("GET", "/users/{user_id}/ssh-keys"): DR,
     ("POST", "/users/{user_id}/ssh-keys"): DW,
     ("GET", "/users/{user_id}/ssh-keys/{fingerprint:path}"): DR,

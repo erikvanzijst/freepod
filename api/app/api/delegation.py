@@ -7,7 +7,7 @@ from sqlmodel import Session
 
 from app.db import get_session
 from app.deps import caller_delegate, require_in_selection, require_self
-from app.models import DelegationRead, UserORM
+from app.models import DelegationRead, DelegationsRead, UserORM
 from app.scopes import DEPLOYMENTS_READ, DEPLOYMENTS_WRITE, requires
 from app.services import delegation
 from app.services.errors import PermissionDeniedException
@@ -17,6 +17,9 @@ router = APIRouter(
     tags=["delegation"],
     dependencies=[Depends(require_in_selection)],
 )
+
+# The account-wide read names no deployment, so it has no selection to check.
+account_router = APIRouter(prefix="/users/{user_id}/delegations", tags=["delegation"])
 
 USER_ID = Path(..., description="ID of the account that owns both deployments.")
 DELEGATE_ID = Path(..., description="UUID of the delegate: the deployment whose credential acts.")
@@ -154,3 +157,40 @@ def remove_from_delegation(
     _people_only(request)
     delegation.remove(session, user_id=user_id, delegate_id=deployment_id, deployment_id=target_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@account_router.get(
+    "",
+    openapi_extra=requires(DEPLOYMENTS_READ),
+    response_model=DelegationsRead,
+    summary="List an account's delegates with their selections",
+    response_description="Every deployment that acts on the owner's behalf, with the deployments it reaches.",
+    responses={
+        403: {"description": "Caller may only read their own account, and acts as a person (`delegate_refused`)."},
+    },
+)
+def list_delegations(
+    request: Request,
+    user_id: int = Path(..., description="ID of the account whose delegates to list."),
+    current_user: UserORM = Depends(require_self),
+    session: Session = Depends(get_session),
+) -> DelegationsRead:
+    """Every deployment of the account that acts on its owner's behalf, each
+    with its selection, in one response (`deployment-selection`).
+
+    ## Authorization
+    A person only: you may read your own account's delegates; administrators
+    may read any account's. A caller acting through a delegate receives `403`.
+
+    ## Behavior
+    `delegates` holds each deployment whose desired template grants scopes
+    and that is neither deleted nor being deleted, oldest first. Each carries
+    its selection as reading that delegate's selection gives it. An account
+    without delegates, or an unknown account, returns an empty list.
+
+    ## Errors
+    - **403 Forbidden** — another account without administrator privileges, or
+      a caller acting through a delegate (`delegate_refused`).
+    """
+    _people_only(request)
+    return DelegationsRead(delegates=delegation.list_delegates(session, user_id=user_id))
