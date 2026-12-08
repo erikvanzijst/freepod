@@ -11,7 +11,8 @@ from sqlmodel import Session, select
 
 from app.db import get_engine
 from app.models import DeploymentDelegationORM, DeploymentORM, UserORM
-from tests.conftest import make_bare_deployment
+from tests.conftest import auth_header, create_user, make_bare_deployment
+from tests.test_deployment_api_scopes import STUDIO, with_grant
 
 
 def _make_user(email: str, is_admin: bool = False) -> int:
@@ -117,3 +118,18 @@ def test_list_skips_a_deleted_deployment(cli_runner, account):
 
 def test_an_unknown_delegate_is_not_found(cli_runner, account):
     assert run(cli_runner, "list", uuid4()).exit_code == 1
+
+
+def test_list_without_a_delegate_matches_the_route(client, cli_runner, db_session):
+    owner = create_user(client, "delegates@example.com")["id"]
+    studio = with_grant(db_session, make_bare_deployment(db_session, owner), STUDIO).id
+    blog = _deployment(owner)
+    assert run(cli_runner, "add", studio, blog, email="delegates@example.com").exit_code == 0
+    route = client.get(f"/api/users/{owner}/delegations", headers=auth_header("delegates@example.com")).json()
+    result = run(cli_runner, "list", email="delegates@example.com")
+    assert result.exit_code == 0, result.output
+    assert yaml.safe_load(result.output) == route
+    assert route == {"delegates": [{"deployment_id": str(studio), "deployments": [str(blog)]}]}
+    assert yaml.safe_load(run(cli_runner, "list", studio, email="delegates@example.com").output) == {
+        "deployments": [str(blog)]
+    }

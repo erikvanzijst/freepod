@@ -35,6 +35,7 @@ from app.models import (
     UsageBucket,
     UsageDimension,
     DelegationRead,
+    DelegationsRead,
     DeploymentORM,
     VarWrite,
     VarsWrite,
@@ -2061,12 +2062,19 @@ def _delegation_owner(session: Session, delegate_id: UUID) -> int:
 
 @delegation_app.command("list")
 def delegation_list(
-    delegate_id: UUID = typer.Argument(..., help="The delegate: the deployment whose credential acts"),
+    delegate_id: UUID | None = typer.Argument(
+        None, help="The delegate: the deployment whose credential acts. Omit to list every delegate."
+    ),
 ) -> None:
-    """List the deployments in a delegate's selection."""
+    """List the deployments in a delegate's selection, or every delegate of
+    the acting user with its selection."""
     from app.services import delegation
 
     with session_scope() as session:
+        if delegate_id is None:
+            user = _require_cli_user(session)
+            _echo_yaml_entity(DelegationsRead(delegates=delegation.list_delegates(session, user_id=user.id)))
+            return
         owner = _delegation_owner(session, delegate_id)
         try:
             selected = delegation.list_selection(session, user_id=owner, delegate_id=delegate_id)

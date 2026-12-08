@@ -43,3 +43,16 @@ class DelegationRead(SQLModel):
     """A delegate's selection: the deployments it reaches, by id."""
 
     deployments: list[UUID]
+
+
+class DelegateRead(SQLModel):
+    """One delegate of an account and its selection."""
+
+    deployment_id: UUID
+    deployments: list[UUID]
+
+
+class DelegationsRead(SQLModel):
+    """Every delegate of an account, oldest first."""
+
+    delegates: list[DelegateRead]

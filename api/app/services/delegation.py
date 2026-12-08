@@ -13,8 +13,9 @@ from sqlalchemy import delete
 from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import Session, select
 
-from app.models import DeploymentDelegationORM, DeploymentORM, SshKeyORM
+from app.models import DelegateRead, DeploymentDelegationORM, DeploymentORM, SshKeyORM
 from app.models.delegation import DELEGATE_KIND
+from app.services.deployment_credentials import grant
 from app.services.errors import InvalidInputException, NotFoundException
 from app.services.reconcile_constants import DEPLOYMENT_STATUS_DELETED, DEPLOYMENT_STATUS_DELETING
 
@@ -111,6 +112,40 @@ def list_selection(session: Session, *, user_id: int, delegate_id: UUID) -> list
             .order_by(DeploymentDelegationORM.created_at, DeploymentDelegationORM.deployment_id)
         ).all()
     )
+
+
+def list_delegates(session: Session, *, user_id: int) -> list[DelegateRead]:
+    """The account's live deployments whose desired template grants scopes,
+    oldest first, each with its selection as `list_selection` gives it."""
+    deployments = session.exec(
+        select(DeploymentORM)
+        .where(
+            DeploymentORM.user_id == user_id,
+            DeploymentORM.deleted_at.is_(None),  # type: ignore[union-attr]
+            DeploymentORM.status.not_in(GONE),  # type: ignore[attr-defined]
+        )
+        .order_by(DeploymentORM.created_at, DeploymentORM.id)
+    ).unique().all()
+    delegates = [
+        d.id
+        for d in deployments
+        if d.desired_template is not None and grant(d.desired_template.system_values_json)
+    ]
+    if not delegates:
+        return []
+    selections: dict[UUID, list[UUID]] = {d: [] for d in delegates}
+    rows = session.exec(
+        select(DeploymentDelegationORM.delegate_id, DeploymentDelegationORM.deployment_id)
+        .join(DeploymentORM, DeploymentORM.id == DeploymentDelegationORM.deployment_id)
+        .where(
+            DeploymentDelegationORM.delegate_id.in_(delegates),  # type: ignore[attr-defined]
+            DeploymentORM.status != DEPLOYMENT_STATUS_DELETED,
+        )
+        .order_by(DeploymentDelegationORM.created_at, DeploymentDelegationORM.deployment_id)
+    ).all()
+    for delegate_id, deployment_id in rows:
+        selections[delegate_id].append(deployment_id)
+    return [DelegateRead(deployment_id=d, deployments=selections[d]) for d in delegates]
 
 
 def add(session: Session, *, user_id: int, delegate_id: UUID, deployment_id: UUID) -> None:
