@@ -57,6 +57,7 @@ from .config import (
     ROLLOUT_WAIT_SECONDS,
     env_suffix,
     environment_names,
+    out_of_reach,
     resolve_environment,
     wait_seconds,
 )
@@ -862,7 +863,7 @@ def _refuse_unreachable(deployment, project_file, env_name) -> dict:
     """
     name = (deployment or {}).get("name") or project_file.deployment_id
     if deployment is None:
-        raise FreepodError(
+        raise out_of_reach(project_file.deployment_id, env_name) or FreepodError(
             f"deployment '{name}' no longer exists{env_suffix(env_name)} — it may "
             f"have been deleted. Run `freepod init --force` to create a new one."
         )

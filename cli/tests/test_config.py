@@ -12,6 +12,7 @@ from freepod.config import (
     ENVIRONMENTS,
     config_dir,
     ensure_config_dir,
+    out_of_reach,
     resolve_environment,
     token_cache_path,
     wait_seconds,
@@ -137,3 +138,20 @@ def test_a_nonpositive_timeout_is_a_usage_error():
         wait_seconds(0, 300)
     with pytest.raises(UsageError):
         wait_seconds(-5, 300)
+
+
+def test_outside_a_deployment_a_missing_one_is_just_missing(monkeypatch):
+    monkeypatch.delenv("FREEPOD_DEPLOYMENT_ID", raising=False)
+    assert out_of_reach("40bd8dea", "prod") is None
+
+
+def test_a_deployment_never_sends_its_owner_to_add_itself(monkeypatch):
+    monkeypatch.setenv("FREEPOD_DEPLOYMENT_ID", "40bd8dea")
+    assert out_of_reach("40bd8dea", "prod") is None
+
+
+def test_the_link_is_on_the_environments_own_site(monkeypatch):
+    monkeypatch.setenv("FREEPOD_DEPLOYMENT_ID", "5tud10")
+    refusal = str(out_of_reach("40bd8dea", "dev"))
+    assert "https://dev.freepod.eu/.freepod/auth/login?rd=%2Fsettings%2Fapi-access%2F5tud10%3Fadd%3D40bd8dea" in refusal
+    assert "on 'dev'" in refusal

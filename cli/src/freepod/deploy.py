@@ -47,6 +47,7 @@ from .config import (
     CUSTOM_PRODUCT_SLUG,
     ROLLOUT_WAIT_SECONDS,
     env_suffix,
+    out_of_reach,
 )
 from .project import PROJECT_FILE, Project, require_project
 from .values import (
@@ -234,7 +235,7 @@ def _read_deployment(
 
     response = api.get(f"/api/users/{user_id}/deployments/{deployment_id}")
     if response.status_code == 404:
-        raise FreepodError(
+        raise out_of_reach(deployment_id, project.env) or FreepodError(
             f"{project.path} points at deployment {deployment_id}, "
             f"which no longer exists{env_suffix(project.env)}.\n"
             f"  It was deleted outside this project. Run `freepod init --force` to "

@@ -15,7 +15,7 @@ from typing import Any, Callable, Dict, Optional
 
 from . import FreepodError, UsageError
 from .api import ApiClient, _json_detail
-from .config import ROLLOUT_WAIT_SECONDS, env_suffix
+from .config import ROLLOUT_WAIT_SECONDS, env_suffix, out_of_reach
 from .delete import POLL_SECONDS, address, read_deployment
 from .project import require_project
 
@@ -155,7 +155,7 @@ def change(
     deployment_id = project.deployment_id
     record = read_deployment(api, user_id, deployment_id)
     if record is None:
-        raise FreepodError(
+        raise out_of_reach(deployment_id, env_name) or FreepodError(
             f"deployment {deployment_id} no longer exists{env_suffix(env_name)}.\n"
             f"  Run `freepod init --force` to create a new one."
         )
