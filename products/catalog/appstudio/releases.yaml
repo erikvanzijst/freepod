@@ -1,3 +1,11 @@
+- version: "0.2.34"
+  notes: |-
+    App Studio moves to OpenCode 2.4 and can work on an app you already have on GitHub.
+
+    - To work on a GitHub repository, click New project, start a session in it and give the agent the repository's address
+    - An app you deployed before stays the same app; if the studio cannot reach it yet, the agent gives you a link that adds it to the studio
+    - Type `/connect` in a session to connect a model provider; the documentation shows how to add your own model server, such as llama.cpp, Ollama, LM Studio or vLLM
+    - The agent's web browser is shared by all your apps, so the studio uses less memory
 - version: "0.2.28"
   notes: |-
     Maintenance and reliability fixes.
