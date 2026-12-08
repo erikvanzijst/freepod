@@ -955,14 +955,20 @@ class DeploymentRead(DeploymentBase):
     # `None` when no release is serving yet.
     auth: Optional[DeploymentAuthRead] = None
     power: DeploymentPowerRead
+    # What a token issued now would carry: the desired template's grant.
+    api_scopes: list[str] = Field(default_factory=list)
 
     @model_validator(mode="before")
     @classmethod
     def _identity(cls, data: Any) -> Any:
         if isinstance(data, dict):
             return data
+        from app.services.deployment_credentials import grant
+
         d = {k: getattr(data, k) for k in cls.model_fields if k != "name" and hasattr(data, k)}
         d["name"] = data.display_name
+        template = data.desired_template
+        d["api_scopes"] = grant(template.system_values_json) if template is not None else []
         if data.rel_icon_path:
             d["icon_url"] = f"{get_static_url_base()}/{data.rel_icon_path}"
         return d
