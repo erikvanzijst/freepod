@@ -70,7 +70,8 @@ into the repository is in the registry image forever. A var marked `--secret`
 is write-only: the platform never returns it, so nothing — not the CLI, not
 you — can read it back.
 
-Some names are reserved because the platform sets them: `PORT`, the `AWS_*`
+Some names are reserved because the platform sets them: `PORT`,
+`FREEPOD_DEPLOYMENT_ID` (the deployment's own id), the `AWS_*`
 and `S3_*` object-storage credentials, `BUCKET_NAME`, and anything starting
 with `CAELUS_` or `RAILPACK_`. `freepod var set` refuses them.
 

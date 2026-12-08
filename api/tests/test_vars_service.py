@@ -370,7 +370,8 @@ def test_on_an_open_projection_the_caller_decides(open_env):
 
 @pytest.mark.parametrize(
     "key", ["log-level", "1LEVEL", "", "A" * 65, "PORT", "AWS_SECRET_ACCESS_KEY",
-            "CAELUS_ANYTHING", "S3_BUCKET", "RAILPACK_CONFIG_FILE", "BUCKET_NAME"]
+            "CAELUS_ANYTHING", "S3_BUCKET", "RAILPACK_CONFIG_FILE", "BUCKET_NAME",
+            "FREEPOD_DEPLOYMENT_ID"]
 )
 def test_an_illegal_or_reserved_key_is_rejected(env, key):
     with pytest.raises(ValidationException):

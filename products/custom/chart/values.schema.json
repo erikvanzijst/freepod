@@ -167,6 +167,17 @@
           },
           "additionalProperties": true
         },
+        "deployment": {
+          "type": "object",
+          "description": "The deployment itself, injected by the Caelus reconciler.",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The deployment's id, rendered as FREEPOD_DEPLOYMENT_ID."
+            }
+          },
+          "additionalProperties": true
+        },
         "objectStorage": {
           "type": "object",
           "description": "Per-deployment object storage references injected by the Caelus reconciler. References only \u2014 the credentials live in the Secret named by secretName, never in values. The toggle is the top-level objectStorage.enabled, not here: that is a static product declaration, these are per-deployment runtime facts. Optional throughout: a product that has not opted in gets an empty object.",

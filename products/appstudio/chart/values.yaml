@@ -79,6 +79,7 @@ caelus:
   releaseId: ""
   plan: {}
   owner: {}
+  deployment: {}
   appAuth: {}
   # The studio's Freepod credential, injected when its template grants API
   # scopes: the Secret holding its token request record, and the environment

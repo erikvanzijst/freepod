@@ -81,6 +81,15 @@ def test_renders_without_storage_and_projects_nothing():
     assert {"name": "PORT", "value": "8080"} in container["env"]
 
 
+def test_the_app_knows_its_own_deployment():
+    container = _app_container(_render(**BASE, caelus__deployment__id="0b9c7a52"))
+    assert {"name": "FREEPOD_DEPLOYMENT_ID", "value": "0b9c7a52"} in container["env"]
+
+
+def test_without_a_deployment_id_none_is_set():
+    assert all(e["name"] != "FREEPOD_DEPLOYMENT_ID" for e in _app_container(_render(**BASE))["env"])
+
+
 def test_renders_with_storage_and_projects_the_secret():
     container = _app_container(_render(**BASE, **STORAGE, image=f"1@{DIGEST}"))
     assert container["envFrom"] == [

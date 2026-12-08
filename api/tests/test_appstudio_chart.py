@@ -348,3 +348,12 @@ def test_without_a_credential_nothing_is_mounted_and_freepod_env_is_unset():
     assert all(m["name"] != "freepod-credential" for m in opencode["volumeMounts"])
     assert "FREEPOD_ENV" not in {e["name"] for e in opencode["env"]}
     assert "/run/secrets/freepod" not in json.dumps(docs)
+
+
+def test_the_studio_knows_its_own_deployment():
+    env = {e["name"]: e.get("value") for e in _container(_pod(_render(**{"caelus.deployment.id": "0b9c7a52"})), "opencode")["env"]}
+    assert env["FREEPOD_DEPLOYMENT_ID"] == "0b9c7a52"
+
+
+def test_without_a_deployment_id_none_is_set():
+    assert "FREEPOD_DEPLOYMENT_ID" not in {e["name"] for e in _container(_pod(_render()), "opencode")["env"]}

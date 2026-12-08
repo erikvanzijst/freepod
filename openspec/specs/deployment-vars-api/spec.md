@@ -212,7 +212,7 @@ would take the deployment's head above 128 KiB of total plaintext, or that would
 above 256 keys.
 
 The platform SHALL reject a var whose key begins with `CAELUS_`, `AWS_`, `S3_` or
-`RAILPACK_`, or whose key is `BUCKET_NAME` or `PORT`. These are names the platform, or
+`RAILPACK_`, or whose key is `BUCKET_NAME`, `FREEPOD_DEPLOYMENT_ID` or `PORT`. These are names the platform, or
 the build toolchain it is built on, reserves for itself.
 
 Bounds are enforced when the request is handled, so that an oversized or malformed var

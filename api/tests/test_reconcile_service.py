@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 
@@ -140,6 +141,7 @@ def test_reconcile_apply_happy_path_returns_ready_and_applied_template(db_sessio
                 },
             },
             "owner": {"email": "reconcile-user@example.com", "id": deployment.user_id, "handle": "reconcileuser"},
+            "deployment": {"id": str(deployment.id)},
             # Offered to every product with no per-product condition; whether a
             # chart renders them is the chart's business. Both spellings of the
             # one release: the id keys the log stream, the number is what
@@ -424,6 +426,19 @@ def test_build_owner_overrides_id_is_not_shadowable_by_user_values() -> None:
     )
 
     assert merged["caelus"]["owner"] == {"id": 5, "email": "owner@example.com"}
+
+
+def test_build_deployment_overrides_id_is_not_shadowable_by_user_values() -> None:
+    deployment_id = uuid4()
+    system_overrides = DeploymentReconciler._build_deployment_overrides(SimpleNamespace(id=deployment_id))
+
+    merged = template_values.merge_values_scoped(
+        {},
+        {"caelus": {"deployment": {"id": "someone-elses"}}},
+        system_overrides,
+    )
+
+    assert merged["caelus"]["deployment"] == {"id": str(deployment_id)}
 
 
 def test_build_registry_overrides_name_the_environments_registry_and_secret(monkeypatch) -> None:

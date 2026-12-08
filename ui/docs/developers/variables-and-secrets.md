@@ -63,7 +63,7 @@ The next release of any kind applies staged changes. `--stage` also works while 
 | Variables per deployment | 256 |
 | All values together | 128 KiB |
 
-These names are reserved and cannot be set: `PORT`, `BUCKET_NAME`, and names starting with `AWS_`, `S3_`, `CAELUS_` or `RAILPACK_`. `DATABASE_URL` and the `PG*` variables are set by the platform and take precedence over a variable of the same name. See [Runtime contract: Environment](runtime.mdx#environment).
+These names are reserved and cannot be set: `PORT`, `FREEPOD_DEPLOYMENT_ID`, `BUCKET_NAME`, and names starting with `AWS_`, `S3_`, `CAELUS_` or `RAILPACK_`. `DATABASE_URL` and the `PG*` variables are set by the platform and take precedence over a variable of the same name. See [Runtime contract: Environment](runtime.mdx#environment).
 
 ## Build time
 
