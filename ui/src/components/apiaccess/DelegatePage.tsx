@@ -223,16 +223,17 @@ export function DelegatePage() {
   const { deploymentId } = useParams()
   const [params, setParams] = useSearchParams()
   const [initialAdd] = useState(() => params.get('add'))
-  const [adding, setAdding] = useState<{ name?: string } | null>(initialAdd !== null ? { name: initialAdd } : null)
+  const [adding, setAdding] = useState<{ app?: string } | null>(initialAdd !== null ? { app: initialAdd } : null)
   const [sharing, setSharing] = useState(false)
   const { byId, delegates, deployments, isLoading, isError } = useApiAccess(user?.id)
+  const loaded = Boolean(user) && !isLoading
 
   useEffect(() => {
-    if (!params.has('add')) return
+    if (!loaded || !params.has('add')) return
     const next = new URLSearchParams(params)
     next.delete('add')
     setParams(next, { replace: true })
-  }, [params, setParams])
+  }, [loaded, params, setParams])
 
   if (isLoading || !user) {
     return (
@@ -300,7 +301,7 @@ export function DelegatePage() {
           userId={user.id}
           delegate={delegate}
           deployments={deployments}
-          initialName={adding.name}
+          initialApp={adding.app}
           onClose={() => setAdding(null)}
         />
       )}

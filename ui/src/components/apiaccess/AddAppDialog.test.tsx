@@ -16,7 +16,7 @@ vi.mock('../../api/endpoints', () => ({
 const leaving = makeDeployment({ id: 'leaving', name: 'leaving', status: 'deleting' })
 const onClose = vi.fn()
 
-function renderDialog(delegateDeployment: Deployment = studio, initialName?: string) {
+function renderDialog(delegateDeployment: Deployment = studio, initialApp?: string) {
   const delegate: DelegateInfo = { deployment: delegateDeployment, selection: [BLOG_ID], keys: [] }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
@@ -25,7 +25,7 @@ function renderDialog(delegateDeployment: Deployment = studio, initialName?: str
         userId={7}
         delegate={delegate}
         deployments={[delegateDeployment, nextcloud, blog, wedding, leaving]}
-        initialName={initialName}
+        initialApp={initialApp}
         onClose={onClose}
       />
     </QueryClientProvider>,

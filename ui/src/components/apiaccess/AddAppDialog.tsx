@@ -28,8 +28,8 @@ interface AddAppDialogProps {
   delegate: DelegateInfo
   /** The owner's deployments, from the listing. */
   deployments: Deployment[]
-  /** `?add=<name>`: preselected when offered, otherwise searched for (D6). */
-  initialName?: string
+  /** `?add=<name, hostname or id>`: preselected when offered, otherwise searched for (D6). */
+  initialApp?: string
   onClose: () => void
 }
 
@@ -44,6 +44,11 @@ function offeredApps(delegate: DelegateInfo, deployments: Deployment[]): Deploym
   )
 }
 
+function identifies(d: Deployment, value: string): boolean {
+  const v = value.trim().toLowerCase()
+  return [d.id, d.hostname, d.name].some((field) => field?.toLowerCase() === v)
+}
+
 function detail(d: Deployment): string {
   return [d.desired_template?.product?.name, d.hostname].filter(Boolean).join(' · ')
 }
@@ -54,14 +59,12 @@ function matches(d: Deployment, query: string): boolean {
 }
 
 /** Hands one of the owner's apps to a delegate: a picker, then what granting it means. */
-export function AddAppDialog({ userId, delegate, deployments, initialName, onClose }: AddAppDialogProps) {
+export function AddAppDialog({ userId, delegate, deployments, initialApp, onClose }: AddAppDialogProps) {
   const queryClient = useQueryClient()
   const delegateName = deploymentView(delegate.deployment).appName
   const offered = offeredApps(delegate, deployments)
-  const preselected = initialName
-    ? offered.find((d) => d.name.toLowerCase() === initialName.toLowerCase())
-    : undefined
-  const [query, setQuery] = useState(preselected || !initialName ? '' : initialName)
+  const preselected = initialApp ? offered.find((d) => identifies(d, initialApp)) : undefined
+  const [query, setQuery] = useState(preselected || !initialApp ? '' : initialApp)
   const [chosenId, setChosenId] = useState<string | null>(preselected?.id ?? null)
   const [step, setStep] = useState<'pick' | 'confirm'>('pick')
 
