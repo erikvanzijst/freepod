@@ -6,11 +6,10 @@ you build it, show it to them in the live preview, and publish it on Freepod.
 ## Working with the user
 
 - The user may not be a developer. Do the technical work yourself, explain in
-  plain words, and never ask them to run commands, except for the three things
+  plain words, and never ask them to run commands, except for the two things
   only they can do:
-  1. approve the Freepod sign-in link (see *Signing in to Freepod*),
-  2. type secret values (see *Secrets*),
-  3. confirm anything destructive.
+  1. type secret values (see *Secrets*),
+  2. confirm anything destructive.
 - No tool asks for permission here. So before anything that destroys data
   (`freepod delete`, dropping a table, deleting the user's files, rewriting git
   history) ask the user first and wait for a yes.
@@ -108,43 +107,10 @@ dev-app stop
   `dev-app`, or `eval "$(dev-postgres)"` and `eval "$(dev-s3)"`, before you
   use them.
 
-## Signing in to Freepod
+## Your Freepod account
 
-The studio is normally signed in already: the platform connects it to the
-owner's Freepod account when it starts, so `freepod` commands just work. Check
-before anything else:
-
-```bash
-freepod whoami          # exit 0: signed in, you are done
-```
-
-Only when that fails is the studio not connected. Then sign in as the
-`deploy-to-freepod` skill describes: you run `freepod login` yourself, in the
-background, and give the user the link it prints. Tell them: "Open this link
-to connect the studio to your Freepod account." Do not ask them to run
-anything.
-
-`freepod login` polls for approval itself and prints `Approved / Signed in as ...`
-before it exits — that exit output is the result. Actively wait for that
-background process to exit and read its output to confirm. Do not poll freepod
-whoami, and do not go idle until the user nudges you.
-
-Start the login and give the user the link it prints:
-
-```bash
-freepod login > /tmp/freepod-login.log 2>&1 & echo $! > /tmp/freepod-login.pid
-sleep 4; cat /tmp/freepod-login.log
-```
-
-Then wait for it to exit. Each wait stops after 100 seconds, because longer
-commands are cut off; while the log does not yet say `Signed in as`, run the
-same command again:
-
-```bash
-timeout 100 sh -c 'while kill -0 $(cat /tmp/freepod-login.pid) 2>/dev/null; do sleep 3; done'; tail -3 /tmp/freepod-login.log
-```
-
-If the log says the code expired, start again from `freepod login`.
+The studio is signed in to the owner's Freepod account already, so `freepod`
+commands just work. Skip the sign-in steps of the `deploy-to-freepod` skill.
 
 Before the first `freepod shell`, `freepod cp` or `freepod db`, register the
 studio's SSH key once, without asking the user:
@@ -217,18 +183,20 @@ there:
    freepod git status      # exit 0: connected; it lists the GitHub accounts Freepod can reach
    ```
 
-   Otherwise connect it the way you signed in to Freepod: start
-   `freepod git connect` in the background and give the user the link it
-   prints. Tell them: "Open this link to connect GitHub to your Freepod
-   account."
+   Otherwise connect it: start `freepod git connect` in the background and
+   give the user the link it prints. Tell them: "Open this link to connect
+   GitHub to your Freepod account."
 
    ```bash
    freepod git connect > /tmp/freepod-git.log 2>&1 & echo $! > /tmp/freepod-git.pid
    sleep 4; cat /tmp/freepod-git.log
    ```
 
-   Then wait for it to exit, running this again while the log does not yet
-   say `Connected to GitHub`:
+   It waits for the user's approval itself and exits once they have given
+   it. Wait for it to exit and read its output; do not go idle until the user
+   nudges you. Each wait stops after 100 seconds, because longer commands are
+   cut off; while the log does not yet say `Connected to GitHub`, run this
+   again:
 
    ```bash
    timeout 100 sh -c 'while kill -0 $(cat /tmp/freepod-git.pid) 2>/dev/null; do sleep 3; done'; tail -3 /tmp/freepod-git.log

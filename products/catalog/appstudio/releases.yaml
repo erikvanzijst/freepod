@@ -1,3 +1,6 @@
+- version: "0.2.35"
+  notes: |-
+    The agent no longer asks you to sign App Studio in to Freepod: it is signed in already.
 - version: "0.2.34"
   notes: |-
     App Studio moves to OpenCode 2.4 and can work on an app you already have on GitHub.
