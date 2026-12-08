@@ -31,3 +31,25 @@ acting through a delegate SHALL receive `403`.
 
 - **WHEN** an administrator lists another account's delegations
 - **THEN** the response is the same as the owner's
+
+## MODIFIED Requirements
+
+### Requirement: The operator CLI manages selections
+
+The operator CLI SHALL read a delegate's selection, add a deployment to it and remove one
+from it, under the same rules as the API, as `caelus delegation list`,
+`caelus delegation add` and `caelus delegation rm`. `caelus delegation list` without a
+delegate SHALL list every delegate of the acting user with its selection, as
+`GET /api/users/{user_id}/delegations` does.
+
+#### Scenario: An operator hands an app to a studio
+
+- **WHEN** an operator runs `caelus delegation add <studio id> <app id>` for one account's
+  deployments
+- **THEN** the app is in the studio's selection, as if the owner had added it
+
+#### Scenario: An operator lists an account's delegates
+
+- **WHEN** an operator runs `caelus --as-user <owner> delegation list` with no delegate
+- **THEN** it prints each of the owner's delegates with its selection, the same as the
+  owner's `GET /api/users/{user_id}/delegations`

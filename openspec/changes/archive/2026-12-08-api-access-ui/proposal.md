@@ -45,7 +45,7 @@ operator. This change gives the owner one place to see and change that.
 
 - `deployment-credentials`: a deployment's read model carries its effective grant.
 - `deployment-selection`: the owner lists every delegate with its selection in one
-  request.
+  request, and `caelus delegation list` without a delegate does the same.
 - `apps-dashboard`: an expanded row offers API access for a deployment that acts on the
   owner's behalf.
 - `app-access-dialog`: the Access action and dialog are named Share.
