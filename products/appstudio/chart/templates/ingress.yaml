@@ -7,7 +7,7 @@ metadata:
   labels:
     {{- include "appstudio.labels" . | nindent 4 }}
 spec:
-  {{- /* The page completes opencode's project list in the browser, then loads opencode. */}}
+  {{- /* The page registers the apps with opencode, then loads it. */}}
   redirectRegex:
     regex: "^(https?://[^/]+)/$"
     replacement: "${1}/.appstudio/"

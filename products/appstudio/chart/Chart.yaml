@@ -5,7 +5,7 @@ description: >-
   toolchains and the freepod CLI to build and deploy apps.
 type: application
 version: 0.2.34
-appVersion: "2.1.2"
+appVersion: "2.4.6"
 keywords:
   - opencode
   - agent
