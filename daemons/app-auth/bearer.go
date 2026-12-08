@@ -3,9 +3,12 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto"
 	"crypto/rsa"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -43,9 +46,12 @@ const (
 
 var errKeysUnavailable = errors.New("signing keys never obtained")
 
-// bearerVerifier checks a Keycloak access token presented on the platform
-// host: signature against the realm's published keys, issuer, audience,
-// lifetime, type, verified email and, when one is configured, the group.
+// bearerVerifier checks an access token presented on the platform host. Two
+// issuers are trusted, each with its own keys only: the realm, whose keys it
+// publishes, and the API's token endpoint, whose public keys are configured
+// (deployment-credentials D7). A token's `kid` picks the issuer. Then issuer,
+// audience, lifetime, type and verified email are checked, and for the realm,
+// when one is configured, the group (D8).
 type bearerVerifier struct {
 	issuer   string
 	audience string
@@ -53,6 +59,19 @@ type bearerVerifier struct {
 	now      func() time.Time
 	log      *slog.Logger
 	keys     *jwksCache
+	// apiIssuer is the API's token issuer, `<platform URL>/api/oauth`, and
+	// apiKeys its public keys by RFC 7638 thumbprint; none when unconfigured.
+	apiIssuer string
+	apiKeys   map[string]*rsa.PublicKey
+}
+
+// bearerIdentity is who a valid token speaks for, and what it may do.
+type bearerIdentity struct {
+	session
+	// scope is `*` for a realm token, and an API token's own `scope` claim.
+	scope string
+	// delegate is an API token's `azp`; a realm token has none.
+	delegate string
 }
 
 func newBearerVerifier(issuer, audience, group string, now func() time.Time, log *slog.Logger) *bearerVerifier {
@@ -60,6 +79,13 @@ func newBearerVerifier(issuer, audience, group string, now func() time.Time, log
 		issuer: issuer, audience: audience, group: group, now: now, log: log,
 		keys: &jwksCache{issuer: issuer, now: now, log: log, client: &http.Client{Timeout: 5 * time.Second}},
 	}
+}
+
+// trustingAPI makes the verifier also accept the API's tokens: issuer and
+// keys bound together.
+func (b *bearerVerifier) trustingAPI(issuer string, keys map[string]*rsa.PublicKey) *bearerVerifier {
+	b.apiIssuer, b.apiKeys = issuer, keys
+	return b
 }
 
 // warm fetches the keys once at start, so the first token need not wait.
@@ -71,7 +97,8 @@ type bearerClaims struct {
 	Exp               *float64        `json:"exp"`
 	Nbf               *float64        `json:"nbf"`
 	Typ               string          `json:"typ"`
-	Azp               string          `json:"azp"`
+	Azp               json.RawMessage `json:"azp"`
+	Scope             json.RawMessage `json:"scope"`
 	Sub               string          `json:"sub"`
 	Email             string          `json:"email"`
 	EmailVerified     json.RawMessage `json:"email_verified"`
@@ -80,16 +107,23 @@ type bearerClaims struct {
 	Groups            json.RawMessage `json:"groups"`
 }
 
+// azp is the `azp` claim for logs, empty unless it is a string.
+func (c *bearerClaims) azp() string {
+	var s string
+	json.Unmarshal(c.Azp, &s)
+	return s
+}
+
 // verify decides one request by its Authorization header values. The returned
-// session carries the token's identity when the verdict is bearerValid.
-func (b *bearerVerifier) verify(values []string) (session, bearerVerdict) {
-	reject := func(reason string, c *bearerClaims) (session, bearerVerdict) {
+// identity is the token's when the verdict is bearerValid.
+func (b *bearerVerifier) verify(values []string) (bearerIdentity, bearerVerdict) {
+	reject := func(reason string, c *bearerClaims) (bearerIdentity, bearerVerdict) {
 		attrs := []any{"reason", reason}
 		if c != nil {
-			attrs = append(attrs, "azp", c.Azp, "sub", c.Sub)
+			attrs = append(attrs, "azp", c.azp(), "sub", c.Sub)
 		}
 		b.log.Info("bearer token refused", attrs...)
-		return session{}, bearerInvalid
+		return bearerIdentity{}, bearerInvalid
 	}
 	if len(values) != 1 {
 		return reject("header-count", nil)
@@ -105,13 +139,19 @@ func (b *bearerVerifier) verify(values []string) (session, bearerVerdict) {
 	if err != nil || len(jws.Signatures) != 1 {
 		return reject("unparsable", nil)
 	}
-	key, err := b.keys.key(jws.Signatures[0].Header.KeyID)
-	if errors.Is(err, errKeysUnavailable) {
-		b.log.Warn("bearer token undecided: realm signing keys unavailable")
-		return session{}, bearerKeysUnavailable
-	}
-	if err != nil {
-		return reject("unknown-key", nil)
+	kid := jws.Signatures[0].Header.KeyID
+	key, fromAPI := b.apiKeys[kid]
+	issuer := b.apiIssuer
+	if !fromAPI {
+		issuer = b.issuer
+		key, err = b.keys.key(kid)
+		if errors.Is(err, errKeysUnavailable) {
+			b.log.Warn("bearer token undecided: realm signing keys unavailable")
+			return bearerIdentity{}, bearerKeysUnavailable
+		}
+		if err != nil {
+			return reject("unknown-key", nil)
+		}
 	}
 	payload, err := jws.Verify(key)
 	if err != nil {
@@ -123,7 +163,7 @@ func (b *bearerVerifier) verify(values []string) (session, bearerVerdict) {
 	}
 	now := b.now()
 	switch {
-	case c.Iss != b.issuer:
+	case c.Iss != issuer:
 		return reject("issuer", &c)
 	case !audienceContains(c.Aud, b.audience):
 		return reject("audience", &c)
@@ -136,15 +176,61 @@ func (b *bearerVerifier) verify(values []string) (session, bearerVerdict) {
 	case c.Sub == "" || c.Email == "" || !bytes.Equal(bytes.TrimSpace(c.EmailVerified), []byte("true")):
 		return reject("identity", &c)
 	}
-	if b.group != "" && !memberOf(c.Groups, b.group) {
-		b.log.Info("bearer token refused", "reason", "group", "azp", c.Azp, "sub", c.Sub)
-		return session{}, bearerGroupDenied
-	}
 	name := strings.TrimSpace(c.Name)
 	if name == "" {
 		name = c.PreferredUsername
 	}
-	return session{Sub: c.Sub, Email: c.Email, Name: name}, bearerValid
+	id := bearerIdentity{session: session{Sub: c.Sub, Email: c.Email, Name: name}, scope: unrestricted}
+	if fromAPI {
+		if id.scope, err = scopeClaim(c.Scope); err != nil {
+			return reject("scope", &c)
+		}
+		if id.delegate, err = delegateClaim(c.Azp); err != nil {
+			return reject("delegate", &c)
+		}
+		b.log.Info("bearer token admitted", "issuer", "api", "azp", id.delegate, "sub", c.Sub, "scope", id.scope)
+		return id, bearerValid
+	}
+	if b.group != "" && !memberOf(c.Groups, b.group) {
+		b.log.Info("bearer token refused", "reason", "group", "azp", c.azp(), "sub", c.Sub)
+		return bearerIdentity{}, bearerGroupDenied
+	}
+	return id, bearerValid
+}
+
+// parsePlatformTokenKeys reads the API's token signing public keys, PEM
+// `PUBLIC KEY` blocks, keyed by RFC 7638 thumbprint. Empty is no keys; anything
+// else that is not a list of RSA public keys is an error.
+func parsePlatformTokenKeys(spec string) (map[string]*rsa.PublicKey, error) {
+	keys := map[string]*rsa.PublicKey{}
+	rest := []byte(spec)
+	for {
+		var block *pem.Block
+		block, rest = pem.Decode(rest)
+		if block == nil {
+			break
+		}
+		if block.Type != "PUBLIC KEY" {
+			return nil, fmt.Errorf("a %s block is not a public key", block.Type)
+		}
+		parsed, err := x509.ParsePKIXPublicKey(block.Bytes)
+		if err != nil {
+			return nil, fmt.Errorf("a public key does not parse: %w", err)
+		}
+		key, ok := parsed.(*rsa.PublicKey)
+		if !ok {
+			return nil, errors.New("a public key is not an RSA key")
+		}
+		thumbprint, err := (&jose.JSONWebKey{Key: key}).Thumbprint(crypto.SHA256)
+		if err != nil {
+			return nil, err
+		}
+		keys[base64.RawURLEncoding.EncodeToString(thumbprint)] = key
+	}
+	if len(bytes.TrimSpace(rest)) > 0 {
+		return nil, errors.New("not a list of PEM public keys")
+	}
+	return keys, nil
 }
 
 // algAllowed reads the JWS header's `alg` before anything else looks at the
