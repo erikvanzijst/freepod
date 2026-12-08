@@ -110,6 +110,42 @@ resource "kubernetes_secret" "app_auth_oidc_signing_keys" {
   }
 }
 
+# Every deployment credential is derived from this keyring
+# (deployment-credentials D2, D6): the reconcile worker derives what it
+# publishes and the API recomputes what it is shown. Rotating: add d2 in FRONT,
+# apply, let every opted-in deployment reconcile so it republishes its
+# credential, then drop d1.
+resource "random_bytes" "deployment_credential_key_d1" {
+  length = 32
+}
+
+resource "kubernetes_secret" "deployment_credential_keys" {
+  metadata {
+    name      = "caelus-deployment-credential-keys"
+    namespace = var.namespace
+  }
+
+  type = "Opaque"
+
+  data = {
+    CAELUS_DEPLOYMENT_CREDENTIAL_KEYS = "d1:${random_bytes.deployment_credential_key_d1.base64}"
+  }
+}
+
+# The API alone signs access tokens; the worker never does.
+resource "kubernetes_secret" "platform_token_signing_keys" {
+  metadata {
+    name      = "caelus-platform-token-signing"
+    namespace = var.namespace
+  }
+
+  type = "Opaque"
+
+  data = {
+    CAELUS_PLATFORM_TOKEN_SIGNING_KEYS = var.platform_token_signing_keys
+  }
+}
+
 resource "kubernetes_secret" "registry_pull_hmac" {
   metadata {
     name      = "caelus-registry-pull-hmac"

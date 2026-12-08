@@ -14,3 +14,9 @@ output "oidc_signing_keys" {
   value       = local.oidc_signing_keys
   sensitive   = true
 }
+
+output "platform_token_signing_keys" {
+  description = "The keys the API signs its access tokens with, current first; app-auth trusts their public halves."
+  value       = local.platform_token_signing_keys
+  sensitive   = true
+}

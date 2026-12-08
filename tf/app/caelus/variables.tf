@@ -358,6 +358,17 @@ variable "app_auth_oidc_signing_keys" {
   sensitive   = true
 }
 
+variable "api_audience" {
+  description = "The audience app-auth requires of bearer tokens; the API's own access tokens carry it."
+  type        = string
+}
+
+variable "platform_token_signing_keys" {
+  description = "PEM keys the API signs its access tokens with, current first; app-auth trusts their public halves."
+  type        = string
+  sensitive   = true
+}
+
 variable "app_auth_verify_url" {
   description = "The app authentication verifier's forward-auth address; the reconciler injects it into custom deployments as caelus.appAuth.verifyUrl."
   type        = string

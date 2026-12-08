@@ -1,6 +1,10 @@
 locals {
   is_prod_workspace = terraform.workspace == "prod"
 
+  # Bearer tokens name this audience (tf/deps freepod-prod / freepod-dev): the
+  # realm's for the CLI, and the API's own tokens too.
+  api_audience = local.is_prod_workspace ? "freepod-prod" : "freepod-dev"
+
   ns_caelus = local.is_prod_workspace ? "caelus" : "caelus-dev"
   domain    = local.is_prod_workspace ? "freepod.eu" : "dev.freepod.eu"
 

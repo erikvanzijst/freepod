@@ -183,7 +183,7 @@ first.**
 On the apex, `caelus/ingress.tf` routes `/api` and `/.freepod/auth` through
 `strip-identity` (client-supplied identity headers removed), then
 `platform-auth` (app-auth's verifier as forward-auth), then `apex-headers`.
-`/api/webhooks` and `/api/registry/token` skip forward-auth: their callers
+`/api/webhooks`, `/api/registry/token` and `/api/oauth/token` skip forward-auth: their callers
 authenticate in the request. Anonymous callers reach only the paths in
 `caelus/platform-public-paths.json`, which `api/tests/test_public_paths.py`
 holds against the API's route table.

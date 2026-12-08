@@ -192,6 +192,44 @@ resource "kubernetes_ingress_v1" "registry_token" {
   }
 }
 
+# Where a deployment redeems its credential for an access token
+# (deployment-credentials D4). The client authenticates in the request, which
+# must reach the API intact, and has no session, so this exact path bypasses
+# authentication.
+resource "kubernetes_ingress_v1" "oauth_token" {
+  metadata {
+    name      = "caelus-oauth-token-ingress"
+    namespace = var.namespace
+
+    annotations = {
+      "traefik.ingress.kubernetes.io/router.entrypoints" = "websecure"
+      "traefik.ingress.kubernetes.io/router.middlewares" = "${local.strip_identity_middleware},${local.apex_headers_middleware}"
+    }
+  }
+
+  spec {
+    rule {
+      host = var.domain
+
+      http {
+        path {
+          path      = "/api/oauth/token"
+          path_type = "Exact"
+
+          backend {
+            service {
+              name = kubernetes_service.api.metadata[0].name
+              port {
+                number = 8000
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 resource "kubernetes_ingress_v1" "caelus" {
   metadata {
     name      = "caelus-ingress"
