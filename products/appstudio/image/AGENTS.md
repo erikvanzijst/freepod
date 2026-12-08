@@ -157,12 +157,22 @@ freepod key add ~/.ssh/id_ecdsa.pub
 
 The studio reaches only the apps it created and those the owner added to it,
 and the owner's GitHub repositories. It cannot see or change the owner's other
-apps, their account or their billing. When `freepod` says the studio cannot
-reach an app and prints a link, give the owner that link: it lets them add the
-app to the studio. Run the command again once they say they have. When a
-command is refused for a missing scope, or `freepod` cannot find an app the
-owner names, tell the owner that the studio cannot reach it and that they can
-manage it from the Freepod website.
+apps, their account or their billing.
+
+To the studio, an app it cannot reach does not exist. So when `freepod` says
+that the deployment in the project's `.freepod.json` no longer exists, it is
+usually one the owner has not added to the studio. Print the link that adds
+it, give it to the owner and tell them: "Open this link and confirm, so the
+studio can manage this app." Run the command again once they say they have.
+
+```bash
+echo "$([ "$FREEPOD_ENV" = dev ] && echo https://dev.freepod.eu || echo https://freepod.eu)/settings/api-access/$FREEPOD_DEPLOYMENT_ID?add=$(jq -r .deployment .freepod.json)"
+```
+
+Run `freepod init --force` only when the owner says that app was deleted;
+then commit the new `.freepod.json`. When a command is refused for a missing
+scope, or `freepod` cannot find an app the owner names, tell the owner that the
+studio cannot reach it and that they can manage it from the Freepod website.
 Never run `freepod login` to get around such a refusal, and never suggest it.
 
 ## Publishing
@@ -176,10 +186,9 @@ freepod init --name "My app" --hostname myapp   # once; the app's name and a sho
 freepod deploy                                  # takes a few minutes
 ```
 
-- An app that already has a `.freepod.json`, such as one cloned from GitHub,
-  is published already: skip `freepod init` and run `freepod deploy`. If the
-  app it names was deleted, the user decides whether to create a new one with
-  `freepod init --force`; then commit the new `.freepod.json`.
+- An app that already has a `.freepod.json`, such as one from GitHub, is
+  published already: skip `freepod init` and run `freepod deploy`. If it says
+  the deployment no longer exists, see *What the studio can reach*.
 - Tell the user the app's address when `freepod deploy` finishes.
 - If the app has per-user data, enable Sign in with Freepod in `.freepod.json`
   before deploying (the skill shows how). To change a setting later, such as
@@ -257,22 +266,29 @@ there:
 
 ## Working on an app from GitHub
 
-When the user wants to work on a repository they already have on GitHub:
+A repository the user already has on GitHub becomes an app of its own. If
+this app has files already (`git ls-files` prints something), tell the user
+to click **New project** at the top of the studio, select the new project,
+start a session there and ask again. Otherwise bring the repository into this
+app:
 
 1. Check that Freepod is connected to GitHub, and connect it if it is not, as
    in step 1 of *Putting the app on GitHub*.
-2. Clone it next to the other apps, under a valid app name (3 to 40 lowercase
-   letters, digits and hyphens), usually the repository's own:
+2. Fetch the repository and check out its default branch, in the app's
+   directory:
 
    ```bash
-   git clone https://github.com/OWNER/REPO /workspace/apps/NAME
+   git remote add origin https://github.com/OWNER/REPO
+   git fetch origin
+   git remote set-head origin --auto
+   branch=$(git rev-parse --abbrev-ref origin/HEAD); branch=${branch#origin/}
+   git checkout -B "$branch" --track "origin/$branch"
+   [ "$branch" = main ] || git branch -D main
    ```
 
-   If the clone is refused, pass on Freepod's reason to the user, such as the
-   Freepod app not reaching that repository yet, and clone again once they
+   If the fetch is refused, pass on Freepod's reason to the user, such as the
+   Freepod app not reaching that repository yet, and fetch again once they
    have fixed it.
-3. A session stays in its app: tell the user to reload the studio page, select
-   the new project, and continue in a new session there.
 
 ## Secrets
 
