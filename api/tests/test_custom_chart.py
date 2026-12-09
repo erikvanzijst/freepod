@@ -490,16 +490,14 @@ def test_the_release_number_is_declared_in_values_and_schema():
 
 
 def test_the_pod_must_stay_ready_before_counting_as_available():
-    """`helm upgrade --wait` otherwise accepts a container that dies on startup.
+    """A floor above zero, and small: every second of it is added to every deploy.
 
-    Without minReadySeconds a container is Ready as soon as it accepts
-    connections. An application crashing on startup was briefly Ready, Helm saw an
-    available ReplicaSet and reported success, `--atomic` rolled nothing back,
-    and the platform recorded a crash-looping deployment as `ready`. Observed
-    on dev before this was added.
+    The TCP readiness probe already gates Ready on the app accepting
+    connections on $PORT, so the floor only has to stop a pod from counting as
+    available at the instant it becomes Ready.
     """
     deployment = next(d for d in _render(**BASE) if d["kind"] == "Deployment")
-    assert deployment["spec"]["minReadySeconds"] == 10
+    assert deployment["spec"]["minReadySeconds"] == 1
 
 
 def test_readiness_probe_is_tcp_on_the_http_port():

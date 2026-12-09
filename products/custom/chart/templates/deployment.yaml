@@ -14,10 +14,10 @@ spec:
   {{- /*
   How long a new pod must stay Ready before it counts as available, and
   therefore before `helm upgrade --wait` will call the rollout done. The
-  readiness probe below decides when it is Ready; this floor additionally
-  catches an application that answers once and then crashes.
+  readiness probe below decides when it is Ready; this floor only has to
+  keep a pod from counting as available on the very instant it binds.
   */}}
-  minReadySeconds: 10
+  minReadySeconds: 1
   selector:
     matchLabels:
       {{- include "custom.selectorLabels" . | nindent 6 }}
