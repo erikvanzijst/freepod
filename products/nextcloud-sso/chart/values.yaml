@@ -9,7 +9,6 @@ trustedProxies:
 
 image:
   repository: docker.io/library/nextcloud
-  # Tag defaults to the chart appVersion (an -apache variant is appended).
   tag: ""
   pullPolicy: IfNotPresent
 

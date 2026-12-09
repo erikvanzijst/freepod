@@ -122,7 +122,7 @@ upstream:
   version_path: template.system_values.image.tag
 template:
   chart_ref: oci://ghcr.io/erikvanzijst/freepod/charts/nextcloud
-  chart_version: 0.3.1
+  chart_version: 0.3.2
   system_values:
     image:
       tag: 35.0.3-apache

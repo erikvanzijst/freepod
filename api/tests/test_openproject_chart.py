@@ -33,7 +33,7 @@ pytestmark = [
 
 def _render(tmp_path: Path, values: dict) -> list[dict]:
     values_file = tmp_path / "values.yaml"
-    values_file.write_text(yaml.safe_dump({"host": "projects.example.test", **values}))
+    values_file.write_text(yaml.safe_dump({"host": "projects.example.test", "image": {"tag": "test"}, **values}))
     result = subprocess.run(
         ["helm", "template", "t", str(CHART), "-f", str(values_file)],
         capture_output=True,

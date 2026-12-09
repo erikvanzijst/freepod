@@ -3,8 +3,8 @@
 
 image:
   repository: docker.io/discourse/discourse
-  # Defaults to the chart appVersion. Upstream rebuilds a version's tag
-  # nightly, so the catalog pins it with a digest.
+  # Upstream rebuilds a version's tag nightly, so the catalog pins it with a
+  # digest.
   tag: ""
   pullPolicy: IfNotPresent
 

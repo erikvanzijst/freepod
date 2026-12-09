@@ -136,12 +136,14 @@ start; Nextcloud works without an editor.
 helm dependency build products/nextcloud/chart
 helm upgrade --install nextcloud products/nextcloud/chart \
   --namespace nextcloud --create-namespace \
+  --set image.tag=<tag> \
   --set host=cloud.example.com
 ```
 
-`image.tag` defaults to `<appVersion>-apache`. Set the `smtp.*` values for a
-real deployment (defaults are dev-only). The `admin` password is generated on
-first install; read it back with:
+`image.tag` is required: pass the tag the catalog pins at
+`template.system_values.image.tag`, `-apache` suffix included. Set the `smtp.*`
+values for a real deployment (defaults are dev-only). The `admin` password is
+generated on first install; read it back with:
 
 ```bash
 kubectl -n nextcloud get secret nextcloud-admin \
@@ -253,8 +255,8 @@ auto-generated DB password go.
 }
 ```
 
-`image.tag` pins the Nextcloud release, including the `-apache` suffix (otherwise
-it floats on `<appVersion>-apache`); leave `smtp.host` empty to disable mail.
+`image.tag` pins the Nextcloud release, including the `-apache` suffix; leave
+`smtp.host` empty to disable mail.
 `admin.username` names the first-run admin account. Its password is never a
 system value: each tenant supplies their own (see [Admin password](#admin-password)).
 

@@ -7,9 +7,8 @@
 # one to pin; the `-ce` tags are aliases of it.
 image:
   repository: docker.io/photoprism/photoprism
-  # Defaults to the chart appVersion. Upstream versions are dates (YYMMDD), so
-  # this MUST stay quoted in every values file: unquoted it parses as an
-  # integer and fails this chart's schema.
+  # Upstream versions are dates (YYMMDD), so this MUST stay quoted in every
+  # values file: unquoted it parses as an integer and fails this chart's schema.
   tag: ""
   pullPolicy: IfNotPresent
 

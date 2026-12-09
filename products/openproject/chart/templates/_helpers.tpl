@@ -11,7 +11,7 @@ app.kubernetes.io/instance: {{ .root.Release.Name }}
 {{- end -}}
 
 {{- define "openproject.appTag" -}}
-{{- .Values.image.tag | default (printf "%s-slim" .Chart.AppVersion) | toString -}}
+{{- required "image.tag is required" .Values.image.tag | toString -}}
 {{- end -}}
 
 {{/*
