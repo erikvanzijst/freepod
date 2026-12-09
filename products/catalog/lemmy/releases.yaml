@@ -1,3 +1,14 @@
+- version: "0.19.22"
+  notes: |-
+    A security release. It fixes a severe issue that could let a remote server
+    take over communities on your instance, and it should be applied promptly.
+
+    - Fixed a severe security issue affecting community ownership from remote
+      servers
+    - Community posts on LocalOnly communities and private instances no longer
+      leak their URLs through the sitemap
+    - Logins are invalidated when an admin denies a registration request
+
 - version: "0.19.21"
   notes: |-
     A maintenance release that fixes a number of security problems, some of them severe.
