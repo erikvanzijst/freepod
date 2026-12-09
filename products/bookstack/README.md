@@ -97,6 +97,7 @@ none keeps its own accounts.
 helm dependency build products/bookstack/chart
 helm upgrade --install bookstack products/bookstack/chart \
   --namespace bookstack --create-namespace \
+  --set image.tag=<tag> \
   --set host=wiki.example.com \
   --set admin.email=me@example.com \
   --set admin.password=choose-a-good-one
@@ -116,7 +117,7 @@ is published. To publish by hand, from the repository root:
 | Field               | Value                                                              |
 |---------------------|--------------------------------------------------------------------|
 | Chart ref           | `oci://ghcr.io/erikvanzijst/freepod/charts/bookstack`              |
-| Chart version       | `0.3.1`                                                            |
+| Chart version       | `template.chart_version` in [`products/catalog/bookstack/bookstack.yaml`](../catalog/bookstack/bookstack.yaml) |
 | User values schema  | see [`products/catalog/bookstack/bookstack.yaml`](../catalog/bookstack/bookstack.yaml) |
 | Default Helm values | see [`products/catalog/bookstack/bookstack.yaml`](../catalog/bookstack/bookstack.yaml) |
 

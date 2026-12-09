@@ -4,8 +4,7 @@ description: >-
   Self-contained Freepod chart for Discourse. Renders the full deployment
   (discourse, postgres, redis) directly.
 type: application
-version: 0.3.1
-appVersion: "2026.7.4"
+version: 0.3.2
 keywords:
   - discourse
   - forum

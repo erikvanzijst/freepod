@@ -89,6 +89,7 @@ chooses, subject to the tenant network policy.
 helm dependency build products/openproject/chart
 helm upgrade --install openproject products/openproject/chart \
   --namespace openproject --create-namespace \
+  --set image.tag=<tag> \
   --set host=projects.example.com \
   --set admin.email=me@example.com \
   --set admin.password='Choose-a-g00d-one'

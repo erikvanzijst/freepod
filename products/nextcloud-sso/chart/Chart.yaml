@@ -5,8 +5,7 @@ description: >-
   Freepod without touching the catalog chart: the Nextcloud Deployment plus a
   bundled PostgreSQL StatefulSet on the official postgres image.
 type: application
-version: 0.1.3-office.4
-appVersion: "34.0.2"
+version: 0.1.3-office.5
 keywords:
   - nextcloud
   - files

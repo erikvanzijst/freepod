@@ -3,7 +3,6 @@
 
 image:
   repository: docker.io/openproject/openproject
-  # Defaults to the chart appVersion's -slim tag.
   tag: ""
   pullPolicy: IfNotPresent
 

@@ -4,8 +4,7 @@ description: >-
   Self-contained Freepod chart for PhotoPrism. Renders the full deployment
   (photoprism, mariadb) directly.
 type: application
-version: 0.2.3
-appVersion: "260919"
+version: 0.2.4
 keywords:
   - photoprism
   - photos

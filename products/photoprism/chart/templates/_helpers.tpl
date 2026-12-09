@@ -19,12 +19,11 @@ app.kubernetes.io/instance: {{ .root.Release.Name }}
 {{- end -}}
 
 {{/*
-Resolved image tag: explicit image.tag wins, otherwise the chart appVersion.
 `toString` because upstream versions are six-digit dates -- an unquoted tag in
 a values file arrives here as an integer.
 */}}
 {{- define "photoprism.appTag" -}}
-{{- .Values.image.tag | default .Chart.AppVersion | toString -}}
+{{- required "image.tag is required" .Values.image.tag | toString -}}
 {{- end -}}
 
 {{/*

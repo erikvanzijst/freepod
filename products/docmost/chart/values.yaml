@@ -3,7 +3,6 @@
 
 image:
   repository: docker.io/docmost/docmost
-  # Defaults to the chart appVersion.
   tag: ""
   pullPolicy: IfNotPresent
 

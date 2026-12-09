@@ -5,9 +5,7 @@ host: ""
 
 image:
   repository: vaultwarden/server
-  # Pinned rather than defaulted to appVersion, so the app version is owned by
-  # Caelus and can be rolled forward through system values alone.
-  tag: "1.37.1"
+  tag: ""
   pullPolicy: IfNotPresent
 
 service:

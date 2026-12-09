@@ -357,11 +357,10 @@ which means escalating.
 Branch from a fresh `origin/master`: `upgrade/<slug>-<target-version>`.
 
 - **Tag-only** (the usual case): change the single value at
-  `upstream.version_path`. Nothing else, not even the chart's `appVersion`.
+  `upstream.version_path`. Nothing else.
 - **Chart change needed:** edit the chart, bump `Chart.yaml` `version`
-  (patch for fixes, minor for new behavior), set the catalog's
-  `template.chart_version` to match, and update the chart-version row in
-  `products/<slug>/README.md` if there is one. Leave dependencies (`Chart.lock`,
+  (patch for fixes, minor for new behavior), and set the catalog's
+  `template.chart_version` to match. Leave dependencies (`Chart.lock`,
   `charts/`) alone unless the change requires otherwise.
   Every application workload's pod template keeps
   `{{- include "<chart>.podLabels" . | nindent 8 }}` beside its other pod

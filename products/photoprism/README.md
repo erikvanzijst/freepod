@@ -151,12 +151,13 @@ credentials are applied after it in `envFrom`, so no var can displace them.
 helm dependency build products/photoprism/chart
 helm upgrade --install photoprism products/photoprism/chart \
   --namespace photoprism --create-namespace \
+  --set image.tag=<tag> \
   --set host=photos.example.com \
   --set admin.password=choose-a-good-one
 ```
 
-`image.tag` defaults to the chart `appVersion`; override it to pin a PhotoPrism
-release.
+`image.tag` is required: pass the tag the catalog pins at
+`template.system_values.image.tag`.
 
 ## Build and publish
 
@@ -174,7 +175,7 @@ The published chart is then referenced from a Caelus product template:
 | Field               | Value                                                       |
 |---------------------|-------------------------------------------------------------|
 | Chart ref           | `oci://ghcr.io/erikvanzijst/freepod/charts/photoprism`      |
-| Chart version       | `0.2.3`                                                     |
+| Chart version       | `template.chart_version` in [`products/catalog/photoprism/photoprism.yaml`](../catalog/photoprism/photoprism.yaml) |
 | User values schema  | see [`products/catalog/photoprism/photoprism.yaml`](../catalog/photoprism/photoprism.yaml) |
 | Default Helm values | see [`products/catalog/photoprism/photoprism.yaml`](../catalog/photoprism/photoprism.yaml) |
 
