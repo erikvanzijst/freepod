@@ -30,6 +30,7 @@ its `deploy-to-freepod` skill. Experimental; not in the catalog.
 | `/etc/gitconfig` | git gets credentials for `https://github.com/` from `freepod git credential`: a token the platform mints for one repository at a time, so no GitHub credential is stored in the studio |
 | `/opt/appstudio/AGENTS.md`                           | The agent's instructions (`image/AGENTS.md`), loaded through the managed config's `instructions`                                                                                                                                                                                                                                                                                                                                                                 |
 | Playwright MCP                                       | `@playwright/mcp` with Chrome for Testing in `/opt/ms-playwright`, one server on `127.0.0.1:8931` that `appstudio-reaper` runs and every app connects to, registered as `playwright` in the managed config (headless, an in-memory context per app in one browser, closed after 10 minutes without a browser call); the chart gives `/dev/shm` 512 Mi                                                                                                                                                                                                                             |
+| `pkill`, `killall`                                  | `studio-kill`, ahead of the real commands on `PATH`: matches never include PID 1, `opencode serve`, the caller's ancestors (`pkill -A`), or the reaper with its Playwright MCP server and browser                                                                                                                                                                                                                                                                                                       |
 | `appstudio-reaper`                                   | Started beside opencode, restarted if it exits. Once no browser and no agent activity have been seen for 30 minutes, stops what the agent left running and the Playwright MCP server; starts it again and restarts the preview when a browser returns. `appstudio-reaper plan` shows what it would stop. Logs to the container's output and `/tmp/appstudio-reaper.log`; in Loki, `{app="appstudio", container="opencode"} \|= "appstudio-reaper:"` |
 
 For local development the image carries PostgreSQL 18 and Garage (Freepod's
@@ -37,7 +38,10 @@ S3), neither started. `eval "$(dev-postgres)"` and `eval "$(dev-s3)"` start one
 if needed and export the variables Freepod injects into a deployed app, with a
 database and a bucket of the current app's own, named after it. `dev-app` runs the current
 app's dev server in the background on the preview port with both, stopping
-whatever held the port: one app is in the preview at a time.
+whatever held the port: one app is in the preview at a time. An app with no dev
+server is served as static files by `dev-static`, as Freepod would serve it,
+with a script added to each page that reloads it when a file changes.
+`$PORT` is the preview port for everything the agent runs.
 
 The reaper tells a browser by an established connection to opencode's port
 from outside the container (the web UI holds `GET /api/event` open), agent

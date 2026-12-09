@@ -3,6 +3,11 @@
 # preview shows it, with the app's local database and S3 in its environment.
 # There is one preview: starting an app stops whatever held the port.
 #
+# The dev server is package.json's `dev` script, else the Procfile's `web`
+# line, else package.json's `start` script. Without any of them, the static
+# files Freepod would serve: `public/`, or the directory when it has an
+# index.html.
+#
 #   dev-app          (re)start the app of the current directory and wait until
 #                    it answers
 #   dev-app stop     stop it
@@ -42,13 +47,28 @@ esac
 APP_DIR=$(git rev-parse --show-toplevel 2>/dev/null || true)
 appstudio-app name >/dev/null
 cd "$APP_DIR"
-[ -f package.json ] || { echo "dev-app: no package.json in $APP_DIR; copy the starter in first" >&2; exit 1; }
+has_script() { [ -f package.json ] && jq -e --arg s "$1" '.scripts[$s] // empty' package.json >/dev/null; }
+web=$( [ -f Procfile ] && sed -n 's/^web:[[:space:]]*//p' Procfile | head -n 1 || true)
+static=
+if has_script dev; then cmd="npm run dev"
+elif [ -n "$web" ]; then cmd=$web
+elif has_script start; then cmd="npm start"
+elif [ -f package.json ]; then
+  echo "dev-app: package.json in $APP_DIR has no dev or start script" >&2; exit 1
+elif [ -d public ]; then static=public
+elif [ -f index.html ]; then static=.
+else
+  echo "dev-app: nothing to run in $APP_DIR: no package.json, Procfile, index.html or public/" >&2; exit 1
+fi
 stop
-[ -d node_modules ] || npm install --no-fund --no-audit >&2
-
-eval "$(dev-postgres)"
-eval "$(dev-s3)"
-PORT=$PORT setsid npm run dev >"$LOG" 2>&1 < /dev/null &
+if [ -n "$static" ]; then
+  cmd="dev-static $static"
+else
+  [ ! -f package.json ] || [ -d node_modules ] || npm install --no-fund --no-audit >&2
+  eval "$(dev-postgres)"
+  eval "$(dev-s3)"
+fi
+PORT=$PORT setsid sh -c "$cmd" >"$LOG" 2>&1 < /dev/null &
 echo $! >"$PIDFILE"
 
 for _ in $(seq 120); do

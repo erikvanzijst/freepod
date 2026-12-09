@@ -29,7 +29,12 @@ you build it, show it to them in the live preview, and publish it on Freepod.
 - Only `/workspace` survives a restart of the studio. Packages installed
   globally (npm, pip, apt) do not: add dependencies to the project.
 - Ports 4096 and 4097 belong to the studio; never use them. The app runs on
-  8080.
+  8080, which `$PORT` holds here as it does on Freepod.
+- Never use `pkill -f` or `killall`: the studio itself runs in this container
+  as `opencode serve`, and a match ends it along with your own command. Stop
+  the preview with `dev-app stop`, anything else on a port with
+  `fuser -k PORT/tcp`, and a process you started with `kill` and the PID you
+  saved.
 - On hand: Node 24, npm, Python 3.13, uv, git, psql, jq, yq, rg, fd, ssh.
 - You run as root, so there is no `sudo`. When you need a tool that is not
   there, install it yourself: `apt-get update && apt-get install -y <package>`
@@ -38,8 +43,19 @@ you build it, show it to them in the live preview, and publish it on Freepod.
 
 ## Starting an app
 
-When the app has no files yet (`git ls-files` prints nothing), start from the
-starter, in the app's directory:
+When the app has no files yet (`git ls-files` prints nothing), first decide
+what the user is asking for:
+
+- **A new app built from scratch**, with pages, data or sign-in: start from
+  the starter, as below.
+- **Existing code or content**: a repository on GitHub (see *Working on an app
+  from GitHub*), a copy of a website, files the user gives you. Bring it in as
+  it is and keep its stack and structure; do not convert it to the starter.
+- **Static pages only**: HTML, CSS, images, no server logic. Plain files with
+  `index.html` at the top of the app, and no `package.json` and no server:
+  Freepod serves them as they are, and so does `dev-app`.
+
+To start from the starter, in the app's directory:
 
 ```bash
 cp -a /opt/appstudio/template/. . && npm install
@@ -61,9 +77,9 @@ working code to copy. Never run the examples as the user's app.
 
 ## The stack
 
-Keep the starter's stack and do not add another framework or component
-library unless the user asks for it. An app cloned from GitHub keeps the stack
-it has. The starter's stack:
+An app started from the starter keeps the starter's stack: do not add another
+framework or component library unless the user asks for it. Any other app
+keeps the stack it has. The starter's stack:
 
 - TypeScript, React with Vite, Tailwind and shadcn/ui for the frontend.
 - Hono for the API, in the same Node process, under `/api`.
@@ -77,8 +93,11 @@ it has. The starter's stack:
 
 `dev-app` (re)starts the app of the current directory in the background on
 port 8080 with its own local PostgreSQL database and S3 bucket, waits until it
-answers, and prints the preview URL. The app reloads by itself when you edit
-files. There is one preview: starting an app stops the one that was running.
+answers, and prints the preview URL. It runs `package.json`'s `dev` script, else
+the `Procfile`'s `web` line, else the `start` script; without any, it serves the
+static files. The starter's app and a static site reload by themselves when you
+edit files. There is one preview: starting an app stops the one that was
+running. Always run the app with `dev-app`, never by hand.
 
 The user sees the preview through the Preview button at the top right of the
 studio. It lights up while something answers on port 8080 and opens the app
@@ -279,9 +298,9 @@ secret value yourself. The app reads it as
 
 - Only `POST`, `PUT`, `PATCH` and `DELETE` routes change data; a `GET` never
   does, not even a "delete" or "confirm" link.
-- Keep `sameOrigin` in `server/index.ts`. An app without
-  `server/same-origin.ts` gets it from `/opt/appstudio/template/server/`, wired
-  in the way the starter's `server/index.ts` does it.
+- In an app on the starter's stack, keep `sameOrigin` in `server/index.ts`. One
+  without `server/same-origin.ts` gets it from `/opt/appstudio/template/server/`,
+  wired in the way the starter's `server/index.ts` does it.
 - Do not add CORS: the pages and the API share one origin and need none.
 - Who the user is comes only from `c.get("user")`. Never keep it in a cookie.
 - If the app needs a cookie of its own, name it `__Host-<name>` and set
@@ -295,7 +314,7 @@ secret value yourself. The app reads it as
 
 ## Rules that keep the app deployable
 
-- Keep the `start` script in `package.json`. Never serve production with
-  `vite` or `vite preview`.
+- In an app with a `package.json`, keep its `start` script. Never serve
+  production with `vite` or `vite preview`.
 - Read every setting from the environment; hardcode nothing.
 - Commit after each step that works, with a short message.

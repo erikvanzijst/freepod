@@ -1,0 +1,100 @@
+#!/bin/bash
+# Installed as pkill and killall ahead of the real ones. The agent runs as root
+# in the studio's own container, so `pkill -f serve` would otherwise end
+# `opencode serve` (and with it the container), and the shell that ran it.
+# Neither ever signals PID 1, opencode's server, the caller's own ancestors, or
+# the idle reaper with its Playwright MCP server and browser; every other match
+# is signaled as the real command would.
+set -u
+tool=${0##*/}
+real=/usr/bin/$tool
+
+hint="The studio itself runs in this container as \`opencode serve\`. Stop the preview with \`dev-app stop\`, anything else on a port with \`fuser -k PORT/tcp\`, or one process with \`kill PID\`."
+
+# The reaper's loop, the reaper, its log's tee, and Playwright with its browser.
+studio_pids() {
+  ps -e -o pid=,ppid=,args= | awk '
+    { pid = $1; ppid[pid] = $2; $1 = $2 = ""; args = substr($0, 3)
+      if (args ~ /^(\/[^ ]*\/)?opencode(\.exe)? serve( |$)/ ||
+          args ~ /^\/bin\/sh \/usr\/local\/bin\/appstudio-start( |$)/ ||
+          args ~ /^python3 \/usr\/local\/bin\/appstudio-reaper( |$)/ ||
+          args ~ /^tee -a \/tmp\/appstudio-reaper\.log$/)
+        keep[pid] = 1
+      if (args ~ /^node \/usr\/local\/bin\/playwright-mcp( |$)/) root[pid] = 1
+      pids[pid] = 1 }
+    END {
+      print 1
+      for (p in pids) {
+        q = p
+        while (q > 1) { if (q in root) { keep[p] = 1; break }; q = ppid[q] }
+      }
+      for (p in keep) print p
+    }'
+}
+
+ancestor_pids() {
+  local p=$$
+  while [ "${p:-0}" -gt 1 ]; do
+    echo "$p"
+    p=$(ps -o ppid= -p "$p" | tr -d ' ')
+  done
+}
+
+describe() { ps -o pid=,args= -p "$(paste -sd, -)" | cut -c1-120 | sed 's/^/  /'; }
+
+if [ "$tool" = pkill ]; then
+  sig=() echo_=() match=() rest=("$@")
+  while [ ${#rest[@]} -gt 0 ]; do
+    a=${rest[0]}; rest=("${rest[@]:1}")
+    case $a in
+      --) match+=(-- "${rest[@]}"); break ;;
+      --signal) sig=(-s "${rest[0]:-}"); rest=("${rest[@]:1}") ;;
+      --signal=*) sig=(-s "${a#--signal=}") ;;
+      -q|--queue) rest=("${rest[@]:1}") ;;
+      --queue=*) ;;
+      -e|--echo) echo_=(1) ;;
+      -[0-9]*|-SIG*|-[A-Z][A-Z][A-Z]*) sig=(-s "${a#-}") ;;
+      *) match+=("$a") ;;
+    esac
+  done
+  matches=$(/usr/bin/pgrep -A "${match[@]}" 2>/dev/null)
+  [ $? -le 1 ] || exec "$real" -A "$@"
+  blocked=$(comm -12 <(sort -u <<<"$matches") <(studio_pids | sort -u) | sed '/^$/d')
+  [ -n "$blocked" ] || exec "$real" -A "$@"
+  targets=$(comm -23 <(sort -u <<<"$matches") <(sort -u <<<"$blocked") | sed '/^$/d')
+  echo "pkill: left the studio and your own shell alone:" >&2
+  describe <<<"$blocked" >&2
+  echo "$hint" >&2
+  [ -n "$targets" ] || exit 1
+  for p in $targets; do
+    name=$(cat "/proc/$p/comm" 2>/dev/null) || continue
+    kill "${sig[@]}" "$p" 2>/dev/null && [ ${#echo_[@]} -gt 0 ] && echo "$name killed (pid $p)"
+  done
+  exit 0
+fi
+
+# killall: refuse the whole command when a protected process carries a name it
+# names; otherwise run it unchanged.
+regex=() names=() rest=("$@")
+while [ ${#rest[@]} -gt 0 ]; do
+  a=${rest[0]}; rest=("${rest[@]:1}")
+  case $a in
+    --) names+=("${rest[@]}"); break ;;
+    -s|--signal|-u|--user|-o|--older-than|-y|--younger-than|-n|--ns|-Z|--context) rest=("${rest[@]:1}") ;;
+    -r|--regexp) regex=(1) ;;
+    -*) ;;
+    *) names+=("$a") ;;
+  esac
+done
+protected=$( { studio_pids; ancestor_pids; } | sort -u)
+blocked=
+for n in "${names[@]}"; do
+  if [ ${#regex[@]} -gt 0 ]; then m=$(/usr/bin/pgrep -- "$n"); else m=$(/usr/bin/pgrep -x -- "${n:0:15}"); fi
+  blocked+=$(comm -12 <(sort -u <<<"$m") <(echo "$protected"))$'\n'
+done
+blocked=$(sed '/^$/d' <<<"$blocked" | sort -u)
+[ -n "$blocked" ] || exec "$real" "$@"
+echo "killall: refused, because it would also signal the studio or your own shell:" >&2
+describe <<<"$blocked" >&2
+echo "$hint" >&2
+exit 1

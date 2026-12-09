@@ -41,7 +41,7 @@ COPY --from=ghcr.io/astral-sh/uv:0.9.5 /uv /uvx /usr/local/bin/
 # `dev-s3`.
 COPY --from=dxflrs/garage:v2.3.0 /garage /usr/local/bin/garage
 COPY garage.toml /etc/garage.toml
-COPY bin/dev-s3 bin/dev-postgres bin/dev-app /usr/local/bin/
+COPY bin/dev-s3 bin/dev-postgres bin/dev-app bin/dev-static /usr/local/bin/
 ENV UV_TOOL_DIR=/opt/uv/tools \
     UV_TOOL_BIN_DIR=/usr/local/bin
 
@@ -75,7 +75,9 @@ COPY opencode.json /etc/opencode/opencode.json
 # The CLI's own login first, then the credential the platform mounts, when it
 # does: an owner's deliberate `freepod login` takes precedence.
 COPY freepod-config.json /etc/freepod/config.json
-COPY bin/appstudio-start bin/appstudio-new-app bin/appstudio-app bin/appstudio-reaper /usr/local/bin/
+COPY bin/appstudio-start bin/appstudio-new-app bin/appstudio-app bin/appstudio-reaper bin/studio-kill /usr/local/bin/
+RUN ln -s studio-kill /usr/local/bin/pkill \
+ && ln -s studio-kill /usr/local/bin/killall
 # The starter every app is copied from, and a reference app built on it; the
 # agent's instructions point at both. Neither is copied into the project, so
 # nothing appears in the preview before the user asks for an app.
@@ -86,6 +88,7 @@ COPY AGENTS.md /opt/appstudio/AGENTS.md
 
 WORKDIR /workspace
 ENTRYPOINT ["tini", "--"]
-# Listens on $STUDIO_PORT, not $PORT: everything the agent runs would inherit
-# it, and apps it builds for Freepod bind $PORT (8080 there).
+# Listens on $STUDIO_PORT, not $PORT: everything the agent runs inherits $PORT,
+# and the apps it builds bind it, as on Freepod. 8080 is the preview's port.
+ENV PORT=8080
 CMD ["appstudio-start"]
