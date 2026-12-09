@@ -77,7 +77,8 @@ COPY opencode.json /etc/opencode/opencode.json
 COPY freepod-config.json /etc/freepod/config.json
 COPY bin/appstudio-start bin/appstudio-new-app bin/appstudio-app bin/appstudio-reaper bin/studio-kill /usr/local/bin/
 RUN ln -s studio-kill /usr/local/bin/pkill \
- && ln -s studio-kill /usr/local/bin/killall
+ && ln -s studio-kill /usr/local/bin/killall \
+ && ln -s studio-kill /usr/local/bin/pgrep
 # The starter every app is copied from, and a reference app built on it; the
 # agent's instructions point at both. Neither is copied into the project, so
 # nothing appears in the preview before the user asks for an app.

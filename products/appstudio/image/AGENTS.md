@@ -35,7 +35,8 @@ you build it, show it to them in the live preview, and publish it on Freepod.
   the preview with `dev-app stop`, anything else on a port with
   `fuser -k PORT/tcp`, and a process you started with `kill` and the PID you
   saved.
-- On hand: Node 24, npm, Python 3.13, uv, git, psql, jq, yq, rg, fd, ssh.
+- On hand: Node 24, npm, Python 3.13, uv, git, curl, wget, psql, jq, yq, rg,
+  fd, ssh.
 - You run as root, so there is no `sudo`. When you need a tool that is not
   there, install it yourself: `apt-get update && apt-get install -y <package>`
   (the package lists start empty). A published app does not get it either:
@@ -119,6 +120,9 @@ dev-app stop
   type into them by their `ref`), `browser_take_screenshot` shows how it
   looks, `browser_console_messages` shows JavaScript errors. Fix what is wrong
   first, then send the user to the preview.
+- A screenshot comes back to you without a `filename`. To keep one as a file,
+  give it a path under `/tmp/playwright-mcp/`: the browser may write nowhere
+  else outside the app, and screenshots do not belong in the app.
 - In the preview, the signed-in user is always "Developer".
 - The local database and bucket are empty after a restart of the studio.
 - When nobody has used the studio for a while, the dev server, the database

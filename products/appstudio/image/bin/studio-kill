@@ -1,13 +1,15 @@
 #!/bin/bash
-# Installed as pkill and killall ahead of the real ones. The agent runs as root
-# in the studio's own container, so `pkill -f serve` would otherwise end
+# Installed as pkill, killall and pgrep ahead of the real ones. The agent runs
+# as root in the studio's own container, so `pkill -f serve` would otherwise end
 # `opencode serve` (and with it the container), and the shell that ran it.
-# Neither ever signals PID 1, opencode's server, the caller's own ancestors, or
-# the idle reaper with its Playwright MCP server and browser; every other match
-# is signaled as the real command would.
+# pkill and killall never signal PID 1, opencode's server, the caller's own
+# ancestors, or the idle reaper with its Playwright MCP server and browser;
+# every other match is signaled as the real command would. pgrep never lists
+# the caller's ancestors, so `kill $(pgrep -f ...)` spares them too.
 set -u
 tool=${0##*/}
 real=/usr/bin/$tool
+[ "$tool" != pgrep ] || exec "$real" -A "$@"
 
 hint="The studio itself runs in this container as \`opencode serve\`. Stop the preview with \`dev-app stop\`, anything else on a port with \`fuser -k PORT/tcp\`, or one process with \`kill PID\`."
 
