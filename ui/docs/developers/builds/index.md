@@ -20,6 +20,7 @@ Language guides:
 - [Node.js](nodejs.md)
 - [Python](python.md)
 - [Go](go.md)
+- [Static sites](static-sites.md)
 
 ### Start command
 

@@ -15,7 +15,7 @@ const sidebars: SidebarsConfig = {
           type: 'category',
           label: 'Builds',
           link: { type: 'doc', id: 'builds/index' },
-          items: ['builds/nodejs', 'builds/python', 'builds/go'],
+          items: ['builds/nodejs', 'builds/python', 'builds/go', 'builds/static-sites'],
         },
         'deployments-and-releases',
         'ci-deploys',
