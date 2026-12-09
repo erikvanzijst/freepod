@@ -116,7 +116,7 @@ is published. To publish by hand, from the repository root:
 | Field               | Value                                                              |
 |---------------------|--------------------------------------------------------------------|
 | Chart ref           | `oci://ghcr.io/erikvanzijst/freepod/charts/bookstack`              |
-| Chart version       | `0.1.6`                                                            |
+| Chart version       | `0.3.1`                                                            |
 | User values schema  | see [`products/catalog/bookstack/bookstack.yaml`](../catalog/bookstack/bookstack.yaml) |
 | Default Helm values | see [`products/catalog/bookstack/bookstack.yaml`](../catalog/bookstack/bookstack.yaml) |
 
