@@ -11,7 +11,6 @@ siteName: "Lemmy"
 # Lemmy backend (Rust API + federation worker).
 image:
   repository: docker.io/dessalines/lemmy
-  # Tag defaults to the chart appVersion.
   tag: ""
   pullPolicy: IfNotPresent
 

@@ -59,8 +59,17 @@ PLATFORM_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIV5/SURDe/M7JtAheJuxURSGgpF
 EXTRA_VALUES: dict[str, dict[str, str]] = {
     "appstudio": {"auth.enabled": "true", "auth.access": "listed"},
     "mattermost": {"caelus.plan.storageSize": "1Gi"},
-    "vaultwarden": {"host": "v.example.test", "caelus.owner.email": "owner@example.test"},
+    "vaultwarden": {"host": "v.example.test", "caelus.owner.email": "owner@example.test", "image.tag": "test"},
     "custom": {"hostname": "app.example.test", "caelus.owner.id": "1"},
+    "bookstack": {"image.tag": "test"},
+    "discourse": {"image.tag": "test"},
+    "docmost": {"image.tag": "test"},
+    "immich": {"image.tag": "test"},
+    "lemmy": {"image.tag": "test"},
+    "nextcloud": {"image.tag": "test"},
+    "nextcloud-sso": {"image.tag": "test"},
+    "openproject": {"image.tag": "test"},
+    "photoprism": {"image.tag": "test"},
 }
 
 # **Every product in the catalog, classified.** The value is the session root

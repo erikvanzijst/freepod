@@ -6,7 +6,6 @@
 # configuration from the environment only.
 image:
   repository: docker.io/solidnerd/bookstack
-  # Defaults to the chart appVersion.
   tag: ""
   pullPolicy: IfNotPresent
 

@@ -11,7 +11,7 @@ app.kubernetes.io/instance: {{ .root.Release.Name }}
 {{- end -}}
 
 {{- define "bookstack.appTag" -}}
-{{- .Values.image.tag | default .Chart.AppVersion | toString -}}
+{{- required "image.tag is required" .Values.image.tag | toString -}}
 {{- end -}}
 
 {{/*

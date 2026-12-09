@@ -12,9 +12,8 @@ app.kubernetes.io/name: {{ .name }}
 app.kubernetes.io/instance: {{ .root.Release.Name }}
 {{- end -}}
 
-{{/* Resolved backend image tag: explicit image.tag wins, otherwise appVersion. */}}
 {{- define "lemmy.imageTag" -}}
-{{- .Values.image.tag | default .Chart.AppVersion -}}
+{{- required "image.tag is required" .Values.image.tag -}}
 {{- end -}}
 
 {{/*

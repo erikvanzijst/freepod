@@ -30,11 +30,13 @@ is re-adopted on upgrade rather than replaced by a fresh, empty one.
 helm dependency build products/immich2/chart
 helm upgrade --install immich products/immich2/chart \
   --namespace immich --create-namespace \
+  --set image.tag=<tag> \
   --set host=photos.example.com
 ```
 
-`image.tag` defaults to the chart `appVersion`; override it to pin an Immich
-release. Set `smtp.host`/`smtp.from` to enable notification email.
+`image.tag` is required: pass the tag the catalog pins at
+`template.system_values.image.tag`. Set `smtp.host`/`smtp.from` to enable
+notification email.
 
 ## Build and publish
 
@@ -52,7 +54,7 @@ The published chart is then referenced from a Caelus product template:
 | Field               | Value                                                                               |
 |---------------------|-------------------------------------------------------------------------------------|
 | Chart ref           | `oci://ghcr.io/erikvanzijst/freepod/charts/immich`                                  |
-| Chart version       | `0.4.1`                                                                             |
+| Chart version       | `template.chart_version` in [`products/catalog/immich/immich.yaml`](../catalog/immich/immich.yaml) |
 | User values schema  | see [Caelus product template](#caelus-product-template) below                       |
 | Default Helm values | see [Default values (system_values_json)](#default-values-system_values_json) below |
 
@@ -115,8 +117,8 @@ sizing) go.
 }
 ```
 
-`image.tag` pins the Immich release (otherwise it floats on the chart
-`appVersion`); leave `smtp.host` empty to disable notification email.
+`image.tag` pins the Immich release; leave `smtp.host` empty to disable
+notification email.
 
 ## Sign in with Freepod
 

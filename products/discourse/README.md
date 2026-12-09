@@ -178,6 +178,7 @@ run.
 ```bash
 helm upgrade --install discourse products/discourse/chart \
   --namespace discourse --create-namespace \
+  --set image.tag=<tag> \
   --set host=forum.example.com \
   --set admin.email=me@example.com \
   --set admin.password='choose-a-good-long-one'

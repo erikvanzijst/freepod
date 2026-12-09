@@ -8,7 +8,7 @@ image:
     repository: ghcr.io/immich-app/immich-server
   machineLearning:
     repository: ghcr.io/immich-app/immich-machine-learning
-  # Shared tag for server + machine-learning; defaults to the chart appVersion.
+  # Shared tag for server + machine-learning.
   tag: ""
   pullPolicy: IfNotPresent
 

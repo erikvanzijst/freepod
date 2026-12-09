@@ -133,7 +133,8 @@ def test_a_second_workload_on_a_claim_is_caught(tmp_path):
     }
     (chart / "templates" / "intruder.yaml").write_text(yaml.safe_dump(second))
     rendered = subprocess.run(
-        ["helm", "template", "t", str(chart), "--set-string", f"caelus.ssh.platformPublicKey={PLATFORM_KEY}"],
+        ["helm", "template", "t", str(chart), "--set-string", f"caelus.ssh.platformPublicKey={PLATFORM_KEY}",
+         "--set", "image.tag=test"],
         capture_output=True, text=True, check=True,
     ).stdout
     found = violations(rendered)
@@ -147,7 +148,8 @@ def test_redis_on_a_claim_without_clearing_lost_and_found_is_caught(tmp_path):
     template = chart / "templates" / "redis.yaml"
     template.write_text(template.read_text().replace("rmdir /data/lost+found", "true"))
     rendered = subprocess.run(
-        ["helm", "template", "t", str(chart), "--set-string", f"caelus.ssh.platformPublicKey={PLATFORM_KEY}"],
+        ["helm", "template", "t", str(chart), "--set-string", f"caelus.ssh.platformPublicKey={PLATFORM_KEY}",
+         "--set", "image.tag=test"],
         capture_output=True, text=True, check=True,
     ).stdout
     found = violations(rendered)

@@ -47,7 +47,7 @@ pytestmark = [
 
 def _helm_template(tmp_path: Path, values: dict, chart: Path = CHART) -> subprocess.CompletedProcess:
     values_file = tmp_path / "values.yaml"
-    values_file.write_text(yaml.safe_dump({"host": HOST, **values}))
+    values_file.write_text(yaml.safe_dump({"host": HOST, "image": {"tag": "test"}, **values}))
     return subprocess.run(
         ["helm", "template", "t", str(chart), "-f", str(values_file)],
         capture_output=True,

@@ -52,7 +52,7 @@ SSO = {
 
 def _helm_template(tmp_path: Path, values: dict, namespace: str = "default") -> subprocess.CompletedProcess:
     values_file = tmp_path / "values.yaml"
-    values_file.write_text(yaml.safe_dump({"host": HOST, **values}))
+    values_file.write_text(yaml.safe_dump({"host": HOST, "image": {"tag": "test"}, **values}))
     return subprocess.run(
         ["helm", "template", "t", str(CHART), "-n", namespace, "-f", str(values_file)],
         capture_output=True,

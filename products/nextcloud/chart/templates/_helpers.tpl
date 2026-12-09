@@ -12,12 +12,8 @@ app.kubernetes.io/name: {{ .name }}
 app.kubernetes.io/instance: {{ .root.Release.Name }}
 {{- end -}}
 
-{{/*
-Resolved Nextcloud image tag: explicit image.tag wins, otherwise
-"<appVersion>-apache" (the flavor this chart deploys).
-*/}}
 {{- define "nextcloud.imageTag" -}}
-{{- .Values.image.tag | default (printf "%s-apache" .Chart.AppVersion) -}}
+{{- required "image.tag is required" .Values.image.tag -}}
 {{- end -}}
 
 {{/*

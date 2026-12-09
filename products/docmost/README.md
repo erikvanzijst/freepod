@@ -59,6 +59,7 @@ generated password in `<release>-admin`, emitted only in that case.
 helm dependency build products/docmost/chart
 helm upgrade --install docmost products/docmost/chart \
   --namespace docmost --create-namespace \
+  --set image.tag=<tag> \
   --set host=wiki.example.com \
   --set admin.email=me@example.com \
   --set admin.password=choose-a-good-one
@@ -78,7 +79,7 @@ is published. To publish by hand, from the repository root:
 | Field               | Value                                                              |
 |---------------------|--------------------------------------------------------------------|
 | Chart ref           | `oci://ghcr.io/erikvanzijst/freepod/charts/docmost`                |
-| Chart version       | `0.1.2`                                                            |
+| Chart version       | `template.chart_version` in [`products/catalog/docmost/docmost.yaml`](../catalog/docmost/docmost.yaml) |
 | User values schema  | see [`products/catalog/docmost/docmost.yaml`](../catalog/docmost/docmost.yaml) |
 | Default Helm values | see [`products/catalog/docmost/docmost.yaml`](../catalog/docmost/docmost.yaml) |
 
