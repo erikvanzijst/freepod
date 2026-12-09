@@ -431,6 +431,21 @@ Sign in with Freepod already treats a data-changing request from another
 origin's page as signed out. Requests authenticated by the app's own cookies
 are the app's to check. An app on its own custom domain is its own site.
 
+## A static site needs no server
+
+HTML, CSS, images and fonts with no server logic deploy as they are: put
+`index.html` at the project root, or the whole site in `public/`, and run
+`freepod deploy`. The platform serves the files itself, binding `$PORT`, with
+`/filename` answered by `filename.html` and a missing page by `404.html` if there is
+one.
+
+Add no `package.json`, `Procfile` or server for such a site. Any language
+manifest at the root, `package.json` included, makes the build treat the
+project as an app of that language instead, which then needs a start command
+of its own. The exception is a Vite, Astro, Create React App or Angular
+single-page app with a `build` script and no `start` script: its build output
+is served the same way.
+
 ## Make the start command explicit
 
 Railpack infers a start command from the source tree. The inference is good but
