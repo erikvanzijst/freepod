@@ -97,10 +97,10 @@ upstream:
   version_path: template.system_values.image.tag
 template:
   chart_ref: oci://ghcr.io/erikvanzijst/freepod/charts/bookstack
-  chart_version: 0.3.0
+  chart_version: 0.3.1
   system_values:
     image:
-      tag: 26.9.3@sha256:630454c4f8951cc9e11af1f08fe2ae74d95cf21504e2bc668b87cc9747b04342
+      tag: 26.12.0@sha256:c8b9834444226cb23461617d0a843161fa02e4f7eb66de2b38b4cf2f8b6bcdab
     smtp:
       host: smtp.mailer.svc.cluster.local
       port: 25
