@@ -1,3 +1,13 @@
+- version: "12.2.0"
+  notes: |-
+    A feature release with quality-of-life improvements and fixes.
+
+    - Selecting text in a message now offers a button to quote it into your reply
+    - Recent Mentions can be filtered by team, channel, mention type and date, and includes mentions of groups you belong to
+    - Markdown file previews and code blocks have a toggle to view the rendered version or the source
+    - Copying text from a message and pasting it into the message box keeps its formatting
+    - Text in PDF, RTF and HTML attachments is searchable again
+    - Updated built-in plugins, including Calls and Boards
 - version: "12.1.1"
   notes: |-
     A maintenance release with security fixes.
