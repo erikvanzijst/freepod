@@ -94,24 +94,6 @@ Nextcloud's own accounts cannot sign in through Freepod. A release counts as
 SSO while it holds `<release>-freepod-app`, so a release from the catalog chart
 counts as having its own accounts. A fresh install takes either.
 
-### Desktop and mobile clients
-
-A CalDAV, CardDAV or WebDAV client such as Thunderbird cannot sign in through
-Freepod, and an SSO account has no password. The client authenticates with a
-Nextcloud app password instead: under Personal settings → Security → Devices &
-sessions, name the device and choose **Create new app password**. The dialog
-shows the login to use with it, which is the account's Freepod subject, not an
-email address.
-
-![Nextcloud's New app password dialog, showing the login and the generated password](images/app-password.webp)
-
-In Thunderbird's "New Calendar → On the Network" dialog, enter that login as
-the username and the instance's address as the location, then paste the app
-password when Thunderbird asks for it. Discovery from the bare hostname follows
-`/.well-known/caldav`; the full endpoint, `https://<host>/remote.php/dav/`,
-works too. Each device should get its own app password, so it can be revoked
-on its own, and removing someone from the access list revokes all of theirs.
-
 If sign-in ever breaks, the way in is `occ user:enable admin`, then
 `/login?direct=1` with the password from `<release>-admin`. The next start
 disables it again.

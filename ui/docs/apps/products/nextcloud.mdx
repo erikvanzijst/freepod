@@ -45,7 +45,17 @@ Install the Nextcloud clients from [nextcloud.com/install](https://nextcloud.com
 
 ## Calendar and contacts
 
-Nextcloud includes the Calendar and Contacts apps. To sync calendars and contacts with apps on phones and computers, point your CalDAV and CardDAV applications at `https://<your.app.hostname>`.
+Nextcloud includes the Calendar and Contacts apps. To sync calendars and contacts with apps on phones and computers, such as Thunderbird, point your CalDAV and CardDAV applications at `https://<hostname>`. If an application can't find them there, use `https://<hostname>/remote.php/dav/`.
+
+With Sign in with Freepod, these applications can't sign in with your Freepod account. Give each one an app password instead:
+
+1. In Nextcloud, open **Personal settings → Security**.
+2. Under **Devices & sessions**, enter a name for the application, such as `Thunderbird`, and select **Create new app password**.
+3. Enter the **Login** and **Password** it shows as the application's username and password. The login is a long code, not your email address.
+
+![Nextcloud's New app password dialog, showing the login and the password](./img/nextcloud-app-password.webp)
+
+The password is shown only once. To stop an application syncing, delete its app password under **Devices & sessions**.
 
 ## File access
 
