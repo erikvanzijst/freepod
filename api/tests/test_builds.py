@@ -146,6 +146,34 @@ def test_build_is_created_from_an_uploaded_artifact(client, store, user):
     assert resp.headers["Location"] == _builds(user["id"], body["id"])
 
 
+def test_a_build_uses_the_cache_unless_declined(client, store, user, db_session):
+    store.upload(user["id"], ARTIFACT)
+
+    resp = _create(client, ARTIFACT, user["id"])
+
+    assert resp.json()["no_cache"] is False
+    assert db_session.exec(select(BuildORM)).one().no_cache is False
+
+
+def test_a_build_can_decline_the_cache(client, store, user, db_session):
+    store.upload(user["id"], ARTIFACT)
+
+    resp = _create(client, ARTIFACT, user["id"], no_cache=True)
+
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["no_cache"] is True
+    assert db_session.exec(select(BuildORM)).one().no_cache is True
+
+
+def test_other_extra_fields_are_still_refused(client, store, user):
+    store.upload(user["id"], ARTIFACT)
+
+    resp = _create(client, ARTIFACT, user["id"], no_cache=True, cache_slot=0)
+
+    assert resp.status_code == 422
+    assert "cache_slot" in resp.text
+
+
 @pytest.mark.parametrize("field", ["user_id", "deployment_id"])
 def test_owner_is_not_taken_from_the_request_body(client, store, user, field):
     """An owner or deployment in the body is refused, not silently honored or dropped."""

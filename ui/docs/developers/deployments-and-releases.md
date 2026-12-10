@@ -24,6 +24,7 @@ title: Deployments and releases
 | Command | New build | Applies |
 | --- | --- | --- |
 | `freepod deploy` | Yes | Source, settings in `.freepod.json`, staged vars |
+| `freepod deploy --no-cache` | Yes, from a clean [build cache](builds/index.md#build-cache) | Source, settings in `.freepod.json`, staged vars |
 | `freepod apply` (or `freepod deploy --no-build`) | No | Settings in `.freepod.json`, staged vars |
 | `freepod var set`, `freepod var rm` | No | The changed vars, staged vars |
 

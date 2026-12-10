@@ -1736,6 +1736,9 @@ def build_submit(
     timeout_seconds: float = typer.Option(
         3900.0, "--timeout", help="How long to wait before giving up on a build"
     ),
+    no_cache: bool = typer.Option(
+        False, "--no-cache", help="Build without reusing state from earlier builds"
+    ),
 ) -> None:
     """Build a project directory into an image for one of your deployments.
 
@@ -1781,7 +1784,7 @@ def build_submit(
                 session,
                 user_id=user.id,
                 deployment_id=deployment_id,
-                payload=BuildCreate(artifact_id=slot.artifact_id),
+                payload=BuildCreate(artifact_id=slot.artifact_id, no_cache=no_cache),
             )
         except CaelusException as e:
             _exit_for_domain_error(e)

@@ -686,7 +686,7 @@ def test_the_builder_image_setting_carries_no_version_literal():
 
 
 # ---------------------------------------------------------------------------
-# The per-owner layer cache
+# Registry output and the state volume
 # ---------------------------------------------------------------------------
 
 
@@ -703,7 +703,6 @@ def _captured_buildctl(monkeypatch, **overrides) -> list[str]:
         "metadata_file": Path("/work/metadata.json"),
         "image_ref": "registry.home/7:some-build-id",
         "cache_key": "7",
-        "cache_image_ref": build.cache_ref("registry.home", "7"),
         "buildkitd_flags": ["--config", "/work/buildkitd.toml"],
     }
     kwargs.update(overrides)
@@ -720,79 +719,22 @@ def _attrs(argv: list[str], flag: str) -> dict[str, str]:
     return {key: val for key, val in pairs}
 
 
-def test_the_cache_ref_is_scoped_to_the_owner():
-    """The whole isolation argument is that two owners cannot name the same
-    ref. A cache one tenant can write and another can read is a way to hand a
-    tenant's build a step result of your choosing."""
-    assert build.cache_ref("registry.home", "7") != build.cache_ref(
-        "registry.home", "8"
-    )
-    assert "/7:" in build.cache_ref("registry.home", "7")
+def test_neither_builder_touches_a_registry_cache(monkeypatch):
+    for argv in (_captured_buildctl(monkeypatch), _captured_dockerfile_buildctl(monkeypatch)):
+        assert "--import-cache" not in argv
+        assert "--export-cache" not in argv
+    assert not hasattr(build, "cache_ref")
 
 
-def test_the_owner_alone_identifies_the_cache():
-    """Each environment has its own registry, so dev user 1 and prod user 1
-    never meet in one, and no environment discriminator belongs in the path."""
-    assert build.cache_ref("cr.test", "1") == "cr.test/cache/1:latest"
-
-
-def test_the_cache_lives_in_the_registry_the_image_is_pushed_to():
-    """Cross-repository mounting is what keeps a cache hit from turning into a
-    download and re-upload of layers the registry already holds."""
-    assert build.cache_ref("registry.home", "7").startswith("registry.home/")
-
-
-def test_the_build_imports_and_exports_the_owner_cache(monkeypatch):
-    argv = _captured_buildctl(monkeypatch)
-
-    assert "--import-cache" in argv
-    assert "--export-cache" in argv
-
-    imported = _attrs(argv, "--import-cache")
-    exported = _attrs(argv, "--export-cache")
-    assert imported["type"] == exported["type"] == "registry"
-    # Reading and writing the same ref is what makes it a cache rather than a
-    # one-way seed.
-    assert imported["ref"] == exported["ref"] == build.cache_ref("registry.home", "7")
-
-
-def test_the_cache_export_records_intermediate_steps(monkeypatch):
-    """mode=min would only record the runtime image's own layers. The costly
-    step is dependency installation, which never reaches the runtime image, so
-    min would leave the expensive half of every build uncached."""
-    assert _attrs(_captured_buildctl(monkeypatch), "--export-cache")["mode"] == "max"
-
-
-def test_the_cache_export_cannot_fail_an_already_pushed_build(monkeypatch):
-    """The image is pushed before the cache is written. A full or briefly
-    unreachable registry must cost the build its cache, not its result."""
-    assert _attrs(_captured_buildctl(monkeypatch), "--export-cache")["ignore-error"] == "true"
-
-
-def test_the_cache_export_uses_a_manifest_a_plain_registry_accepts(monkeypatch):
-    """Without these the exporter writes a manifest type the internal
-    distribution registry rejects, and every export fails — silently, since
-    ignore-error swallows it."""
-    exported = _attrs(_captured_buildctl(monkeypatch), "--export-cache")
-    assert exported["image-manifest"] == "true"
-    assert exported["oci-mediatypes"] == "true"
+def test_the_railpack_build_namespaces_mount_caches_by_owner(monkeypatch):
+    argv = _captured_buildctl(monkeypatch, cache_key="99")
+    assert "build-arg:cache-key=99" in argv
 
 
 def test_nothing_the_build_sends_to_the_registry_skips_verification(monkeypatch):
     """The capability travels as a bearer token, so an unverified connection
     would be a way to capture it (tenant-image-registry)."""
-    argv = _captured_buildctl(monkeypatch)
-    for flag in ("--import-cache", "--export-cache", "--output"):
-        assert "registry.insecure" not in _attrs(argv, flag), flag
-
-
-def test_the_cache_ref_reaching_buildctl_is_the_one_it_was_given(monkeypatch):
-    """`build_and_push` must not re-derive the ref from anything of its own —
-    `main` computes it from the platform-supplied owner and that is the only
-    input that may decide it."""
-    argv = _captured_buildctl(monkeypatch, cache_image_ref="registry.home/cache/99:latest")
-    assert _attrs(argv, "--import-cache")["ref"] == "registry.home/cache/99:latest"
-    assert _attrs(argv, "--export-cache")["ref"] == "registry.home/cache/99:latest"
+    assert "registry.insecure" not in _attrs(_captured_buildctl(monkeypatch), "--output")
 
 
 # ---------------------------------------------------------------------------
@@ -882,7 +824,6 @@ def test_the_daemon_flags_reach_the_spawned_buildkitd(monkeypatch):
         metadata_file=Path("/work/metadata.json"),
         image_ref="registry.home/7:b",
         cache_key="7",
-        cache_image_ref=build.cache_ref("registry.home", "7"),
         buildkitd_flags=["--config", "/work/buildkitd.toml"],
     )
 
@@ -961,7 +902,6 @@ def _captured_dockerfile_buildctl(monkeypatch, **overrides) -> list[str]:
         "source": Path("/work/src"),
         "metadata_file": Path("/work/metadata.json"),
         "image_ref": "registry.home/7:some-build-id",
-        "cache_image_ref": build.cache_ref("registry.home", "7"),
         "registry": "registry.home",
         "buildkitd_flags": ["--config", "/work/buildkitd.toml"],
     }
@@ -1012,14 +952,13 @@ def test_the_pinned_frontend_is_addressed_at_the_supplied_registry(monkeypatch):
     )
 
 
-def test_both_builders_publish_and_cache_identically(monkeypatch):
-    """The cache ref is an isolation boundary and the output is where the
-    platform will look for the image. Neither may depend on which frontend
-    produced the LLB."""
+def test_both_builders_publish_identically(monkeypatch):
+    """The output is where the platform will look for the image. It may not
+    depend on which frontend produced the LLB."""
     railpack = _captured_buildctl(monkeypatch)
     dockerfile = _captured_dockerfile_buildctl(monkeypatch)
 
-    for flag in ("--import-cache", "--export-cache", "--output", "--metadata-file"):
+    for flag in ("--output", "--metadata-file"):
         assert railpack[railpack.index(flag) + 1] == dockerfile[dockerfile.index(flag) + 1]
     assert "--progress=plain" in dockerfile
 
@@ -1222,7 +1161,7 @@ def _arrange_build(monkeypatch, tmp_path, *, dockerfile: bool):
 
     monkeypatch.setattr(build, "open_artifact", _artifact)
     monkeypatch.setattr(build, "extract_stream", _extract)
-    monkeypatch.setattr(build, "write_buildkitd_config", lambda path, registry: [])
+    monkeypatch.setattr(build, "write_buildkitd_config", lambda path, registry, gc=None: [])
     monkeypatch.setattr(build, "read_digest", lambda path: "sha256:" + "c" * 64)
     monkeypatch.setattr(build, "read_image_config", lambda *a, **k: None)
 
@@ -1294,7 +1233,7 @@ def test_the_build_pushes_to_the_owners_repository_with_its_capability(monkeypat
 
     assert build.main() == 0
     assert pushed["image_ref"] == "registry.home/u/7:b-1"
-    assert pushed["cache_image_ref"] == "registry.home/cache/7:latest"
+    assert pushed["cache_key"] == "7"
     config = json.loads((Path(os.environ["DOCKER_CONFIG"]) / "config.json").read_text())
     assert config == {"auths": {"registry.home": {"registrytoken": "capability"}}}
     assert inspected == [("registry.home", "u/7", "sha256:" + "c" * 64, "capability")]
@@ -1307,3 +1246,155 @@ def test_the_capability_file_is_readable_by_its_owner_alone(tmp_path):
 
     assert json.loads(path.read_text()) == {"auths": {"cr.test": {"registrytoken": "tok"}}}
     assert path.stat().st_mode & 0o777 == 0o600
+
+
+# ---------------------------------------------------------------------------
+# GC on a persistent state volume
+# ---------------------------------------------------------------------------
+
+GC = build.GcPolicy(reserved=2_000_000_000, max_used=6_000_000_000, min_free=10_000_000_000)
+
+
+def test_without_gc_the_config_is_the_mirror_alone():
+    assert "worker" not in tomllib.loads(build.buildkitd_config("registry.home"))
+
+
+def test_the_gc_policy_joins_the_mirror_config():
+    config = tomllib.loads(build.buildkitd_config("registry.home", GC))
+
+    assert config["registry"]["ghcr.io"]["mirrors"] == ["registry.home"]
+    assert config["worker"]["oci"] == {
+        "gc": True,
+        "reservedSpace": "2000000000",
+        "maxUsedSpace": "6000000000",
+        "minFreeSpace": "10000000000",
+    }
+
+
+def test_the_gc_policy_is_read_from_the_environment(monkeypatch):
+    monkeypatch.delenv("CAELUS_BUILDKIT_GC", raising=False)
+    assert build.gc_policy_from_env() is None
+
+    monkeypatch.setenv("CAELUS_BUILDKIT_GC", "1")
+    monkeypatch.setenv("CAELUS_BUILDKIT_RESERVED", "1")
+    monkeypatch.setenv("CAELUS_BUILDKIT_MAX_USED", "2")
+    monkeypatch.setenv("CAELUS_BUILDKIT_MIN_FREE", "3")
+    assert build.gc_policy_from_env() == build.GcPolicy(reserved=1, max_used=2, min_free=3)
+
+
+def test_the_prune_uses_the_flags_buildctl_takes_in_megabytes():
+    assert build.prune_command(GC) == [
+        "buildctl-daemonless.sh", "prune",
+        "--keep-storage", "6000",
+        "--keep-storage-min", "2000",
+        "--free-storage", "10000",
+    ]
+
+
+@pytest.mark.parametrize(
+    "command", [["false"], ["/nonexistent/buildctl-daemonless.sh"]], ids=["non-zero", "missing"]
+)
+def test_a_failing_prune_is_only_a_warning(monkeypatch, capsys, command):
+    monkeypatch.setattr(build, "prune_command", lambda gc: command)
+
+    build.prune_state(GC, [])
+
+    assert "warning" in capsys.readouterr().out
+
+
+def test_an_overrunning_prune_is_stopped(monkeypatch, capsys):
+    monkeypatch.setattr(build, "prune_command", lambda gc: ["sleep", "30"])
+    started = time.monotonic()
+
+    build.prune_state(GC, [], timeout=0.2)
+
+    assert time.monotonic() - started < 10
+    assert "stopped" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("fails", [False, True], ids=["success", "failure"])
+def test_a_pooled_build_prunes_before_it_reports(monkeypatch, tmp_path, fails):
+    _arrange_build(monkeypatch, tmp_path, dockerfile=True)
+    monkeypatch.setenv("CAELUS_BUILDKIT_GC", "1")
+    if fails:
+        def _fail(**kwargs):
+            raise build.BuildFailure("broken")
+        monkeypatch.setattr(build, "build_and_push_dockerfile", _fail)
+    reported_before_prune: list[bool] = []
+    monkeypatch.setattr(
+        build, "prune_state",
+        lambda gc, flags, **k: reported_before_prune.append((tmp_path / "term").exists()),
+    )
+
+    assert build.main() == (1 if fails else 0)
+    assert reported_before_prune == [False]
+    assert ("error" if fails else "image") in json.loads((tmp_path / "term").read_text())
+
+
+def test_a_build_on_a_throwaway_state_does_not_prune(monkeypatch, tmp_path):
+    _arrange_build(monkeypatch, tmp_path, dockerfile=True)
+    monkeypatch.delenv("CAELUS_BUILDKIT_GC", raising=False)
+    pruned: list = []
+    monkeypatch.setattr(build, "prune_state", lambda *a, **k: pruned.append(a))
+
+    assert build.main() == 0
+    assert pruned == []
+
+
+# ---------------------------------------------------------------------------
+# Seed mode
+# ---------------------------------------------------------------------------
+
+
+def _seed_env(monkeypatch, tmp_path) -> None:
+    for name in ("CAELUS_ARTIFACT_URL", "CAELUS_USER_ID", "CAELUS_BUILD_ID"):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in {
+        "CAELUS_SEED": "1",
+        "CAELUS_BUILDKIT_GC": "1",
+        "CAELUS_REGISTRY": "registry.home",
+        "CAELUS_REGISTRY_TOKEN": "seed-capability",
+        "CAELUS_WORKDIR": str(tmp_path),
+        "DOCKER_CONFIG": str(tmp_path / "unused"),
+        "CAELUS_TERMINATION_LOG": str(tmp_path / "term"),
+    }.items():
+        monkeypatch.setenv(name, value)
+
+
+def test_seed_mode_reads_no_tenant_input_and_pushes_nothing(monkeypatch, tmp_path):
+    _seed_env(monkeypatch, tmp_path)
+    commands: list[list[str]] = []
+    monkeypatch.setattr(build, "_run", lambda command, *, stage, env=None: commands.append(command))
+    monkeypatch.setattr(build, "prepare_plan", lambda source, plan_dir: commands.append(["prepare", str(source)]))
+    monkeypatch.setattr(build, "open_artifact", lambda *a, **k: pytest.fail("seed fetched an artifact"))
+    pruned: list = []
+    monkeypatch.setattr(build, "prune_state", lambda gc, flags, **k: pruned.append(gc))
+
+    assert build.main() == 0
+
+    assert commands[0] == ["prepare", str(build.SEED_SITE)]
+    railpack, dockerfile = commands[1], commands[2]
+    assert "--frontend=gateway.v0" in railpack and f"context={build.SEED_SITE}" in railpack
+    assert "--frontend=dockerfile.v0" in dockerfile and f"context={build.SEED_DOCKERFILE}" in dockerfile
+    assert railpack[railpack.index("--output") + 1] == "type=tar,dest=/dev/null"
+    assert "--output" not in dockerfile
+    for argv in (railpack, dockerfile):
+        assert not any("push" in arg or arg.startswith("build-arg:cache-key=") for arg in argv)
+    assert len(pruned) == 1
+    assert json.loads((tmp_path / "term").read_text()) == {"seeded": True}
+
+
+def test_a_failed_seed_exits_non_zero(monkeypatch, tmp_path):
+    _seed_env(monkeypatch, tmp_path)
+    monkeypatch.setattr(build, "prepare_plan", lambda *a: (_ for _ in ()).throw(build.BuildFailure("no plan")))
+
+    assert build.main() == 1
+    assert json.loads((tmp_path / "term").read_text()) == {"error": "no plan"}
+
+
+def test_the_seed_inputs_ship_in_the_builder_image():
+    builder = REPO_ROOT / "products" / "custom" / "builder"
+    assert (builder / "seed" / "site" / "index.html").is_file()
+    assert (builder / "seed" / "dockerfile" / "Dockerfile").is_file()
+    assert "COPY seed /usr/local/share/caelus/seed\n" in (builder / "Dockerfile").read_text()
+    assert build.SEED_SITE.parent == build.SEED_DOCKERFILE.parent == Path("/usr/local/share/caelus/seed")

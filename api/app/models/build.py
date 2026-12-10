@@ -21,11 +21,13 @@ from pydantic import ConfigDict
 from sqlmodel import Field, SQLModel
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     Column,
     DateTime,
     Double,
     ForeignKey,
     Index,
+    Integer,
     LargeBinary,
     String,
     Uuid,
@@ -65,6 +67,13 @@ class BuildORM(BuildBase, table=True):
             "finished_at",
             postgresql_where=Column("usage_recorded_at").is_(None),
         ),
+        Index(
+            "uq_build_running_cache_slot",
+            "cache_slot",
+            unique=True,
+            postgresql_where=Column("status") == BUILD_STATUS_RUNNING,
+        ),
+        Index("ix_build_cache_volume", "cache_slot", "cache_generation"),
     )
 
     id: UUID = Field(default_factory=uuid4, sa_column=Column(Uuid, primary_key=True))
@@ -141,6 +150,16 @@ class BuildORM(BuildBase, table=True):
         default=None, sa_column=Column(DateTime(), nullable=True)
     )
 
+    # The build cache volume this build ran on (build-cache-volumes), or null
+    # for a throwaway emptyDir.
+    cache_slot: Optional[int] = Field(default=None, sa_column=Column(Integer(), nullable=True))
+    cache_generation: Optional[int] = Field(
+        default=None, sa_column=Column(Integer(), nullable=True)
+    )
+    no_cache: bool = Field(
+        default=False, sa_column=Column(Boolean(), nullable=False, server_default="false")
+    )
+
     def transition_to(
         self,
         status: str,
@@ -179,7 +198,8 @@ class BuildORM(BuildBase, table=True):
 
 
 class BuildCreate(BuildBase):
-    """The entire client-supplied input to build creation: an artifact id.
+    """The entire client-supplied input to build creation: an artifact id, and
+    whether to build without the build cache.
 
     ``extra="forbid"`` is the enforcement of "neither the owner nor the
     deployment is taken from the request body" — a `user_id` or
@@ -190,11 +210,14 @@ class BuildCreate(BuildBase):
 
     model_config = ConfigDict(extra="forbid")
 
+    no_cache: bool = False
+
 
 class BuildRead(BuildBase):
     id: UUID
     deployment_id: UUID
     status: str
+    no_cache: bool = False
     created_at: datetime
     started_at: Optional[datetime] = None
     finished_at: Optional[datetime] = None

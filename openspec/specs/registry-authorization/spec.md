@@ -36,23 +36,27 @@ build's own deadline.
 The capability MUST grant:
 
 - read and write on the owner's image repository,
-- read and write on the owner's cache repository,
 - read on the mirrored upstream repositories a build resolves before running tenant code.
 
-It MUST NOT grant deletion, MUST NOT grant enumeration, and MUST NOT name any repository
-by pattern or prefix. An exact list is what makes the grant reviewable: there is no
-expression that could match more than was intended.
+It MUST NOT grant deletion, MUST NOT grant enumeration, MUST NOT name any repository
+by pattern or prefix, and MUST NOT name any layer-cache repository. An exact list is what
+makes the grant reviewable: there is no expression that could match more than was
+intended.
 
-Read accompanies write on the owner's two repositories deliberately, because a build
-mounts cached layers across repositories at push time rather than re-uploading them, and
-that mount reads the source repository.
+Read accompanies write on the owner's image repository deliberately, because a push
+checks which layers the repository already holds before uploading, and mounts layers it
+already has rather than re-uploading them.
 
 The build pod MUST receive this capability directly and MUST NOT hold any credential that
 could be exchanged for a different one.
 
 #### Scenario: A build writes its own repositories
-- **WHEN** a build pushes its image and exports its layer cache
-- **THEN** both succeed
+- **WHEN** a build pushes its image
+- **THEN** the push succeeds
+
+#### Scenario: A build has no cache repository
+- **WHEN** a build attempts to read or write a layer-cache repository, including its owner's former one
+- **THEN** the registry refuses it, because the build's capability does not name that repository
 
 #### Scenario: A build cannot write another owner's repositories
 - **WHEN** a build attempts to push to a repository belonging to another owner
@@ -188,4 +192,21 @@ within an hour. No other principal SHALL be granted deletion.
 
 #### Scenario: A build still cannot delete
 - **WHEN** a build's capability is presented to remove a tag in its own owner's image repository
+- **THEN** the registry refuses it
+
+### Requirement: A seed build may only read the mirrored repositories
+A seed build SHALL be authorized by a token minted for that seed alone, granting read on
+the mirrored upstream repositories and nothing else, and expiring no later than shortly
+after the seed's own deadline.
+
+#### Scenario: A seed resolves the base images
+- **WHEN** a seed build pulls the base images through the registry acting as a mirror
+- **THEN** the pulls succeed
+
+#### Scenario: A seed cannot reach any owner's repository
+- **WHEN** a seed build attempts to read or write any owner's image repository
+- **THEN** the registry refuses it
+
+#### Scenario: A seed cannot push
+- **WHEN** a seed build attempts to push to any repository, mirrored ones included
 - **THEN** the registry refuses it

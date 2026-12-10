@@ -21,7 +21,16 @@ variable "ui_image" {
 variable "builder_image" {
   description = "Image that runs tenant builds, published by ./scripts/build-images.sh --builder on its own cadence"
   type        = string
-  default     = "ghcr.io/erikvanzijst/freepod/builder:0.6.1"
+  default     = "ghcr.io/erikvanzijst/freepod/builder:0.7.1"
+}
+
+variable "build_cache_volumes" {
+  description = "Build cache volume pool size per Terraform workspace (default = dev). 0 runs every build on an emptyDir."
+  type        = map(number)
+  default = {
+    default = 2
+    prod    = 0
+  }
 }
 
 variable "environment" {

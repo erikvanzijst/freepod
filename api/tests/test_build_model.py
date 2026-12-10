@@ -302,11 +302,12 @@ def test_a_deployment_may_run_two_builds_at_once(db_session):
     assert first.id != second.id
 
 
-def test_build_create_accepts_only_an_artifact_id():
-    assert set(BuildCreate.model_fields) == {"artifact_id"}
+def test_build_create_accepts_only_an_artifact_id_and_the_cache_choice():
+    assert set(BuildCreate.model_fields) == {"artifact_id", "no_cache"}
 
     payload = BuildCreate.model_validate({"artifact_id": "artifact-x"})
     assert payload.artifact_id == "artifact-x"
+    assert payload.no_cache is False
 
 
 @pytest.mark.parametrize("field", ["user_id", "deployment_id"])

@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import field_validator, model_validator
+from pydantic import ByteSize, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -366,6 +366,16 @@ class CaelusSettings(BaseSettings):
 
     # Sleep between worker passes.
     build_worker_interval_seconds: float = 1
+
+    # Build cache volume pool (build-cache-volumes spec). 0 runs every build on
+    # an emptyDir and has the sweep delete whatever pool volumes remain.
+    build_cache_volumes: int = 0
+    build_cache_storage_class: str = "local-path"
+    build_cache_max_used: ByteSize = ByteSize(6 * 10**9)
+    build_cache_reserved: ByteSize = ByteSize(2 * 10**9)
+    build_cache_min_free: ByteSize = ByteSize(10 * 10**9)
+    build_cache_sweep_interval_seconds: float = 60
+    build_seed_deadline_seconds: int = 600
 
     # ── Tenant registry ───────────────────────────────────────────────────
     # Only the token endpoint, the build worker and the

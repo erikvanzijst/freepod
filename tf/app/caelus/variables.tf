@@ -292,6 +292,32 @@ variable "build_node_pool" {
   default     = "tenant"
 }
 
+variable "build_cache_volumes" {
+  description = "Build cache volume pool size. 0 runs every build on an emptyDir and has the build worker delete any pool volumes left."
+  type        = number
+  default     = 0
+}
+
+variable "build_cache_storage_class" {
+  description = "Storage class of the build cache pool volumes. Node-local: every pool volume lives on the build pool's node."
+  type        = string
+  default     = "local-path"
+}
+
+variable "build_cache_gc" {
+  description = "BuildKit GC sizes for a pool volume (reserved, max_used, min_free), in any unit CAELUS_BUILD_CACHE_* accepts. min_free applies to the filesystem the storage class writes to and should exceed the free space at which the node's kubelet starts reclaiming it."
+  type = object({
+    reserved = string
+    max_used = string
+    min_free = string
+  })
+  default = {
+    reserved = "2GB"
+    max_used = "6GB"
+    min_free = "10GB"
+  }
+}
+
 variable "build_max_in_flight" {
   description = <<-EOT
     How many builds may run at once. An ops knob rather than a code constant:

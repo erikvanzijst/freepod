@@ -22,6 +22,7 @@ import contextlib
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tarfile
@@ -31,6 +32,7 @@ import urllib.error
 import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import NamedTuple
 
 # Pinned by digest and version-matched to the `railpack` binary in the
 # Dockerfile (v0.43.0). The build plan is a contract between the two, so this
@@ -74,20 +76,12 @@ UPSTREAM_REGISTRY = "ghcr.io"
 # registry D12).
 IMAGE_REPO_PREFIX = "u"
 
-# Repository prefix for the layer cache, under the same registry the built image
-# is pushed to. One repository per owner, never shared — see `cache_ref`: a
-# build cache is an execution result keyed by a hash the tenant controls, so a
-# cache reachable by two tenants is a channel between them, not an optimization.
-#
-# Same registry as the output on purpose. A cache hit's layers are then already
-# where the push needs them, so BuildKit can mount them across repositories
-# instead of pulling them down and sending them back up.
-CACHE_REPO_PREFIX = "cache"
+# Platform input for seeding a fresh state volume, embedded in this image.
+SEED_SITE = Path("/usr/local/share/caelus/seed/site")
+SEED_DOCKERFILE = Path("/usr/local/share/caelus/seed/dockerfile")
 
-# A single moving tag: the cache is a rolling working set, not a history. Each
-# export overwrites the last, and the blobs it stops referencing become
-# unreferenced for the registry's own garbage collection to reclaim.
-CACHE_TAG = "latest"
+PRUNE_TIMEOUT_SECONDS = 60.0
+PRUNE_STOP_GRACE_SECONDS = 15.0
 
 DIGEST_PREFIX = "sha256:"
 DIGEST_HEX_LEN = 64
@@ -289,8 +283,27 @@ def prepare_plan(source: Path, plan_dir: Path) -> None:
         raise BuildFailure("stack detection produced no build plan")
 
 
-def buildkitd_config(registry: str) -> str:
-    """The ephemeral daemon's registry configuration, as TOML.
+class GcPolicy(NamedTuple):
+    """Byte sizes bounding BuildKit's state on a persistent volume."""
+
+    reserved: int
+    max_used: int
+    min_free: int
+
+
+def gc_policy_from_env() -> GcPolicy | None:
+    """The GC policy the worker asked for, or None for a state that dies with the pod."""
+    if os.environ.get("CAELUS_BUILDKIT_GC") != "1":
+        return None
+    return GcPolicy(
+        reserved=_env_int("CAELUS_BUILDKIT_RESERVED", 2 * 10**9),
+        max_used=_env_int("CAELUS_BUILDKIT_MAX_USED", 6 * 10**9),
+        min_free=_env_int("CAELUS_BUILDKIT_MIN_FREE", 10 * 10**9),
+    )
+
+
+def buildkitd_config(registry: str, gc: GcPolicy | None = None) -> str:
+    """The ephemeral daemon's configuration, as TOML.
 
     A mirror that does not have an image is not an error: BuildKit puts the
     upstream host last in the same list and falls through to it. So a railpack
@@ -298,10 +311,19 @@ def buildkitd_config(registry: str) -> str:
     the old speed — which is why this may be configured before, or without, any
     mirroring having happened.
     """
-    return f'[registry."{UPSTREAM_REGISTRY}"]\n  mirrors = ["{registry}"]\n'
+    config = f'[registry."{UPSTREAM_REGISTRY}"]\n  mirrors = ["{registry}"]\n'
+    if gc is not None:
+        config += (
+            "\n[worker.oci]\n"
+            "  gc = true\n"
+            f'  reservedSpace = "{gc.reserved}"\n'
+            f'  maxUsedSpace = "{gc.max_used}"\n'
+            f'  minFreeSpace = "{gc.min_free}"\n'
+        )
+    return config
 
 
-def write_buildkitd_config(path: Path, registry: str) -> list[str]:
+def write_buildkitd_config(path: Path, registry: str, gc: GcPolicy | None = None) -> list[str]:
     """Write the daemon config and return the buildkitd flags that select it.
 
     Generated rather than baked into the image so `CAELUS_REGISTRY` stays the
@@ -309,28 +331,65 @@ def write_buildkitd_config(path: Path, registry: str) -> list[str]:
     copy of that host, silently ignored whenever the two disagreed.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(buildkitd_config(registry))
+    path.write_text(buildkitd_config(registry, gc))
     return ["--config", str(path)]
+
+
+def _megabytes(size: int) -> str:
+    return f"{size / 1e6:g}"
+
+
+def prune_command(gc: GcPolicy) -> list[str]:
+    return [
+        "buildctl-daemonless.sh",
+        "prune",
+        "--keep-storage",
+        _megabytes(gc.max_used),
+        "--keep-storage-min",
+        _megabytes(gc.reserved),
+        "--free-storage",
+        _megabytes(gc.min_free),
+    ]
+
+
+def prune_state(gc: GcPolicy, buildkitd_flags: list[str], *, timeout: float = PRUNE_TIMEOUT_SECONDS) -> None:
+    """Shrink the persistent state to the GC policy, never failing the build.
+
+    The daemon only lives for one command, so its own periodic GC cannot be
+    relied on. A prune that overruns is stopped with SIGTERM first, so the
+    daemon closes its database before the container exits.
+    """
+    log("Pruning build cache")
+    try:
+        process = subprocess.Popen(
+            prune_command(gc), env=buildkitd_env(buildkitd_flags), start_new_session=True
+        )
+    except OSError as exc:
+        print(f"warning: could not prune the build cache: {exc}", flush=True)
+        return
+    try:
+        returncode = process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        print(f"warning: pruning the build cache took over {timeout:g}s; stopped", flush=True)
+        _stop_group(process)
+        return
+    if returncode != 0:
+        print(f"warning: pruning the build cache exited with status {returncode}", flush=True)
+
+
+def _stop_group(process: subprocess.Popen) -> None:
+    for sig, grace in ((signal.SIGTERM, PRUNE_STOP_GRACE_SECONDS), (signal.SIGKILL, None)):
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(process.pid, sig)
+        try:
+            process.wait(timeout=grace)
+            return
+        except subprocess.TimeoutExpired:
+            continue
 
 
 def image_repository(user_id: str) -> str:
     return f"{IMAGE_REPO_PREFIX}/{user_id}"
-
-
-def cache_ref(registry: str, user_id: str) -> str:
-    """The layer cache repository for one owner.
-
-    Derived entirely from values the platform supplies — never from anything
-    inside the archive — because this string *is* the isolation boundary. Two
-    owners resolving to one ref would share a cache, and a shared build cache
-    is a write primitive: poison an entry and the next tenant executes it. The
-    registry enforces it too: a build's capability names this repository and no
-    other owner's.
-
-    The owner alone suffices because each environment has its own registry, so
-    user 1 in dev and user 1 in prod never meet in one.
-    """
-    return f"{registry}/{CACHE_REPO_PREFIX}/{user_id}:{CACHE_TAG}"
 
 
 def write_docker_config(directory: Path, registry: str, token: str) -> Path:
@@ -362,35 +421,9 @@ def buildkitd_env(extra_flags: list[str]) -> dict[str, str]:
     return env
 
 
-def _publish_args(
-    *,
-    image_ref: str,
-    cache_image_ref: str,
-    metadata_file: Path,
-) -> list[str]:
+def _publish_args(*, image_ref: str, metadata_file: Path) -> list[str]:
     """The arguments that are the same whichever frontend produced the LLB."""
     return [
-        "--import-cache",
-        f"type=registry,ref={cache_image_ref}",
-        # mode=max records the intermediate steps too, not just the layers
-        # of the final image. The expensive step here is dependency
-        # installation, whose result never reaches the runtime image — with
-        # mode=min it would be re-run on every build and the cache would
-        # buy almost nothing.
-        #
-        # ignore-error: the image has already been pushed by the time this
-        # runs. A registry that is full, or briefly unreachable, must cost
-        # the build its cache and nothing else — failing here would discard
-        # a good image over a missed optimization.
-        #
-        # image-manifest with oci-mediatypes is what makes the cache
-        # storable in a plain OCI registry at all; without it BuildKit
-        # writes a manifest type the registry rejects.
-        "--export-cache",
-        (
-            f"type=registry,ref={cache_image_ref},mode=max,"
-            "image-manifest=true,oci-mediatypes=true,ignore-error=true"
-        ),
         "--output",
         f"type=image,name={image_ref},push=true",
         "--metadata-file",
@@ -408,7 +441,6 @@ def build_and_push(
     metadata_file: Path,
     image_ref: str,
     cache_key: str,
-    cache_image_ref: str,
     buildkitd_flags: list[str],
 ) -> None:
     """Run the gateway build and push the result to the registry.
@@ -418,38 +450,34 @@ def build_and_push(
     a registry, and is what upstream documents for platforms.
 
     `buildctl-daemonless.sh` spawns an ephemeral rootless buildkitd for this one
-    invocation and tears it down after, which is exactly the per-build daemon
-    lifetime the isolation argument depends on. That daemon's state lives on an
-    emptyDir and dies with the pod, so *every* local cache is cold on arrival —
-    which is why the cache that survives has to be a remote one.
+    invocation and tears it down after. Its state is either an emptyDir that
+    dies with the pod or a pool volume that only ever holds this owner's state.
     """
     _run(
         [
-            "buildctl-daemonless.sh",
-            "build",
-            "--frontend=gateway.v0",
-            "--opt",
-            f"source={FRONTEND_IMAGE}",
-            "--opt",
-            f"filename={PLAN_FILENAME}",
-            # Namespaces the frontend's mount cache ids per owner. Now that a
-            # per-owner remote cache exists, this is the second half of the
-            # same boundary rather than a precaution about a hypothetical one.
-            "--opt",
-            f"build-arg:cache-key={cache_key}",
-            "--local",
-            f"context={source}",
-            "--local",
-            f"dockerfile={plan_dir}",
-            *_publish_args(
-                image_ref=image_ref,
-                cache_image_ref=cache_image_ref,
-                metadata_file=metadata_file,
-            ),
+            *railpack_build_args(source=source, plan_dir=plan_dir, cache_key=cache_key),
+            *_publish_args(image_ref=image_ref, metadata_file=metadata_file),
         ],
         stage="Building and pushing image",
         env=buildkitd_env(buildkitd_flags),
     )
+
+
+def railpack_build_args(*, source: Path, plan_dir: Path, cache_key: str | None) -> list[str]:
+    args = [
+        "buildctl-daemonless.sh",
+        "build",
+        "--frontend=gateway.v0",
+        "--opt",
+        f"source={FRONTEND_IMAGE}",
+        "--opt",
+        f"filename={PLAN_FILENAME}",
+    ]
+    if cache_key is not None:
+        # Namespaces the frontend's mount cache ids per owner, the same
+        # boundary the per-owner state volume draws.
+        args += ["--opt", f"build-arg:cache-key={cache_key}"]
+    return args + ["--local", f"context={source}", "--local", f"dockerfile={plan_dir}"]
 
 
 def dockerfile_frontend_ref(registry: str) -> str:
@@ -462,33 +490,62 @@ def build_and_push_dockerfile(
     source: Path,
     metadata_file: Path,
     image_ref: str,
-    cache_image_ref: str,
     registry: str,
     buildkitd_flags: list[str],
 ) -> None:
     """Build the project's own Dockerfile and push the result."""
     _run(
         [
-            "buildctl-daemonless.sh",
-            "build",
-            "--frontend=dockerfile.v0",
-            "--opt",
-            f"filename={DOCKERFILE_NAME}",
-            # Overrides any `# syntax=` directive in the file. See
-            # DOCKERFILE_FRONTEND_REPO for why that override exists.
-            "--opt",
-            f"build-arg:BUILDKIT_SYNTAX={dockerfile_frontend_ref(registry)}",
-            "--local",
-            f"context={source}",
-            "--local",
-            f"dockerfile={source}",
-            *_publish_args(
-                image_ref=image_ref,
-                cache_image_ref=cache_image_ref,
-                metadata_file=metadata_file,
-            ),
+            *dockerfile_build_args(source=source, registry=registry),
+            *_publish_args(image_ref=image_ref, metadata_file=metadata_file),
         ],
         stage="Building and pushing image from Dockerfile",
+        env=buildkitd_env(buildkitd_flags),
+    )
+
+
+def dockerfile_build_args(*, source: Path, registry: str) -> list[str]:
+    return [
+        "buildctl-daemonless.sh",
+        "build",
+        "--frontend=dockerfile.v0",
+        "--opt",
+        f"filename={DOCKERFILE_NAME}",
+        # Overrides any `# syntax=` directive in the file. See
+        # DOCKERFILE_FRONTEND_REPO for why that override exists.
+        "--opt",
+        f"build-arg:BUILDKIT_SYNTAX={dockerfile_frontend_ref(registry)}",
+        "--local",
+        f"context={source}",
+        "--local",
+        f"dockerfile={source}",
+    ]
+
+
+def seed(*, workdir: Path, registry: str, buildkitd_flags: list[str]) -> None:
+    """Fill a fresh state volume with what every build resolves before its own steps.
+
+    Only platform input: the site and Dockerfile embedded in this image. Nothing
+    is pushed. The Railpack result is exported to a discarded tar, since a solve
+    with no export never unpacks the runtime image it merges onto.
+    """
+    plan_dir = workdir / "plan"
+    log("Seeding the build cache with the Railpack images")
+    prepare_plan(SEED_SITE, plan_dir)
+    _run(
+        [
+            *railpack_build_args(source=SEED_SITE, plan_dir=plan_dir, cache_key=None),
+            "--output",
+            "type=tar,dest=/dev/null",
+            "--progress=plain",
+        ],
+        stage="Building the seed site",
+        env=buildkitd_env(buildkitd_flags),
+    )
+    log("Seeding the build cache with the Dockerfile frontend")
+    _run(
+        [*dockerfile_build_args(source=SEED_DOCKERFILE, registry=registry), "--progress=plain"],
+        stage="Building the seed Dockerfile",
         env=buildkitd_env(buildkitd_flags),
     )
 
@@ -734,8 +791,12 @@ def report(path: Path, payload: dict, meter: UsageMeter) -> None:
 
 def main() -> int:
     termination_log = Path(os.environ.get("CAELUS_TERMINATION_LOG", "/dev/termination-log"))
+    if os.environ.get("CAELUS_SEED") == "1":
+        return seed_main(termination_log)
     meter = UsageMeter(CGROUP_ROOT)
     meter.start()
+    gc: GcPolicy | None = None
+    buildkitd_flags: list[str] = []
     try:
         artifact_url = _env("CAELUS_ARTIFACT_URL")
         user_id = _env("CAELUS_USER_ID")
@@ -762,10 +823,8 @@ def main() -> int:
         # referencing it by digest.
         image_ref = f"{registry}/{image_repository(user_id)}:{build_id}"
 
-        # Scoped to the owner rather than to this build: a cache that only its
-        # own build could read would never be read at all.
-        cache_image_ref = cache_ref(registry, user_id)
-        buildkitd_flags = write_buildkitd_config(workdir / "buildkitd.toml", registry)
+        gc = gc_policy_from_env()
+        buildkitd_flags = write_buildkitd_config(workdir / "buildkitd.toml", registry, gc)
         os.environ["DOCKER_CONFIG"] = str(write_docker_config(workdir / "docker", registry, token))
 
         log(f"Build {build_id}")
@@ -781,7 +840,6 @@ def main() -> int:
                 source=source,
                 metadata_file=metadata_file,
                 image_ref=image_ref,
-                cache_image_ref=cache_image_ref,
                 registry=registry,
                 buildkitd_flags=buildkitd_flags,
             )
@@ -794,7 +852,6 @@ def main() -> int:
                 metadata_file=metadata_file,
                 image_ref=image_ref,
                 cache_key=user_id,
-                cache_image_ref=cache_image_ref,
                 buildkitd_flags=buildkitd_flags,
             )
         digest = read_digest(metadata_file)
@@ -809,19 +866,43 @@ def main() -> int:
         # a deployment at an arbitrary registry.
         image = f"{user_id}@{digest}"
         log(f"Built {digest}")
-        report(termination_log, {"image": image}, meter)
-        return 0
+        outcome: dict = {"image": image}
+        status = 0
 
     except BuildFailure as exc:
         print(f"ERROR: {exc}", flush=True)
         # Deliberately carries no `image` key — the worker requires one to
         # treat a build as succeeded, so this can only ever read as a failure.
-        report(termination_log, {"error": str(exc)}, meter)
-        return 1
+        outcome, status = {"error": str(exc)}, 1
     except Exception as exc:  # noqa: BLE001 — a crash here must still be a clean failure
         print(f"ERROR: unexpected build failure: {exc!r}", flush=True)
-        report(termination_log, {"error": f"unexpected failure: {exc!r}"}, meter)
+        outcome, status = {"error": f"unexpected failure: {exc!r}"}, 1
+
+    if gc is not None:
+        prune_state(gc, buildkitd_flags)
+    report(termination_log, outcome, meter)
+    return status
+
+
+def seed_main(termination_log: Path) -> int:
+    """Seed mode: reads no artifact, owner or tenant input of any kind."""
+    try:
+        registry = _env("CAELUS_REGISTRY")
+        token = _env("CAELUS_REGISTRY_TOKEN")
+        workdir = Path(os.environ.get("CAELUS_WORKDIR", "/home/user/work"))
+        gc = gc_policy_from_env()
+        buildkitd_flags = write_buildkitd_config(workdir / "buildkitd.toml", registry, gc)
+        os.environ["DOCKER_CONFIG"] = str(write_docker_config(workdir / "docker", registry, token))
+        seed(workdir=workdir, registry=registry, buildkitd_flags=buildkitd_flags)
+        if gc is not None:
+            prune_state(gc, buildkitd_flags)
+    except Exception as exc:  # noqa: BLE001
+        print(f"ERROR: seeding failed: {exc}", flush=True)
+        write_termination_message(termination_log, {"error": str(exc)[:MAX_ERROR_CHARS]})
         return 1
+    log("Seeded")
+    write_termination_message(termination_log, {"seeded": True})
+    return 0
 
 
 if __name__ == "__main__":

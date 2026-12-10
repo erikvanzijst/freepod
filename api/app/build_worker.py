@@ -1,6 +1,6 @@
 """The build worker: one repeating, non-blocking pass.
 
-Each pass does four things and blocks on none of them:
+Each pass does four things, plus a periodic fifth, and blocks on none of them:
 
 1. **advance** every `running` build — mirror its Job's output into the log,
    adopt its outcome if it finished, and enforce the deadline backstop;
@@ -11,7 +11,11 @@ Each pass does four things and blocks on none of them:
    build whose worker died is picked up by whichever worker runs next, and its
    log self-heals because the log is a mirror rather than an append;
 4. **record** the usage of finished builds whose windows have settled into the
-   usage ledger (`app/services/usage/builds.py`).
+   usage ledger (`app/services/usage/builds.py`);
+5. **sweep** the build cache volume pool about once a minute
+   (`app/services/build_cache.py`): reclaim, retire and reseed slots, delete
+   every pool volume and seed Job the slot rows no longer name, and seed spares
+   while no build is waiting.
 
 Advancing before claiming is deliberate: a build that finished this pass frees
 its in-flight slot immediately rather than a whole interval later.
@@ -40,6 +44,7 @@ from app.config import CaelusSettings, get_settings
 from app.db import session_scope
 from app.models import BuildORM
 from app.services import artifacts as artifact_service
+from app.services import build_cache
 from app.services import builds as build_service
 from app.services.build_constants import (
     BUILD_STATUS_FAILED,
@@ -54,12 +59,15 @@ from app.services.build_jobs import (
     BuildJobClient,
     BuildUsage,
     KubectlBuildJobClient,
+    PvcTerminating,
     build_job_manifest,
     job_is_complete,
     job_is_failed,
     job_name,
+    cache_pvc_manifest,
     parse_image_from_termination_message,
     parse_usage_from_termination_message,
+    termination_reported,
 )
 
 logger = logging.getLogger(__name__)
@@ -181,14 +189,40 @@ def _running_count(session: Session) -> int:
     )
 
 
-def _claim_next_build(session: Session, *, now: datetime) -> BuildORM | None:
+class PoolNode:
+    """The build pool's node, looked up at most once per pass and only when needed."""
+
+    def __init__(self, client: BuildJobClient, settings: CaelusSettings) -> None:
+        self._client = client
+        self._settings = settings
+        self._looked_up = False
+        self._node: str | None = None
+
+    def __call__(self) -> str | None:
+        if not self._looked_up and self._settings.build_node_pool:
+            self._looked_up = True
+            try:
+                self._node = self._client.build_pool_node(self._settings.build_node_pool)
+            except Exception:
+                logger.exception("Could not look up the build pool's node; no cache volumes")
+        return self._node
+
+
+def _claim_next_build(
+    session: Session,
+    *,
+    now: datetime,
+    settings: CaelusSettings | None = None,
+    pool_node: PoolNode | None = None,
+) -> BuildORM | None:
     """Atomically move the oldest queued build to `running`, or return None.
 
     Mirrors ``JobService.claim_next_job``: ``FOR UPDATE SKIP LOCKED`` so
     concurrent workers step over each other's rows rather than blocking.
 
     The claim is a single statement because two workers each reading "oldest
-    queued" and then writing would hand the same build to both.
+    queued" and then writing would hand the same build to both. Its cache
+    volume lease commits with it, so a crash leaves either neither or both.
     """
     build = session.exec(
         select(BuildORM)
@@ -203,6 +237,20 @@ def _claim_next_build(session: Session, *, now: datetime) -> BuildORM | None:
     build.status = BUILD_STATUS_RUNNING
     build.started_at = now
     session.add(build)
+    if (
+        settings is not None
+        and pool_node is not None
+        and settings.build_cache_volumes > 0
+        and pool_node() is not None
+    ):
+        session.flush()
+        build_cache.lease(
+            session,
+            build,
+            owner_id=build_service.build_owner_id(session, build),
+            settings=settings,
+            now=now,
+        )
     session.commit()
     session.refresh(build)
     return build
@@ -214,13 +262,15 @@ def _start_build(
     *,
     client: BuildJobClient,
     settings: CaelusSettings,
+    pool_node: PoolNode | None = None,
 ) -> None:
     """Create the Kubernetes Job for a freshly claimed build.
 
     ``job_id`` is recorded only *after* the Job exists. A crash in between
     therefore leaves a `running` build with a null ``job_id``, which is
     unambiguous — the Job may or may not exist, but nothing recorded says it
-    does — and the next pass fails that build rather than guessing.
+    does — and the next pass fails that build rather than guessing. Its cache
+    volume stays marked dirty, so the slot's next build gets a new one.
     """
     # The owner is the deployment's: it scopes the artifact key, the image
     # repository and the push capability alike.
@@ -228,11 +278,29 @@ def _start_build(
     artifact_url = artifact_service.artifact_download_url(
         owner_id, build.artifact_id, settings=settings
     )
+    cache_pvc = None
+    if build.cache_slot is not None and build.cache_generation is not None:
+        node = pool_node() if pool_node is not None else None
+        if node is None:
+            raise RuntimeError("build has a cache volume but the build pool has no node")
+        manifest = cache_pvc_manifest(
+            slot=build.cache_slot, generation=build.cache_generation, node=node, settings=settings
+        )
+        try:
+            client.ensure_pvc(manifest)
+        except PvcTerminating:
+            build_cache.replace_lost_volume(session, build)
+            manifest = cache_pvc_manifest(
+                slot=build.cache_slot, generation=build.cache_generation, node=node, settings=settings
+            )
+            client.ensure_pvc(manifest)
+        cache_pvc = manifest["metadata"]["name"]
     manifest = build_job_manifest(
         build_id=build.id,
         user_id=owner_id,
         artifact_url=artifact_url,
         settings=settings,
+        cache_pvc=cache_pvc,
     )
     client.create_job(manifest)
 
@@ -256,8 +324,14 @@ def _finish(
     now: datetime,
     reason: str,
     usage: BuildUsage | None = None,
+    reported: bool = False,
 ) -> None:
+    """Record a terminal outcome. `reported` means the container ended by
+    itself with a termination message, the one ending that leaves its cache
+    volume reusable."""
     build.transition_to(status, image=image, now=now)
+    if reported:
+        build_cache.mark_clean(session, build)
     # Stored with the outcome, because the report goes with the Job. Without
     # one the columns stay null and the build is estimated when recorded.
     if usage is not None:
@@ -275,6 +349,13 @@ def _append_log_line(build: BuildORM, line: bytes) -> None:
     stored = bytes(build.log or b"")
     separator = b"\n" if stored and not stored.endswith(b"\n") else b""
     build.log = stored + separator + line
+
+
+def _release_volume(client: BuildJobClient, build: BuildORM) -> None:
+    """Delete a finished pool build's Job once its outcome is recorded: its
+    pod would otherwise hold the volume against deletion until the Job's TTL."""
+    if build.cache_slot is not None and build.job_id is not None:
+        client.delete_job(build.job_id)
 
 
 def _advance_build(
@@ -321,39 +402,47 @@ def _advance_build(
         message = client.read_termination_message(str(build.id))
         image = parse_image_from_termination_message(message)
         usage = parse_usage_from_termination_message(message)
+        reported = termination_reported(message)
         if image:
             _finish(
                 session, build, status=BUILD_STATUS_SUCCEEDED, image=image, now=now,
-                reason="Job succeeded and reported an image", usage=usage,
+                reason="Job succeeded and reported an image", usage=usage, reported=reported,
             )
             result.succeeded.append(build.id)
+            _release_volume(client, build)
         else:
             # A success that reports no usable image reference is not a usable
             # build: there is nothing a deployment could run.
             _finish(
                 session, build, status=BUILD_STATUS_FAILED, now=now,
                 reason="Job succeeded but reported no usable image", usage=usage,
+                reported=reported,
             )
             result.failed.append(build.id)
+            _release_volume(client, build)
         return
 
     if job_is_failed(job):
         reason = "Job terminated unsuccessfully"
+        message = client.read_termination_message(str(build.id))
+        reported = termination_reported(message)
         gate_failure = client.read_gate_failure(str(build.id))
         if gate_failure is not None:
             _append_log_line(build, GATE_FAILURE_LOG_LINE)
             reason = f"egress gate failed: {gate_failure}"
+            reported = False
         elif (eviction := client.read_eviction(str(build.id))) is not None:
             _append_log_line(build, eviction_log_line(eviction))
             reason = f"evicted: {eviction}"
+            reported = False
         _finish(
             session, build, status=BUILD_STATUS_FAILED, now=now,
             reason=reason,
-            usage=parse_usage_from_termination_message(
-                client.read_termination_message(str(build.id))
-            ),
+            usage=parse_usage_from_termination_message(message),
+            reported=reported,
         )
         result.failed.append(build.id)
+        _release_volume(client, build)
         return
 
     # Still running. Kubernetes owns the deadline via activeDeadlineSeconds;
@@ -393,11 +482,14 @@ def run_pass(
     client: BuildJobClient,
     settings: CaelusSettings | None = None,
     now: datetime | None = None,
+    sweep: bool = False,
 ) -> PassResult:
-    """Advance every running build, then claim queued ones up to the limit."""
+    """Advance every running build, claim queued ones up to the limit, and,
+    when `sweep` is set, bring the cache volume pool in line."""
     settings = settings or get_settings()
     now = now or datetime.now(UTC)
     result = PassResult(claimed=[], succeeded=[], failed=[], advanced=0)
+    pool_node = PoolNode(client, settings)
 
     running = session.exec(
         select(BuildORM).where(BuildORM.status == BUILD_STATUS_RUNNING).order_by(
@@ -416,11 +508,11 @@ def run_pass(
             logger.exception("Failed to advance build id=%s", build.id)
 
     while _running_count(session) < settings.build_max_in_flight:
-        build = _claim_next_build(session, now=now)
+        build = _claim_next_build(session, now=now, settings=settings, pool_node=pool_node)
         if build is None:
             break
         try:
-            _start_build(session, build, client=client, settings=settings)
+            _start_build(session, build, client=client, settings=settings, pool_node=pool_node)
             result.claimed.append(build.id)
         except Exception:
             # The build stays `running` with a null job_id and is failed by the
@@ -428,6 +520,13 @@ def run_pass(
             session.rollback()
             logger.exception("Failed to start build id=%s", build.id)
             break
+
+    if sweep:
+        try:
+            build_cache.sweep(session, client, settings, now=now, pool_node=pool_node)
+        except Exception:
+            session.rollback()
+            logger.exception("Build cache sweep failed")
 
     # Last, and isolated: the ledger must never hold up running builds.
     try:
@@ -477,10 +576,14 @@ def run_build_worker(
         settings.build_worker_interval_seconds,
     )
 
+    next_sweep = 0.0
     while not shutdown:
+        sweep = time.monotonic() >= next_sweep
+        if sweep:
+            next_sweep = time.monotonic() + settings.build_cache_sweep_interval_seconds
         try:
             with session_scope() as session:
-                result = run_pass(session, client=client, settings=settings)
+                result = run_pass(session, client=client, settings=settings, sweep=sweep)
             if result.changed and emit is not None:
                 emit(
                     {

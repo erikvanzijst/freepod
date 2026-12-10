@@ -229,18 +229,20 @@ def builds_path(user_id: int, deployment_id: str) -> str:
 
 
 def create_build(
-    api: ApiClient, user_id: int, deployment_id: str, artifact_id: str
+    api: ApiClient, user_id: int, deployment_id: str, artifact_id: str, *, no_cache: bool = False
 ) -> Tuple[Dict[str, Any], bool]:
-    """Create a build of the deployment, with the artifact id alone.
+    """Create a build of the deployment from the artifact id, declining the
+    build cache only when asked, so an older platform never sees the field.
 
     Returns `(build, reattached)`. A **200** rather than 201 means the platform
     handed back a build already queued or running for this artifact instead of
     creating a second one — which is what makes re-running a deploy safe, and
     is worth saying out loud rather than silently following.
     """
-    response = api.post(
-        builds_path(user_id, deployment_id), json={"artifact_id": artifact_id}
-    )
+    body: Dict[str, Any] = {"artifact_id": artifact_id}
+    if no_cache:
+        body["no_cache"] = True
+    response = api.post(builds_path(user_id, deployment_id), json=body)
     if response.status_code not in (200, 201):
         detail = response.text.strip()[:300]
         raise FreepodError(f"could not create the build: HTTP {response.status_code} {detail}")
@@ -366,6 +368,7 @@ def build_image(
     timeout: int = BUILD_WAIT_SECONDS,
     quiet: bool = False,
     echo: Callable[[str], None] = _log,
+    no_cache: bool = False,
 ) -> Built:
     """Upload, build for the deployment, and return the image reference with its build id.
 
@@ -375,7 +378,7 @@ def build_image(
     """
     artifact_id = upload_archive(api, handle, size, client=client, quiet=quiet, echo=echo)
 
-    build, reattached = create_build(api, user_id, deployment_id, artifact_id)
+    build, reattached = create_build(api, user_id, deployment_id, artifact_id, no_cache=no_cache)
     build_id = build["id"]
     if reattached:
         echo(f"  Re-attaching to the build already in progress for this archive ({build_id}).")

@@ -1113,3 +1113,30 @@ def test_deploying_to_a_running_deployment_says_nothing_about_power(make_api, tm
     run(make_api, platform, tmp_path, echo=messages.append)
 
     assert "stopped" not in "\n".join(messages)
+
+
+def test_a_deploy_uses_the_build_cache_without_saying_so(make_api, tmp_path):
+    platform = _first_deploy()
+    project_at(tmp_path)
+
+    run(make_api, platform, tmp_path)
+
+    assert platform.bodies["build"] == {"artifact_id": "3f6c1e9a"}
+
+
+def test_no_cache_asks_the_platform_for_a_clean_build(make_api, tmp_path):
+    platform = _first_deploy()
+    project_at(tmp_path)
+
+    run(make_api, platform, tmp_path, no_cache=True)
+
+    assert platform.bodies["build"] == {"artifact_id": "3f6c1e9a", "no_cache": True}
+
+
+def test_no_cache_without_a_build_is_a_usage_error(tmp_path, monkeypatch):
+    from freepod import EXIT_USAGE
+    from freepod.cli import main
+
+    monkeypatch.chdir(tmp_path)
+
+    assert main(["--env", "dev", "deploy", "--no-build", "--no-cache"]) == EXIT_USAGE

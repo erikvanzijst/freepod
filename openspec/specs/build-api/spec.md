@@ -5,11 +5,13 @@ The client-facing surface of the build subsystem: creating a build from an uploa
 artifact, polling its status, and streaming its log output incrementally while it runs.
 
 ## Requirements
+
 ### Requirement: Builds are created from an uploaded artifact
 
 The system SHALL provide an authenticated endpoint that creates a build for a deployment
-from a previously issued artifact identifier. The caller MUST supply only that
-identifier; the deployment MUST be taken from the request path, and the owner from the
+from a previously issued artifact identifier. The caller MUST supply that identifier, and
+MAY additionally ask for the build to run without the build cache; it MUST supply nothing
+else. The deployment MUST be taken from the request path, and the owner from the
 deployment. Neither MUST be accepted as request body input.
 
 A build SHALL be refused for a deployment that is being deleted or has been deleted:
@@ -23,6 +25,16 @@ concern, not the build path's.
 
 - **WHEN** a deployment's owner creates a build for it, referencing an artifact they uploaded
 - **THEN** a build is created in `queued` status, belonging to that deployment, and its location is returned
+
+#### Scenario: A build is created without the cache
+
+- **WHEN** a deployment's owner creates a build and asks for it to run without the build cache
+- **THEN** a build is created in `queued` status that records the request, and it runs without any earlier build's state
+
+#### Scenario: The cache is used unless declined
+
+- **WHEN** a build is created without saying whether to use the build cache
+- **THEN** the build uses the build cache
 
 #### Scenario: Owner is not taken from the request body
 
