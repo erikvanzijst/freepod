@@ -32,6 +32,11 @@ logger = logging.getLogger(__name__)
 # Selects a build's pods without depending on the Job's own naming.
 BUILD_ID_LABEL = "caelus.dev/build-id"
 
+CACHE_SLOT_LABEL = "caelus.dev/build-cache-slot"
+COMPONENT_LABEL = "app.kubernetes.io/component"
+SEED_COMPONENT = "build-seed"
+SELECTED_NODE_ANNOTATION = "volume.kubernetes.io/selected-node"
+
 JOB_NAME_PREFIX = "build-"
 
 # The build tree. Bounded because a tenant controls what gets written here:
@@ -40,11 +45,11 @@ JOB_NAME_PREFIX = "build-"
 WORK_DIR = "/home/user/work"
 WORK_SIZE_LIMIT = "2Gi"
 
-# BuildKit's own state and layer cache. Much larger than the work tree because
-# a dependency install writes every layer here. BuildKit's default GC policy is
-# sized for a dedicated builder (it reserves 6 GB and tolerates 46 GB), which
-# would swallow this node's whole disk, so the bound is the emptyDir's rather
-# than BuildKit's.
+# BuildKit's own state, on an emptyDir when the build has no pool volume. Much
+# larger than the work tree because a dependency install writes every layer
+# here. BuildKit's default GC policy is sized for a dedicated builder, so the
+# bound is the emptyDir's; a pool volume is bounded by the GC policy the
+# worker passes instead.
 BUILDKIT_DIR = "/home/user/.local/share/buildkit"
 BUILDKIT_SIZE_LIMIT = "6Gi"
 
@@ -56,6 +61,8 @@ TMP_VOLUME = "tmp"
 
 # The node label and taint key naming a pool of nodes reserved for tenant code.
 NODE_POOL_LABEL = "caelus.dev/node-pool"
+
+SEED_CPU_REQUEST = "100m"
 
 # Resource envelope for one build. On a
 # fallback to a shared node, the 500m request is what weighs the build against
@@ -87,13 +94,24 @@ def job_name(build_id: UUID | str) -> str:
     return f"{JOB_NAME_PREFIX}{build_id}"
 
 
+def _mirrored_access() -> list[dict[str, Any]]:
+    return [{"type": "repository", "name": n, "actions": ["pull"]} for n in MIRRORED_REPOSITORIES]
+
+
 def build_access(user_id: int) -> list[dict[str, Any]]:
     """Everything one build may touch, by exact name (D8)."""
-    writable = (registry_tokens.image_repository(user_id), f"cache/{user_id}")
     return [
-        *({"type": "repository", "name": n, "actions": ["pull", "push"]} for n in writable),
-        *({"type": "repository", "name": n, "actions": ["pull"]} for n in MIRRORED_REPOSITORIES),
+        {
+            "type": "repository",
+            "name": registry_tokens.image_repository(user_id),
+            "actions": ["pull", "push"],
+        },
+        *_mirrored_access(),
     ]
+
+
+def seed_access() -> list[dict[str, Any]]:
+    return _mirrored_access()
 
 
 def build_capability(*, build_id: UUID | str, user_id: int, settings: CaelusSettings) -> str:
@@ -106,6 +124,58 @@ def build_capability(*, build_id: UUID | str, user_id: int, settings: CaelusSett
         access=build_access(user_id),
         ttl_seconds=settings.build_deadline_seconds + CAPABILITY_MARGIN_SECONDS,
     ).token
+
+
+def seed_capability(*, name: str, settings: CaelusSettings) -> str:
+    return registry_tokens.mint(
+        registry_tokens.signer(settings),
+        issuer=settings.registry_token_issuer,
+        audience=settings.registry_host,
+        subject=f"seed:{name}",
+        access=seed_access(),
+        ttl_seconds=settings.build_seed_deadline_seconds + CAPABILITY_MARGIN_SECONDS,
+    ).token
+
+
+def cache_pvc_name(slot: int, generation: int) -> str:
+    return f"buildkit-cache-{slot}-g{generation}"
+
+
+def seed_job_name(slot: int, generation: int) -> str:
+    return f"caelus-seed-{slot}-g{generation}"
+
+
+def cache_pvc_manifest(
+    *, slot: int, generation: int, node: str, settings: CaelusSettings
+) -> dict[str, Any]:
+    """A pool volume, provisioned on `node` before any pod needs it."""
+    return {
+        "apiVersion": "v1",
+        "kind": "PersistentVolumeClaim",
+        "metadata": {
+            "name": cache_pvc_name(slot, generation),
+            "namespace": settings.builds_namespace,
+            "labels": {
+                CACHE_SLOT_LABEL: str(slot),
+                "app.kubernetes.io/managed-by": "caelus",
+            },
+            "annotations": {SELECTED_NODE_ANNOTATION: node},
+        },
+        "spec": {
+            "accessModes": ["ReadWriteOnce"],
+            "storageClassName": settings.build_cache_storage_class,
+            "resources": {"requests": {"storage": str(int(settings.build_cache_max_used))}},
+        },
+    }
+
+
+def _gc_env(settings: CaelusSettings) -> list[dict[str, str]]:
+    return [
+        {"name": "CAELUS_BUILDKIT_GC", "value": "1"},
+        {"name": "CAELUS_BUILDKIT_RESERVED", "value": str(int(settings.build_cache_reserved))},
+        {"name": "CAELUS_BUILDKIT_MAX_USED", "value": str(int(settings.build_cache_max_used))},
+        {"name": "CAELUS_BUILDKIT_MIN_FREE", "value": str(int(settings.build_cache_min_free))},
+    ]
 
 
 def node_pool_scheduling(pool: str) -> dict[str, Any]:
@@ -138,6 +208,7 @@ def build_job_manifest(
     user_id: int,
     artifact_url: str,
     settings: CaelusSettings,
+    cache_pvc: str | None = None,
 ) -> dict[str, Any]:
     """The Job that runs one build.
 
@@ -162,41 +233,109 @@ def build_job_manifest(
     - ``activeDeadlineSeconds`` puts the deadline where Kubernetes will enforce
       it even if no worker is alive; the worker only intervenes past a grace
       period, as a backstop.
+    - With ``cache_pvc``, BuildKit's state is that pool volume, which holds no
+      other owner's state (build-cache-volumes), instead of an emptyDir.
     """
+    _require_builder_image(settings)
+    capability = build_capability(build_id=build_id, user_id=user_id, settings=settings)
+    labels = {
+        BUILD_ID_LABEL: str(build_id),
+        "app.kubernetes.io/managed-by": "caelus",
+        COMPONENT_LABEL: "build",
+    }
+    env = [
+        {"name": "CAELUS_ARTIFACT_URL", "value": artifact_url},
+        {"name": "CAELUS_USER_ID", "value": str(user_id)},
+        {"name": "CAELUS_BUILD_ID", "value": str(build_id)},
+        {"name": "CAELUS_REGISTRY", "value": settings.registry_host},
+        {"name": "CAELUS_REGISTRY_TOKEN", "value": capability},
+        {"name": "CAELUS_WORKDIR", "value": WORK_DIR},
+        {"name": "CAELUS_ARTIFACT_MAX_BYTES", "value": str(settings.artifact_max_bytes)},
+    ]
+    if cache_pvc is not None:
+        env += _gc_env(settings)
+    return _job_manifest(
+        name=job_name(build_id),
+        labels=labels,
+        env=env,
+        cpu_request=CPU_REQUEST,
+        deadline_seconds=settings.build_deadline_seconds,
+        cache_pvc=cache_pvc,
+        settings=settings,
+    )
+
+
+def seed_job_manifest(
+    *, slot: int, generation: int, settings: CaelusSettings
+) -> dict[str, Any]:
+    """The Job that fills a slot's spare volume with platform input only.
+
+    No artifact, owner or build id: the builder's seed mode reads none, and
+    without the build-id label the build read helpers never see the pod.
+    """
+    _require_builder_image(settings)
+    name = seed_job_name(slot, generation)
+    env = [
+        {"name": "CAELUS_SEED", "value": "1"},
+        {"name": "CAELUS_REGISTRY", "value": settings.registry_host},
+        {"name": "CAELUS_REGISTRY_TOKEN", "value": seed_capability(name=name, settings=settings)},
+        {"name": "CAELUS_WORKDIR", "value": WORK_DIR},
+        *_gc_env(settings),
+    ]
+    return _job_manifest(
+        name=name,
+        labels={
+            "app.kubernetes.io/managed-by": "caelus",
+            COMPONENT_LABEL: SEED_COMPONENT,
+            CACHE_SLOT_LABEL: str(slot),
+        },
+        env=env,
+        cpu_request=SEED_CPU_REQUEST,
+        deadline_seconds=settings.build_seed_deadline_seconds,
+        cache_pvc=cache_pvc_name(slot, generation),
+        settings=settings,
+    )
+
+
+def _require_builder_image(settings: CaelusSettings) -> None:
     if not settings.builder_image:
         raise ValueError(
             "CAELUS_BUILDER_IMAGE is not set; the build worker cannot run a build "
             "without one. It is supplied by Terraform (builder_image in tf/app)."
         )
 
-    name = job_name(build_id)
-    capability = build_capability(build_id=build_id, user_id=user_id, settings=settings)
+
+def _job_manifest(
+    *,
+    name: str,
+    labels: dict[str, str],
+    env: list[dict[str, str]],
+    cpu_request: str,
+    deadline_seconds: int,
+    cache_pvc: str | None,
+    settings: CaelusSettings,
+) -> dict[str, Any]:
     sandboxed = bool(settings.build_runtime_class)
     profile = "RuntimeDefault" if sandboxed else "Unconfined"
+    buildkit_volume: dict[str, Any] = (
+        {"name": BUILDKIT_VOLUME, "persistentVolumeClaim": {"claimName": cache_pvc}}
+        if cache_pvc is not None
+        else {"name": BUILDKIT_VOLUME, "emptyDir": {"sizeLimit": BUILDKIT_SIZE_LIMIT}}
+    )
     manifest = {
         "apiVersion": "batch/v1",
         "kind": "Job",
         "metadata": {
             "name": name,
             "namespace": settings.builds_namespace,
-            "labels": {
-                BUILD_ID_LABEL: str(build_id),
-                "app.kubernetes.io/managed-by": "caelus",
-                "app.kubernetes.io/component": "build",
-            },
+            "labels": dict(labels),
         },
         "spec": {
             "backoffLimit": 0,
-            "activeDeadlineSeconds": settings.build_deadline_seconds,
+            "activeDeadlineSeconds": deadline_seconds,
             "ttlSecondsAfterFinished": TTL_SECONDS_AFTER_FINISHED,
             "template": {
-                "metadata": {
-                    "labels": {
-                        BUILD_ID_LABEL: str(build_id),
-                        "app.kubernetes.io/managed-by": "caelus",
-                        "app.kubernetes.io/component": "build",
-                    },
-                },
+                "metadata": {"labels": dict(labels)},
                 "spec": {
                     "restartPolicy": "Never",
                     "serviceAccountName": "caelus-builder",
@@ -216,21 +355,10 @@ def build_job_manifest(
                             # image without holding any credential.
                             "terminationMessagePath": "/dev/termination-log",
                             "terminationMessagePolicy": "File",
-                            "env": [
-                                {"name": "CAELUS_ARTIFACT_URL", "value": artifact_url},
-                                {"name": "CAELUS_USER_ID", "value": str(user_id)},
-                                {"name": "CAELUS_BUILD_ID", "value": str(build_id)},
-                                {"name": "CAELUS_REGISTRY", "value": settings.registry_host},
-                                {"name": "CAELUS_REGISTRY_TOKEN", "value": capability},
-                                {"name": "CAELUS_WORKDIR", "value": WORK_DIR},
-                                {
-                                    "name": "CAELUS_ARTIFACT_MAX_BYTES",
-                                    "value": str(settings.artifact_max_bytes),
-                                },
-                            ],
+                            "env": env,
                             "resources": {
                                 "requests": {
-                                    "cpu": CPU_REQUEST,
+                                    "cpu": cpu_request,
                                     "memory": MEMORY_REQUEST,
                                 },
                                 "limits": {
@@ -247,7 +375,7 @@ def build_job_manifest(
                     ],
                     "volumes": [
                         {"name": WORK_VOLUME, "emptyDir": {"sizeLimit": WORK_SIZE_LIMIT}},
-                        {"name": BUILDKIT_VOLUME, "emptyDir": {"sizeLimit": BUILDKIT_SIZE_LIMIT}},
+                        buildkit_volume,
                     ],
                 },
             },
@@ -293,6 +421,85 @@ class BuildJobClient(Protocol):
 
     def read_eviction(self, build_id: str) -> str | None: ...
 
+    def build_pool_node(self, pool: str) -> str | None: ...
+
+    def ensure_pvc(self, manifest: dict[str, Any]) -> None: ...
+
+    def ensure_job(self, manifest: dict[str, Any]) -> None: ...
+
+    def list_cache_pvcs(self) -> list["ClusterObject"]: ...
+
+    def list_seed_jobs(self) -> list["ClusterObject"]: ...
+
+    def delete_pvc(self, name: str) -> None: ...
+
+    def list_released_cache_pvs(
+        self, storage_class: str, *, released_before: datetime
+    ) -> list[str]: ...
+
+
+@dataclass(frozen=True)
+class ClusterObject:
+    name: str
+    deleting: bool
+
+
+class PvcTerminating(Exception):
+    """A pool volume that is wanted exists but is being deleted."""
+
+
+def _since(timestamp: str | None, moment: datetime) -> bool:
+    if not timestamp:
+        return False
+    try:
+        at = datetime.fromisoformat(timestamp)
+    except ValueError:
+        return False
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    return at > moment
+
+
+def _get_json(args: list[str]) -> dict[str, Any] | None:
+    completed = subprocess.run(
+        ["kubectl", "get", *args, "-o", "json"], capture_output=True, text=True, check=False
+    )
+    if completed.returncode != 0:
+        return None
+    try:
+        return json.loads(completed.stdout)
+    except json.JSONDecodeError:
+        return None
+
+
+def _list(args: list[str]) -> list[dict[str, Any]]:
+    """The listed items; a failed list raises, since the sweep must not read it as empty."""
+    completed = subprocess.run(
+        ["kubectl", "get", *args, "-o", "json"], capture_output=True, text=True, check=False
+    )
+    if completed.returncode != 0:
+        raise RuntimeError(f"kubectl get {' '.join(args)} failed: {completed.stderr.strip()}")
+    return json.loads(completed.stdout).get("items", [])
+
+
+def _objects(items: list[dict[str, Any]]) -> list[ClusterObject]:
+    return [
+        ClusterObject(
+            name=item["metadata"]["name"],
+            deleting=bool(item["metadata"].get("deletionTimestamp")),
+        )
+        for item in items
+    ]
+
+
+def _node_ready(node: dict[str, Any]) -> bool:
+    if node.get("spec", {}).get("unschedulable"):
+        return False
+    return any(
+        c.get("type") == "Ready" and c.get("status") == "True"
+        for c in node.get("status", {}).get("conditions", [])
+    )
+
 
 class KubectlBuildJobClient:
     """``BuildJobClient`` over the ``kubectl`` binary."""
@@ -301,13 +508,7 @@ class KubectlBuildJobClient:
         self._namespace = namespace
 
     def create_job(self, manifest: dict[str, Any]) -> None:
-        with NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".json") as handle:
-            json.dump(manifest, handle)
-            handle.flush()
-            run_command(
-                ["kubectl", "create", "-n", self._namespace, "-f", handle.name],
-                error_message="Failed to create build Job",
-            )
+        self.create(manifest, what="build Job")
 
     def get_job(self, name: str) -> dict[str, Any] | None:
         """The Job, or None when it does not exist.
@@ -422,6 +623,77 @@ class KubectlBuildJobClient:
                 return (status.get("message") or "").strip() or "Evicted"
         return None
 
+    def build_pool_node(self, pool: str) -> str | None:
+        """The pool's oldest Ready, schedulable node, which holds every pool volume."""
+        nodes = [n for n in _list(["nodes", "-l", f"{NODE_POOL_LABEL}={pool}"]) if _node_ready(n)]
+        nodes.sort(key=lambda n: (n["metadata"].get("creationTimestamp", ""), n["metadata"]["name"]))
+        return nodes[0]["metadata"]["name"] if nodes else None
+
+    def ensure_pvc(self, manifest: dict[str, Any]) -> None:
+        name = manifest["metadata"]["name"]
+        existing = _get_json(["pvc", name, "-n", self._namespace])
+        if existing is not None:
+            if existing["metadata"].get("deletionTimestamp"):
+                raise PvcTerminating(f"build cache volume {name} is being deleted")
+            return
+        self.create(manifest, what="build cache volume")
+
+    def ensure_job(self, manifest: dict[str, Any]) -> None:
+        if self.get_job(manifest["metadata"]["name"]) is None:
+            self.create_job(manifest)
+
+    def list_cache_pvcs(self) -> list[ClusterObject]:
+        return _objects(_list(["pvc", "-n", self._namespace, "-l", CACHE_SLOT_LABEL]))
+
+    def list_seed_jobs(self) -> list[ClusterObject]:
+        return _objects(
+            _list(["jobs", "-n", self._namespace, "-l", f"{COMPONENT_LABEL}={SEED_COMPONENT}"])
+        )
+
+    def delete_pvc(self, name: str) -> None:
+        subprocess.run(
+            [
+                "kubectl", "delete", "pvc", name,
+                "-n", self._namespace,
+                "--ignore-not-found=true",
+                "--wait=false",
+            ],
+            capture_output=True,
+            check=False,
+        )
+
+    def list_released_cache_pvs(
+        self, storage_class: str, *, released_before: datetime
+    ) -> list[str]:
+        """Pool volumes whose claim is gone but whose directory was not removed.
+
+        A volume released after `released_before` may still be in the
+        provisioner's hands; one without a transition time is reported.
+        """
+        found = []
+        for pv in _list(["pv"]):
+            spec = pv.get("spec", {})
+            status = pv.get("status", {})
+            claim = spec.get("claimRef") or {}
+            if (
+                spec.get("storageClassName") == storage_class
+                and claim.get("namespace") == self._namespace
+                and str(claim.get("name", "")).startswith("buildkit-cache-")
+                and status.get("phase") in ("Released", "Failed")
+                and not _since(status.get("lastPhaseTransitionTime"), released_before)
+            ):
+                found.append(pv["metadata"]["name"])
+        return found
+
+    def create(self, manifest: dict[str, Any], *, what: str) -> None:
+        with NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".json") as handle:
+            json.dump(manifest, handle)
+            handle.flush()
+            run_command(
+                ["kubectl", "create", "-n", self._namespace, "-f", handle.name],
+                error_message=f"Failed to create {what}",
+            )
+
 
 def job_is_complete(job: dict[str, Any]) -> bool:
     return int(job.get("status", {}).get("succeeded") or 0) > 0
@@ -439,6 +711,11 @@ def _termination_payload(message: str | None) -> dict[str, Any] | None:
     except (json.JSONDecodeError, TypeError):
         return None
     return payload if isinstance(payload, dict) else None
+
+
+def termination_reported(message: str | None) -> bool:
+    """Whether the build container exited by itself and reported an outcome."""
+    return _termination_payload(message) is not None
 
 
 def parse_image_from_termination_message(message: str | None) -> str | None:

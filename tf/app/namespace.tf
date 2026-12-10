@@ -31,11 +31,15 @@ resource "kubernetes_namespace" "login" {
 # not use host networking. What else contains them does not depend on PSA:
 #
 #   - rootless BuildKit, so nothing in the pod runs as real root on the node;
-#   - a per-build pod lifetime, so `--oci-worker-no-process-sandbox` only ever
+#   - a per-build daemon, so `--oci-worker-no-process-sandbox` only ever
 #     exposes that same tenant's own build processes;
+#   - BuildKit state on an emptyDir, or on a build cache pool volume that only
+#     ever holds one owner's state and is deleted by the platform, outside any
+#     build, before another owner's build could get it;
 #   - a NetworkPolicy that denies all ingress and every internal destination;
-#   - no database, Kubernetes, or registry credential in the pod at all;
-#   - resource limits, an activeDeadlineSeconds, and a bounded emptyDir.
+#   - no database, Kubernetes, or long-lived registry credential in the pod;
+#   - resource limits and an activeDeadlineSeconds. Pool volumes have no quota;
+#     BuildKit GC bounds them between builds.
 #
 # The label is set explicitly rather than left to the cluster default so that
 # changing the cluster default cannot silently start rejecting every build.

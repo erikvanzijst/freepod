@@ -133,8 +133,8 @@ def create_build(
     """Queue a build of a previously uploaded artifact for a deployment.
 
     The deployment comes from the path and the owner from the deployment:
-    `payload` carries only an artifact id and forbids extra fields, so there is
-    neither in the request to honor. A deployment being deleted, or already
+    `payload` carries only an artifact id and whether to skip the build cache,
+    and forbids extra fields, so there is neither in the request to honor. A deployment being deleted, or already
     deleted, takes no builds, since nothing could ever be released into it.
 
     Creation is idempotent over the window in which client retries actually
@@ -169,7 +169,9 @@ def create_build(
             f"Artifact {artifact_id} was not found; upload it before creating a build"
         )
 
-    build = BuildORM(deployment_id=deployment_id, artifact_id=artifact_id)
+    build = BuildORM(
+        deployment_id=deployment_id, artifact_id=artifact_id, no_cache=payload.no_cache
+    )
     session.add(build)
     try:
         session.commit()

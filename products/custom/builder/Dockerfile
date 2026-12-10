@@ -56,6 +56,7 @@ RUN set -eu; \
     chown 1000:1000 /home/user/work
 
 COPY --chmod=0755 build.py /usr/local/bin/build.py
+COPY seed /usr/local/share/caelus/seed
 
 USER 1000:1000
 

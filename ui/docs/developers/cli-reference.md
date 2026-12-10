@@ -317,6 +317,7 @@ go to stderr, so `URL=$(freepod deploy)` captures the address.
 | --- | --- |
 | `--no-gitignore` | also upload files that .gitignore excludes |
 | `--no-build` | apply .freepod.json and staged vars without building; same as `freepod apply` |
+| `--no-cache` | build from a clean state, without reusing earlier builds' layers and caches |
 
 ## `freepod git`
 

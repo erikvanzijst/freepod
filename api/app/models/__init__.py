@@ -11,6 +11,7 @@ The models are split across three modules:
                 SubscriptionStatus, and PaymentStatus enums.
   - build.py:   Build (and its Base/Create/Read variants). A build belongs to
                 a deployment, whose owner is the build's owner.
+  - build_cache.py: BuildCacheVolume -- one build cache pool slot.
   - ssh_key.py: SshKey (and its Create/Read variants). Owned by a user; one
                 a delegate added follows that delegate's selection.
   - delegation.py: DeploymentDelegation -- the deployments a delegate's
@@ -97,6 +98,7 @@ from app.models.build import (  # noqa: F401
     BuildORM,
     BuildRead,
 )
+from app.models.build_cache import BuildCacheVolumeORM  # noqa: F401
 
 from app.models.ssh_key import (  # noqa: F401
     SshKeyCreate,

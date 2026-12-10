@@ -189,3 +189,33 @@ def test_usage_bucket_namespace(monkeypatch):
 def test_feedback_email_from_env(monkeypatch):
     monkeypatch.setenv("CAELUS_FEEDBACK_EMAIL", "feedback@example.com")
     assert CaelusSettings(_env_file=None).feedback_email == "feedback@example.com"
+
+
+def test_the_build_cache_pool_is_off_by_default(monkeypatch):
+    for name in (
+        "CAELUS_BUILD_CACHE_VOLUMES", "CAELUS_BUILD_CACHE_STORAGE_CLASS",
+        "CAELUS_BUILD_CACHE_MAX_USED", "CAELUS_BUILD_CACHE_RESERVED",
+        "CAELUS_BUILD_CACHE_MIN_FREE", "CAELUS_BUILD_SEED_DEADLINE_SECONDS",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    settings = CaelusSettings(_env_file=None)
+
+    assert settings.build_cache_volumes == 0
+    assert settings.build_cache_storage_class == "local-path"
+    assert (
+        settings.build_cache_max_used, settings.build_cache_reserved, settings.build_cache_min_free
+    ) == (6_000_000_000, 2_000_000_000, 10_000_000_000)
+    assert settings.build_seed_deadline_seconds == 600
+
+
+def test_the_build_cache_pool_is_set_from_the_environment(monkeypatch):
+    monkeypatch.setenv("CAELUS_BUILD_CACHE_VOLUMES", "2")
+    monkeypatch.setenv("CAELUS_BUILD_CACHE_STORAGE_CLASS", "fast")
+    monkeypatch.setenv("CAELUS_BUILD_CACHE_MAX_USED", "8GB")
+    monkeypatch.setenv("CAELUS_BUILD_CACHE_MIN_FREE", "12000000000")
+    settings = CaelusSettings(_env_file=None)
+
+    assert settings.build_cache_volumes == 2
+    assert settings.build_cache_storage_class == "fast"
+    assert settings.build_cache_max_used == 8_000_000_000
+    assert settings.build_cache_min_free == 12_000_000_000

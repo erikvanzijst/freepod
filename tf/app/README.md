@@ -328,14 +328,24 @@ are not `privileged: true`, mount no host paths, and use no host networking.
 What actually contains a build, none of which depends on Pod Security:
 
 - rootless BuildKit, so nothing runs as real root on the node;
-- a per-build pod lifetime, so `--oci-worker-no-process-sandbox` only ever
-  exposes that same tenant's own build processes;
+- a per-build daemon, so `--oci-worker-no-process-sandbox` only ever exposes
+  that same tenant's own build processes;
+- BuildKit state on an emptyDir, or on a build cache pool volume that never
+  passes between owners
+  ([build-cache-volumes](../../openspec/specs/build-cache-volumes/spec.md));
 - `caelus-builder`, a ServiceAccount with no Role anywhere and
   `automountServiceAccountToken: false`, so there is no Kubernetes credential
   in the pod at all;
 - the NetworkPolicy below;
 - CPU/memory/ephemeral-storage limits, bounded emptyDirs, and an
   `activeDeadlineSeconds` Kubernetes enforces itself.
+
+**Build cache pool.** `build_cache_volumes` sets the pool size per workspace (0
+turns it off). The build worker creates and deletes the pool's PVCs
+(`buildkit-cache-<slot>-g<generation>`, label `caelus.dev/build-cache-slot`) and
+its seed Jobs in this namespace itself; Terraform owns none of them. Setting the
+size to 0 sends every build back to an emptyDir, and the worker then deletes
+every pool volume. `build_cache_gc` sets BuildKit's GC sizes.
 
 ### NetworkPolicy (`caelus-build-baseline`)
 

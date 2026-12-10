@@ -58,14 +58,25 @@ class FakeCluster:
         self.created: list[dict] = []
         self.deleted: list[str] = []
         self.create_error: Exception | None = None
+        self.node: str | None = "build-node-1"
+        self.node_lookups = 0
+        self.pvcs: dict[str, dict] = {}
+        self.pvc_error: Exception | None = None
+        self.deleted_pvcs: list[str] = []
+        self.released: list[str] = []
+        self.events: list[tuple[str, str]] = []
 
     # -- BuildJobClient ---------------------------------------------------
     def create_job(self, manifest: dict) -> None:
         if self.create_error is not None:
             raise self.create_error
         name = manifest["metadata"]["name"]
-        self.jobs[name] = {"metadata": {"name": name}, "status": {}}
+        self.jobs[name] = {
+            "metadata": {"name": name, "labels": dict(manifest["metadata"].get("labels", {}))},
+            "status": {},
+        }
         self.created.append(manifest)
+        self.events.append(("job", name))
 
     def get_job(self, name: str) -> dict | None:
         return self.jobs.get(name)
@@ -85,6 +96,44 @@ class FakeCluster:
 
     def read_eviction(self, build_id: str) -> str | None:
         return self.evictions.get(build_id)
+
+    def build_pool_node(self, pool: str) -> str | None:
+        self.node_lookups += 1
+        return self.node
+
+    def ensure_pvc(self, manifest: dict) -> None:
+        if self.pvc_error is not None:
+            raise self.pvc_error
+        name = manifest["metadata"]["name"]
+        existing = self.pvcs.get(name)
+        if existing is not None:
+            if existing["deleting"]:
+                raise build_jobs.PvcTerminating(name)
+            return
+        self.pvcs[name] = {"manifest": manifest, "deleting": False}
+        self.events.append(("pvc", name))
+
+    def ensure_job(self, manifest: dict) -> None:
+        if manifest["metadata"]["name"] not in self.jobs:
+            self.create_job(manifest)
+
+    def list_cache_pvcs(self) -> list:
+        return [build_jobs.ClusterObject(n, p["deleting"]) for n, p in self.pvcs.items()]
+
+    def list_seed_jobs(self) -> list:
+        return [
+            build_jobs.ClusterObject(n, False)
+            for n, j in self.jobs.items()
+            if j["metadata"].get("labels", {}).get(build_jobs.COMPONENT_LABEL) == "build-seed"
+        ]
+
+    def delete_pvc(self, name: str) -> None:
+        self.deleted_pvcs.append(name)
+        self.pvcs.pop(name, None)
+
+    def list_released_cache_pvs(self, storage_class: str, *, released_before) -> list[str]:
+        self.released_before = released_before
+        return list(self.released)
 
     # -- test helpers -----------------------------------------------------
     def complete(
@@ -142,6 +191,7 @@ def settings(signing_key):
         registry_host="cr.test.example",
         registry_token_issuer="caelus-test",
         registry_signing_private_key=registry_tokens.private_key_pem(signing_key),
+        build_node_pool="tenant",
     )
 
 
@@ -954,7 +1004,8 @@ def test_the_job_manifest_prefers_the_configured_node_pool_without_requiring_it(
 
 def test_without_a_node_pool_the_job_manifest_schedules_like_any_pod(settings):
     pod = build_job_manifest(
-        build_id=uuid4(), user_id=7, artifact_url="https://x/y", settings=settings
+        build_id=uuid4(), user_id=7, artifact_url="https://x/y",
+        settings=settings.model_copy(update={"build_node_pool": ""}),
     )["spec"]["template"]["spec"]
 
     assert "tolerations" not in pod
@@ -990,7 +1041,7 @@ def _capability(manifest, settings, key) -> dict:
     )
 
 
-def test_the_build_capability_names_exactly_six_repositories(settings, signing_key):
+def test_the_build_capability_names_exactly_five_repositories(settings, signing_key):
     build_id = uuid4()
     manifest = build_job_manifest(
         build_id=build_id, user_id=7, artifact_url="https://x/y", settings=settings
@@ -999,7 +1050,6 @@ def test_the_build_capability_names_exactly_six_repositories(settings, signing_k
 
     assert claims["access"] == [
         {"type": "repository", "name": "u/7", "actions": ["pull", "push"]},
-        {"type": "repository", "name": "cache/7", "actions": ["pull", "push"]},
         {"type": "repository", "name": "railwayapp/railpack-frontend", "actions": ["pull"]},
         {"type": "repository", "name": "railwayapp/railpack-builder", "actions": ["pull"]},
         {"type": "repository", "name": "railwayapp/railpack-runtime", "actions": ["pull"]},
@@ -1028,17 +1078,17 @@ def test_the_build_capability_outlives_the_deadline_by_the_margin(settings, sign
 
 
 def test_the_capability_names_the_repositories_the_builder_uses(settings, signing_key):
-    """build.py derives the push and cache targets on its own; the two sides
-    must agree or every push is refused."""
+    """build.py derives the push target on its own; the two sides must agree
+    or every push is refused."""
     from tests.test_builder_script import build
 
     manifest = build_job_manifest(
         build_id=uuid4(), user_id=7, artifact_url="https://x/y", settings=settings
     )
     names = {e["name"] for e in _capability(manifest, settings, signing_key)["access"]}
-    cache_repo = build.cache_ref("registry", "7").split("/", 1)[1].split(":")[0]
 
-    assert {build.image_repository("7"), cache_repo} <= names
+    assert build.image_repository("7") in names
+    assert not any(name.startswith("cache/") for name in names)
     assert build.FRONTEND_IMAGE.split("/", 1)[1].split("@")[0] in MIRRORED_REPOSITORIES
     assert build.DOCKERFILE_FRONTEND_REPO in MIRRORED_REPOSITORIES
 
@@ -1154,3 +1204,104 @@ def test_the_build_log_is_read_from_the_build_container_only(monkeypatch):
     build_jobs.KubectlBuildJobClient(namespace="b").read_log("x")
     cmd = calls[0]
     assert cmd[cmd.index("-c") + 1] == "build"
+
+
+def _node(name: str, created: str, *, ready: bool = True, unschedulable: bool = False) -> dict:
+    return {
+        "metadata": {"name": name, "creationTimestamp": created},
+        "spec": {"unschedulable": True} if unschedulable else {},
+        "status": {"conditions": [{"type": "Ready", "status": "True" if ready else "False"}]},
+    }
+
+
+def test_the_pool_node_is_the_oldest_ready_schedulable_one(monkeypatch):
+    calls = _kubectl(monkeypatch, stdout=json.dumps({"items": [
+        _node("old-cordoned", "2026-01-01T00:00:00Z", unschedulable=True),
+        _node("old-not-ready", "2026-02-01T00:00:00Z", ready=False),
+        _node("newer", "2026-04-01T00:00:00Z"),
+        _node("older", "2026-03-01T00:00:00Z"),
+    ]}))
+
+    assert build_jobs.KubectlBuildJobClient(namespace="b").build_pool_node("tenant") == "older"
+    assert calls[0][:5] == ["kubectl", "get", "nodes", "-l", f"{NODE_POOL_LABEL}=tenant"]
+
+
+def test_no_pool_node_when_none_is_ready(monkeypatch):
+    _kubectl(monkeypatch, stdout=json.dumps({"items": [_node("n", "2026-01-01T00:00:00Z", ready=False)]}))
+    assert build_jobs.KubectlBuildJobClient(namespace="b").build_pool_node("tenant") is None
+
+
+def test_a_failed_list_is_an_error_not_an_empty_pool(monkeypatch):
+    _kubectl(monkeypatch, stdout="", returncode=1)
+    with pytest.raises(RuntimeError):
+        build_jobs.KubectlBuildJobClient(namespace="b").list_cache_pvcs()
+
+
+def test_cache_volumes_and_seed_jobs_are_listed_by_label_with_their_deletion_state(monkeypatch):
+    calls = _kubectl(monkeypatch, stdout=json.dumps({"items": [
+        {"metadata": {"name": "a"}},
+        {"metadata": {"name": "b", "deletionTimestamp": "2026-12-10T00:00:00Z"}},
+    ]}))
+    client = build_jobs.KubectlBuildJobClient(namespace="b")
+
+    assert client.list_cache_pvcs() == [
+        build_jobs.ClusterObject("a", False), build_jobs.ClusterObject("b", True)
+    ]
+    client.list_seed_jobs()
+    assert calls[0][2:7] == ["pvc", "-n", "b", "-l", build_jobs.CACHE_SLOT_LABEL]
+    assert calls[1][2:7] == ["jobs", "-n", "b", "-l", "app.kubernetes.io/component=build-seed"]
+
+
+def test_a_pool_volume_is_deleted_without_waiting(monkeypatch):
+    calls = _kubectl(monkeypatch, stdout="")
+    build_jobs.KubectlBuildJobClient(namespace="b").delete_pvc("buildkit-cache-0-g2")
+    assert calls[0][:6] == ["kubectl", "delete", "pvc", "buildkit-cache-0-g2", "-n", "b"]
+    assert "--wait=false" in calls[0]
+
+
+def test_only_this_environments_settled_released_pool_volumes_are_reported(monkeypatch):
+    def pv(name, sc, ns, claim, phase, at="2026-12-10T11:00:00Z"):
+        status = {"phase": phase}
+        if at:
+            status["lastPhaseTransitionTime"] = at
+        return {
+            "metadata": {"name": name},
+            "spec": {"storageClassName": sc, "claimRef": {"namespace": ns, "name": claim}},
+            "status": status,
+        }
+
+    _kubectl(monkeypatch, stdout=json.dumps({"items": [
+        pv("mine", "local-path", "b", "buildkit-cache-0-g2", "Released"),
+        pv("failed", "local-path", "b", "buildkit-cache-1-g3", "Failed"),
+        pv("untimed", "local-path", "b", "buildkit-cache-1-g4", "Released", at=None),
+        pv("being-removed", "local-path", "b", "buildkit-cache-1-g5", "Released", at="2026-12-10T11:55:00Z"),
+        pv("bound", "local-path", "b", "buildkit-cache-0-g4", "Bound"),
+        pv("other-env", "local-path", "b-dev", "buildkit-cache-0-g2", "Released"),
+        pv("other-claim", "local-path", "b", "data-postgres-0", "Released"),
+        pv("other-class", "ceph", "b", "buildkit-cache-0-g2", "Released"),
+    ]}))
+
+    assert build_jobs.KubectlBuildJobClient(namespace="b").list_released_cache_pvs(
+        "local-path", released_before=datetime(2026, 12, 10, 11, 50, tzinfo=UTC)
+    ) == ["mine", "failed", "untimed"]
+
+
+def test_ensuring_a_volume_creates_it_only_when_absent(monkeypatch):
+    created: list[list[str]] = []
+    monkeypatch.setattr(build_jobs, "run_command", lambda cmd, **k: created.append(cmd))
+    manifest = {"metadata": {"name": "buildkit-cache-0-g2"}}
+    client = build_jobs.KubectlBuildJobClient(namespace="b")
+
+    _kubectl(monkeypatch, stdout="", returncode=1)
+    client.ensure_pvc(manifest)
+    assert len(created) == 1
+
+    _kubectl(monkeypatch, stdout=json.dumps({"metadata": {"name": "buildkit-cache-0-g2"}}))
+    client.ensure_pvc(manifest)
+    assert len(created) == 1
+
+    _kubectl(monkeypatch, stdout=json.dumps(
+        {"metadata": {"name": "buildkit-cache-0-g2", "deletionTimestamp": "2026-12-10T00:00:00Z"}}
+    ))
+    with pytest.raises(build_jobs.PvcTerminating):
+        client.ensure_pvc(manifest)

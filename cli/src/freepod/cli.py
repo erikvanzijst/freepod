@@ -445,8 +445,14 @@ def link(context: Context, deployment: Optional[str], force: bool) -> None:
     is_flag=True,
     help="apply .freepod.json and staged vars without building; same as `freepod apply`",
 )
+@click.option(
+    "--no-cache",
+    "no_cache",
+    is_flag=True,
+    help="build from a clean state, without reusing earlier builds' layers and caches",
+)
 @click.pass_obj
-def deploy(context: Context, no_gitignore: bool, no_build: bool) -> None:
+def deploy(context: Context, no_gitignore: bool, no_build: bool, no_cache: bool) -> None:
     """Build the current project and release it to its deployment.
 
     Uploads the project directory, builds an image from it and releases it
@@ -460,6 +466,9 @@ def deploy(context: Context, no_gitignore: bool, no_build: bool) -> None:
     Preflight, then pack, upload, build and release, in that order: everything
     a cheap read can refuse is refused before anything is built.
     """
+    if no_build and no_cache:
+        raise UsageError("--no-cache needs a build; it cannot be combined with --no-build")
+
     session = context.session()
     session.authenticate(interactive=False)
 
@@ -477,6 +486,7 @@ def deploy(context: Context, no_gitignore: bool, no_build: bool) -> None:
             interactive=sys.stdin.isatty(),
             build_timeout=wait_seconds(context.timeout, BUILD_WAIT_SECONDS),
             rollout_timeout=wait_seconds(context.timeout, ROLLOUT_WAIT_SECONDS),
+            no_cache=no_cache,
         )
 
     # The address is the result, and the only thing on stdout. The build log,

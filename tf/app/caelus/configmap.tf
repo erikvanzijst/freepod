@@ -51,12 +51,17 @@ resource "kubernetes_config_map" "api" {
     CAELUS_PARKING_HOST = "${kubernetes_service.api.metadata[0].name}.${var.namespace}.svc.cluster.local"
     CAELUS_PARKING_PORT = "8000"
 
-    CAELUS_ARTIFACT_MAX_BYTES  = 200 * 1024 * 1024
-    CAELUS_BUILDER_IMAGE       = var.builder_image
-    CAELUS_BUILDS_NAMESPACE    = var.builds_namespace
-    CAELUS_BUILD_MAX_IN_FLIGHT = tostring(var.build_max_in_flight)
-    CAELUS_BUILD_NODE_POOL     = var.build_node_pool
-    CAELUS_BUILD_RUNTIME_CLASS = var.build_runtime_class
+    CAELUS_ARTIFACT_MAX_BYTES        = 200 * 1024 * 1024
+    CAELUS_BUILDER_IMAGE             = var.builder_image
+    CAELUS_BUILDS_NAMESPACE          = var.builds_namespace
+    CAELUS_BUILD_MAX_IN_FLIGHT       = tostring(var.build_max_in_flight)
+    CAELUS_BUILD_CACHE_VOLUMES       = tostring(var.build_cache_volumes)
+    CAELUS_BUILD_CACHE_STORAGE_CLASS = var.build_cache_storage_class
+    CAELUS_BUILD_CACHE_RESERVED      = var.build_cache_gc.reserved
+    CAELUS_BUILD_CACHE_MAX_USED      = var.build_cache_gc.max_used
+    CAELUS_BUILD_CACHE_MIN_FREE      = var.build_cache_gc.min_free
+    CAELUS_BUILD_NODE_POOL           = var.build_node_pool
+    CAELUS_BUILD_RUNTIME_CLASS       = var.build_runtime_class
 
     CAELUS_REGISTRY_HOST         = var.registry_host
     CAELUS_REGISTRY_TOKEN_ISSUER = var.registry_token_issuer

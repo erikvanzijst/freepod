@@ -22,11 +22,11 @@ presigned artifact URL
                                                     │         │
                                                     ▼         ▼
                           ephemeral rootless buildkitd  ←──  buildctl build
+                          state: emptyDir, or the owner's pool volume
         │
         ▼
   push {registry}/u/{user_id}:{build_id}   →   digest from --metadata-file
-        │                       ▲
-        │                       └── layer cache in/out: {registry}/cache/{user_id}
+        │
         ▼
   read the pushed config back, warn if it cannot serve
         │
@@ -88,13 +88,13 @@ Newer features fail with BuildKit's own error, and the remedy is a pin bump.
 The container holds **no database, Kubernetes, or long-lived registry
 credential**. It receives two credentials, both expiring and both scoped to this
 build: a presigned URL that grants read on exactly one object, and a registry
-capability naming exactly the owner's image and cache repositories and the
-mirrored base images, which it writes into BuildKit's Docker config as
+capability naming exactly the owner's image repository and the mirrored base
+images, which it writes into BuildKit's Docker config as
 `registrytoken`
 ([registry-authorization](../../../openspec/specs/registry-authorization/spec.md)).
 It reports its result through the
-pod's termination message, so it needs no write access beyond those two
-repositories — a `DATABASE_URL` here would be a Postgres connection handed to
+pod's termination message, so it needs no write access beyond that one
+repository — a `DATABASE_URL` here would be a Postgres connection handed to
 every tenant, no subversion of this script required.
 
 ## Environment contract
@@ -104,7 +104,7 @@ The build worker sets all of these on the Job.
 | Variable                     | Required | Meaning                                                                                                                    |
 |------------------------------|----------|----------------------------------------------------------------------------------------------------------------------------|
 | `CAELUS_ARTIFACT_URL`        | yes      | Presigned GET for the project archive. Expiring, single-object.                                                            |
-| `CAELUS_USER_ID`             | yes      | The build's owner. Becomes the repository name, the frontend cache key, and the layer cache repository.                    |
+| `CAELUS_USER_ID`             | yes      | The build's owner. Becomes the repository name and the frontend cache key.                                                 |
 | `CAELUS_BUILD_ID`            | yes      | The build's id. Becomes the anchor tag, removed nightly once [retention](../../../openspec/specs/tenant-image-retention/spec.md) no longer keeps the image. |
 | `CAELUS_REGISTRY`            | yes      | The environment's registry host, e.g. `cr.freepod.eu`. The worker sets it from `registry_host`.                            |
 | `CAELUS_REGISTRY_TOKEN`      | yes      | The build's registry capability, minted by the worker and expiring shortly after the build's deadline. Never logged.       |
@@ -113,60 +113,32 @@ The build worker sets all of these on the Job.
 | `CAELUS_EXTRACTED_MAX_BYTES` | no       | Ceiling on the *extracted* tree. Default 800 MiB. This is the bound that matters: a 741-byte archive can expand to 500 KB. |
 | `CAELUS_ARCHIVE_MAX_ENTRIES` | no       | Archive entry ceiling. Default 100,000.                                                                                    |
 | `CAELUS_TERMINATION_LOG`     | no       | Default `/dev/termination-log`.                                                                                            |
+| `CAELUS_BUILDKIT_GC`         | no       | `1` when BuildKit's state is a pool volume: adds a GC policy to the daemon config and prunes to it after the build.        |
+| `CAELUS_BUILDKIT_RESERVED`, `CAELUS_BUILDKIT_MAX_USED`, `CAELUS_BUILDKIT_MIN_FREE` | no | The GC policy's sizes in bytes. |
+| `CAELUS_SEED`                | no       | `1` runs seed mode: no artifact, owner or build id; needs only the registry and its capability.                            |
 
-## The layer cache is per owner, and that is the whole design
+## BuildKit state: per build, or per owner on a pool volume
 
-BuildKit runs *inside* this pod and dies with it. Its state — content store,
-snapshots, and the frontend's dependency-install mount caches — lives on an
-emptyDir, so nothing local survives to the next build. Left alone, every build
-re-downloads and re-extracts the ~225 MB Railpack builder base before doing any
-work of its own: measured at roughly 26s of a 62s build, split about evenly
-between transfer and decompression.
+BuildKit runs inside this pod, one daemon per build. Its state (content store,
+snapshots, and the Railpack frontend's mount caches) lives either on an
+emptyDir that dies with the pod, or on a volume from the build cache pool that
+only ever holds one owner's state
+([build-cache-volumes](../../../openspec/specs/build-cache-volumes/spec.md)).
+Nothing is cached in the registry.
 
-So the cache that survives has to be a remote one. Each build imports from and
-exports to a registry cache at:
+`build-arg:cache-key` scopes the frontend's mount cache ids to the owner, the
+same boundary the volume draws.
 
-```
-{CAELUS_REGISTRY}/cache/{CAELUS_USER_ID}:latest
-```
+On a pool volume the daemon config carries a GC policy, and `build.py` runs
+`buildctl prune` to it after every build, before reporting, since the
+one-command daemon never lives long enough for its own periodic GC. The prune
+is capped at 60 s and never fails the build.
 
-**One repository per owner, never shared.** A build cache is an execution
-result keyed by a hash the tenant controls, so a cache two tenants can reach is
-not an optimization, it is a channel: poison an entry and the next tenant's
-build executes it. The ref is built in `cache_ref()` from values the platform
-supplies and nothing from inside the archive, and the registry enforces it: the
-build's capability names this repository and no other owner's. It pairs with
-`build-arg:cache-key`, which scopes the frontend's own mount cache ids the same
-way.
-
-The owner alone is enough because each environment has its own registry, so
-user 1 in dev and user 1 in prod never meet in one.
-
-Some consequences worth knowing:
-
-- **The first build for an owner has nothing to import.** BuildKit warns and
-  proceeds; there is no repository to create beforehand and nothing to repair
-  if one is deleted.
-- **A failed export never fails a build.** The image is already pushed by the
-  time the cache is written, so the export carries `ignore-error=true`: a full
-  or briefly unreachable registry costs a build its cache, not its result.
-  The flip side is that a *persistently* broken export is silent — if build
-  times stop improving, look for `error: failed to solve: ... exporting cache`
-  in the build log rather than assuming the cache is working.
-- **`mode=max` is deliberate.** The expensive step is dependency installation,
-  whose result never reaches the runtime image. `mode=min` records only the
-  final image's layers and would leave that step re-running every time.
-- **It costs registry disk**, on the registry's volume on the cluster node,
-  and it grows per owner with every distinct dependency set. There is no
-  eviction policy yet: `mode=max` under one moving tag means each export
-  unreferences the previous one's blobs, which the registry's garbage
-  collection reclaims at its nightly restart, but nothing bounds a single
-  owner's working set. Worth watching before the owner count grows.
-- **Emptying `cache/{user_id}` is always safe** — it forces the next build cold
-  and nothing needs recreating.
-- **The cache shares the registry with the images.** That is what lets a cache
-  hit be mounted across repositories at push time instead of pulled down and
-  sent back up.
+**Seed mode** (`CAELUS_SEED=1`) fills a fresh pool volume before any tenant
+uses it: it builds the static site under `seed/site` through the Railpack
+frontend and the Dockerfile under `seed/dockerfile` through the pinned
+Dockerfile frontend, pushes nothing, and prunes. Its capability reads the
+mirrored repositories and nothing else.
 
 ## Untrusted input handling
 
@@ -240,10 +212,8 @@ message stays under Kubernetes' 4 KiB limit.
 ## Pulls from ghcr.io go through the environment's registry
 
 Before a build runs a line of the tenant's own code it pulls the Railpack
-frontend, builder and runtime images. With BuildKit's state on an emptyDir none
-of that is ever reused — measured on a 62s build, materializing the 225 MB
-builder base alone took ~26s, split roughly evenly between transfer and
-decompression.
+frontend, builder and runtime images. A build on an emptyDir, or on a pool
+volume nothing has seeded, fetches and unpacks all of them.
 
 The ephemeral daemon is therefore configured with the environment's registry as
 a **mirror for ghcr.io** (`buildkitd_config` in `build.py`, written at startup

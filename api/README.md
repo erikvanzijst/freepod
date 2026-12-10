@@ -563,8 +563,11 @@ keys. Spec:
 Rationale:
 [authenticated-tenant-registry](../openspec/changes/archive/2026-09-14-authenticated-tenant-registry/design.md)
 
-The layer cache (one repository per owner), the ghcr.io mirror, and the node
-prerequisite are operational: the reasoning and the failure modes live in
+BuildKit's state lives on an emptyDir, or on a volume from the build cache
+pool (`app/services/build_cache.py`,
+[build-cache-volumes](../openspec/specs/build-cache-volumes/spec.md)). The
+ghcr.io mirror and the node prerequisite are operational: the reasoning and the
+failure modes live in
 [`products/custom/builder/README.md`](../products/custom/builder/README.md).
 
 Spec: [build-api](../openspec/specs/build-api/spec.md),

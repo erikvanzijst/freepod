@@ -838,6 +838,7 @@ def deploy(
     out: Optional[IO[bytes]] = None,
     store: Optional[httpx.Client] = None,
     echo: Callable[[str], None] = _log,
+    no_cache: bool = False,
 ) -> str:
     """Preflight, pack, upload, build, release. Returns the live address.
 
@@ -875,6 +876,7 @@ def deploy(
             timeout=build_timeout,
             quiet=quiet,
             echo=echo,
+            no_cache=no_cache,
         )
 
     echo(f"Built {built.image.rpartition('@')[2]}.")
