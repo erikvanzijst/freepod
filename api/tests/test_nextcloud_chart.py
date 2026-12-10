@@ -87,6 +87,15 @@ def test_php_runs_without_the_jit(tmp_path):
     assert mounts["/usr/local/etc/php/conf.d/zz-freepod.ini"]["subPath"] == "zz-freepod.ini"
 
 
+def test_apache_redirects_keep_https(tmp_path):
+    docs = _render(tmp_path, {})
+    apache = next(d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "t-apache")
+    mounts = {m["mountPath"]: m for m in _nextcloud(docs)["volumeMounts"]}
+
+    assert apache["data"]["000-default.conf"].count("ServerName https://cloud.example.test") == 2
+    assert mounts["/etc/apache2/sites-available/000-default.conf"]["subPath"] == "000-default.conf"
+
+
 def test_the_catalog_asks_for_the_password_only_without_sso():
     schema = yaml.safe_load(CATALOG.read_text())["template"]["values_schema"]
     prop = schema["properties"][VAR]

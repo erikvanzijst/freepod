@@ -15,7 +15,7 @@ through values: [Sign in with Freepod](#sign-in-with-freepod) and
 | PostgreSQL  | StatefulSet `<release>-postgresql` on `postgres:17-alpine` + headless Service + Secret `<release>-db` (auto-generated password); data on PVC `data-<release>-postgresql-0`                                                                                                                                                                                                                                                                                                                                 |
 | Data        | PVC `<release>-data` (plan-sized), mounted into the app via subPaths (`html`, `data`, `config`, `custom_apps`, `themes`, `tmp`)                                                                                                                                                                                                                                                                                                                                                                            |
 | App secrets | Secret `<release>-app` (admin username + SMTP); Secret `<release>-admin` (generated admin password, standalone installs and SSO only — see [Admin password](#admin-password))                                                                                                                                                                                                                                                                                         |
-| App config  | ConfigMap `<release>-config` (non-secret env via `envFrom`) + ConfigMap `<release>-hooks` (`before-starting` entrypoint hooks: `apps.sh` installs Calendar and Contacts, see [Calendar and Contacts](#calendar-and-contacts); `db-maintenance.sh` runs `occ db:add-missing-indices/columns/primary-keys` and `occ maintenance:repair --include-expensive` after each upgrade, clearing the "missing indices" and "mimetype migrations available" admin warnings, and rewrites the persisted `trusted_domains` from `NEXTCLOUD_TRUSTED_DOMAINS` so a hostname change takes effect — the image applies that variable at install time only) + ConfigMap `<release>-apache` (`hsts.conf` so Nextcloud's server-side HTTP-headers check sees HSTS; edge Traefik still owns the browser-facing header) |
+| App config  | ConfigMap `<release>-config` (non-secret env via `envFrom`) + ConfigMap `<release>-hooks` (`before-starting` entrypoint hooks: `apps.sh` installs Calendar and Contacts, see [Calendar and Contacts](#calendar-and-contacts); `db-maintenance.sh` runs `occ db:add-missing-indices/columns/primary-keys` and `occ maintenance:repair --include-expensive` after each upgrade, clearing the "missing indices" and "mimetype migrations available" admin warnings, and rewrites the persisted `trusted_domains` from `NEXTCLOUD_TRUSTED_DOMAINS` so a hostname change takes effect — the image applies that variable at install time only) + ConfigMap `<release>-apache` (`hsts.conf` so Nextcloud's server-side HTTP-headers check sees HSTS, edge Traefik still owning the browser-facing header; `000-default.conf`, the image's default vhost with `ServerName https://<host>`, so Apache's own `/.well-known/caldav` and `carddav` redirects keep https behind the edge) |
 | Ingress     | `<release>-ingress` (per-deployment TLS via `caelus.ingress.tls`)                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | File access | Service `<release>-ssh` only (`ssh-sidecar`); session rooted at `volume:/data`, the `data` subPath alone — the PVC root also holds `config/config.php`                                                                                                                                                                                                                                                                                                                                                                                                       |
 
@@ -93,6 +93,24 @@ accounts are named after Freepod subjects and have no passwords, and
 Nextcloud's own accounts cannot sign in through Freepod. A release counts as
 SSO while it holds `<release>-freepod-app`, so a release from the catalog chart
 counts as having its own accounts. A fresh install takes either.
+
+### Desktop and mobile clients
+
+A CalDAV, CardDAV or WebDAV client such as Thunderbird cannot sign in through
+Freepod, and an SSO account has no password. The client authenticates with a
+Nextcloud app password instead: under Personal settings → Security → Devices &
+sessions, name the device and choose **Create new app password**. The dialog
+shows the login to use with it, which is the account's Freepod subject, not an
+email address.
+
+![Nextcloud's New app password dialog, showing the login and the generated password](images/app-password.webp)
+
+In Thunderbird's "New Calendar → On the Network" dialog, enter that login as
+the username and the instance's address as the location, then paste the app
+password when Thunderbird asks for it. Discovery from the bare hostname follows
+`/.well-known/caldav`; the full endpoint, `https://<host>/remote.php/dav/`,
+works too. Each device should get its own app password, so it can be revoked
+on its own, and removing someone from the access list revokes all of theirs.
 
 If sign-in ever breaks, the way in is `occ user:enable admin`, then
 `/login?direct=1` with the password from `<release>-admin`. The next start
