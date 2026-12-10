@@ -29,7 +29,7 @@ variable "build_cache_volumes" {
   type        = map(number)
   default = {
     default = 2
-    prod    = 0
+    prod    = 4
   }
 }
 
