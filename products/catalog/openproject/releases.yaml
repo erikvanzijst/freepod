@@ -1,3 +1,13 @@
+- version: "18.0.2"
+  notes: |-
+    A maintenance release with four security fixes and a batch of bug fixes.
+
+    - Jira imports run at full speed again, and importing relations no longer fails partway
+    - The editor behaves: the cursor stays put when choosing a heading, and the save and cancel buttons work on the first try on iOS Safari
+    - Mentions work again on iOS
+    - Changing a work package's type and status in one step now follows the project's workflow rules
+    - Menus and buttons no longer get cut off near the edge of the window
+    - Sessions now expire after 15 minutes of inactivity; admins can disable this or set another time in the administration settings
 - version: "18.0.1"
   notes: |-
     A maintenance release with a few bug fixes.
