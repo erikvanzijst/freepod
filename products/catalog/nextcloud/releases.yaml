@@ -1,3 +1,13 @@
+- version: "35.0.4"
+  notes: |-
+    A bug-fix release for Nextcloud 35.
+
+    - "Remember me" keeps you signed in longer, and old sign-in records clean themselves up
+    - Files are locked only while someone is editing them, so you can rename, move and delete files nobody else is editing
+    - Calendars and address books follow the same sharing rules as files
+    - Calendar reminders and recurring events behave more reliably
+    - Sharing suggestions no longer offer disabled accounts
+    - Fixes for settings that wouldn't save, comments and federation
 - version: "35.0.3-1"
   notes: |-
     Nextcloud now comes with Euro-Office, and you can sign in with your Freepod account.
