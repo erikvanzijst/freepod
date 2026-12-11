@@ -82,7 +82,6 @@ def _new_row(slot: int) -> dict:
         "next_generation": 2,
         "generation": 0,
         "spare_generation": 1,
-        "owner_id": None,
         "deployment_id": None,
         "clean": False,
         "retired": False,
@@ -144,7 +143,7 @@ def _choose(
     own = [r for r in free if r.deployment_id == deployment_id]
     if own:
         return own[0]
-    stateless = [r for r in free if r.owner_id is None]
+    stateless = [r for r in free if r.deployment_id is None]
     if stateless:
         return sorted(stateless, key=lambda r: (not r.clean, r.slot))[0]
     if free:
@@ -156,7 +155,6 @@ def lease(
     session: Session,
     build: BuildORM,
     *,
-    owner_id: int,
     settings: CaelusSettings,
     now: datetime,
 ) -> Lease | None:
@@ -173,11 +171,11 @@ def lease(
         return None
 
     reused = row.clean and (
-        row.owner_id is None or (row.owner_id == owner_id and not build.no_cache)
+        row.deployment_id is None
+        or (row.deployment_id == build.deployment_id and not build.no_cache)
     )
     if not reused:
         _advance(row)
-    row.owner_id = owner_id
     row.deployment_id = build.deployment_id
     row.last_used_at = _naive(now)
     row.clean = False
@@ -249,7 +247,6 @@ def _reconcile_rows(session: Session, settings: CaelusSettings, result: SweepRes
             if not row.retired:
                 row.generation = row.mint()
                 _replace_spare(row)
-                row.owner_id = None
                 row.deployment_id = None
                 row.clean = False
                 row.retired = True
@@ -259,7 +256,6 @@ def _reconcile_rows(session: Session, settings: CaelusSettings, result: SweepRes
         if row.slot not in busy and _held_by_deleted_deployment(session, row):
             seeded = row.spare_state == SPARE_SEEDED
             _advance(row)
-            row.owner_id = None
             row.deployment_id = None
             row.clean = seeded
             result.reclaimed.append(row.slot)

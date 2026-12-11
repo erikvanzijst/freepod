@@ -4,7 +4,7 @@
 
 Builds keep BuildKit's state on a pool of node-local volumes, so that a deployment's next
 build reuses its base images and earlier steps instead of rebuilding them from nothing,
-without letting any state pass from one owner to another.
+without letting any state pass from one deployment to another.
 
 ## Requirements
 
@@ -42,10 +42,11 @@ the free volume whose last use is oldest.
 - **WHEN** an owner builds two deployments alternately and an older volume of a different owner is free
 - **THEN** each deployment keeps reusing its own volume, and the older volume is the one reclaimed
 
-### Requirement: State never passes between owners
-A volume that held one owner's state SHALL NOT be given to a build of another owner. When
-the volume chosen last held another owner's state, the build SHALL instead be given a new
-volume that no tenant build has mounted, and the previous volume SHALL be deleted.
+### Requirement: State never passes between deployments
+A volume that held one deployment's state SHALL NOT be given to a build of another
+deployment, whether of another owner or of the same owner. When the volume chosen last held
+another deployment's state, the build SHALL instead be given a new volume that no tenant
+build has mounted, and the previous volume SHALL be deleted.
 
 #### Scenario: Another owner's volume is replaced, not reused
 - **WHEN** the volume chosen for a build last held a different owner's state
@@ -55,9 +56,9 @@ volume that no tenant build has mounted, and the previous volume SHALL be delete
 - **WHEN** a replaced volume is deleted
 - **THEN** its contents are removed by the platform outside any build sandbox, not by code running in a build
 
-#### Scenario: Volumes of one owner's deployments are shared
+#### Scenario: One owner's deployments do not share a volume
 - **WHEN** the volume chosen last held state of a different deployment of the same owner
-- **THEN** the build reuses that volume as it is
+- **THEN** the build runs on a new volume, and the previous volume is deleted
 
 ### Requirement: A volume is reused only after a clean finish
 A volume SHALL be reused only if the last build on it ended with the build container
@@ -164,16 +165,12 @@ threshold.
 - **THEN** garbage collection reclaims state until the threshold is met or only the reserved minimum remains
 
 ### Requirement: A deleted deployment's state is removed
-When a deployment is deleted, every pool volume that any build of that deployment ran on,
-since the volume was provisioned, SHALL be deleted once no build is using it.
+When a deployment is deleted, every pool volume holding its state SHALL be deleted once no
+build is using it.
 
 #### Scenario: Sources do not outlive their deployment
 - **WHEN** a deployment is deleted and a pool volume still holds its last build's state
 - **THEN** that volume is deleted and its slot gets a new volume
-
-#### Scenario: A sibling deployment's reuse does not keep the state alive
-- **WHEN** a deployment is deleted after another deployment of the same owner reused the volume its build ran on
-- **THEN** that volume is deleted all the same
 
 ### Requirement: A build can be run without the volume cache
 A build requested without cache SHALL run on a new volume holding no state from any earlier

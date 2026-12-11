@@ -25,7 +25,6 @@ class BuildCacheVolumeORM(SQLModel, table=True):
     next_generation: int = Field(sa_column=Column(Integer(), nullable=False))
     generation: int = Field(sa_column=Column(Integer(), nullable=False))
     spare_generation: int = Field(sa_column=Column(Integer(), nullable=False))
-    owner_id: Optional[int] = Field(default=None, sa_column=Column(Integer(), nullable=True))
     deployment_id: Optional[UUID] = Field(default=None, sa_column=Column(Uuid(), nullable=True))
     last_used_at: Optional[datetime] = Field(
         default=None, sa_column=Column(DateTime(), nullable=True)

@@ -247,7 +247,6 @@ def _claim_next_build(
         build_cache.lease(
             session,
             build,
-            owner_id=build_service.build_owner_id(session, build),
             settings=settings,
             now=now,
         )

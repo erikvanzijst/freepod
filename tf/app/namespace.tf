@@ -34,8 +34,8 @@ resource "kubernetes_namespace" "login" {
 #   - a per-build daemon, so `--oci-worker-no-process-sandbox` only ever
 #     exposes that same tenant's own build processes;
 #   - BuildKit state on an emptyDir, or on a build cache pool volume that only
-#     ever holds one owner's state and is deleted by the platform, outside any
-#     build, before another owner's build could get it;
+#     ever holds one deployment's state and is deleted by the platform, outside
+#     any build, before another deployment's build could get it;
 #   - a NetworkPolicy that denies all ingress and every internal destination;
 #   - no database, Kubernetes, or long-lived registry credential in the pod;
 #   - resource limits and an activeDeadlineSeconds. Pool volumes have no quota;

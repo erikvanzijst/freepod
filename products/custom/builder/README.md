@@ -117,17 +117,16 @@ The build worker sets all of these on the Job.
 | `CAELUS_BUILDKIT_RESERVED`, `CAELUS_BUILDKIT_MAX_USED`, `CAELUS_BUILDKIT_MIN_FREE` | no | The GC policy's sizes in bytes. |
 | `CAELUS_SEED`                | no       | `1` runs seed mode: no artifact, owner or build id; needs only the registry and its capability.                            |
 
-## BuildKit state: per build, or per owner on a pool volume
+## BuildKit state: per build, or per deployment on a pool volume
 
 BuildKit runs inside this pod, one daemon per build. Its state (content store,
 snapshots, and the Railpack frontend's mount caches) lives either on an
 emptyDir that dies with the pod, or on a volume from the build cache pool that
-only ever holds one owner's state
+only ever holds one deployment's state
 ([build-cache-volumes](../../../openspec/specs/build-cache-volumes/spec.md)).
 Nothing is cached in the registry.
 
-`build-arg:cache-key` scopes the frontend's mount cache ids to the owner, the
-same boundary the volume draws.
+`build-arg:cache-key` scopes the frontend's mount cache ids to the owner.
 
 On a pool volume the daemon config carries a GC policy, and `build.py` runs
 `buildctl prune` to it after every build, before reporting, since the

@@ -86,7 +86,7 @@ A build may wait in a queue before it starts.
 
 ## Build cache
 
-A build keeps the state it leaves behind: base images, the results of steps, and package-manager caches. The next build of the same deployment usually starts from that state, so steps whose inputs did not change are not run again. The cache belongs to your account and is never shared with another account. A build that finds no cache available starts from scratch and takes longer, and the cache of a deleted deployment is removed.
+A build keeps the state it leaves behind: base images, the results of steps, and package-manager caches. The next build of the same deployment usually starts from that state, so steps whose inputs did not change are not run again. Each deployment has its own cache, never shared with another deployment, not even another one of yours. A build that finds no cache available starts from scratch and takes longer, and the cache of a deleted deployment is removed.
 
 To build from a clean state, for example when a cached step's result is wrong:
 

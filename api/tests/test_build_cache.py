@@ -73,7 +73,7 @@ def _start(session, deployment, settings, *, no_cache=False, now=T0) -> BuildORM
     )
     session.add(build)
     session.flush()
-    build_cache.lease(session, build, owner_id=deployment.user_id, settings=settings, now=now)
+    build_cache.lease(session, build, settings=settings, now=now)
     session.commit()
     session.refresh(build)
     return build
@@ -178,7 +178,7 @@ def test_two_projects_of_one_owner_do_not_evict_each_other(db_session, pool):
     assert seen[first.id] != seen[second.id]
 
 
-def test_a_volume_passes_between_one_owners_deployments_as_it_is(db_session, pool):
+def test_one_owners_other_deployment_gets_a_new_volume(db_session, pool):
     settings = pool(1)
     first = _deployment(db_session)
     built = _start(db_session, first, settings)
@@ -186,7 +186,8 @@ def test_a_volume_passes_between_one_owners_deployments_as_it_is(db_session, poo
 
     sibling = _start(db_session, _sibling(db_session, first), settings)
 
-    assert _pvc(sibling) == _pvc(built)
+    assert sibling.cache_slot == built.cache_slot
+    assert _pvc(sibling) != _pvc(built)
 
 
 def test_another_owners_volume_is_replaced(db_session, pool):
@@ -198,7 +199,7 @@ def test_another_owners_volume_is_replaced(db_session, pool):
 
     assert mine.cache_slot == theirs.cache_slot
     assert _pvc(mine) != _pvc(theirs)
-    assert _row(db_session).owner_id == db_session.get(DeploymentORM, mine.deployment_id).user_id
+    assert _row(db_session).deployment_id == mine.deployment_id
 
 
 def test_a_dirty_volume_is_replaced_even_for_its_own_deployment(db_session, pool):
@@ -280,7 +281,7 @@ def test_no_cache_keeps_a_volume_that_holds_no_tenant_state(db_session, pool):
     first = _start(db_session, _deployment(db_session), settings)
     _end(db_session, first)
     row = _row(db_session)
-    row.owner_id, row.deployment_id, row.clean = None, None, True
+    row.deployment_id, row.clean = None, True
     db_session.add(row)
     db_session.commit()
 
@@ -584,7 +585,7 @@ def test_a_deleted_deployments_volume_is_reclaimed(db_session, cluster, pool, st
 
     row = _row(db_session)
     assert result.reclaimed == [0]
-    assert (row.owner_id, row.deployment_id, row.clean) == (None, None, False)
+    assert (row.deployment_id, row.clean) == (None, False)
     assert row.generation != build.cache_generation
     assert cluster.deleted_pvcs == [_pvc(build)]
 
@@ -601,30 +602,15 @@ def test_a_reclaimed_slot_takes_its_seeded_spare_as_clean(db_session, cluster, p
     _sweep(db_session, cluster, settings)
 
     row = _row(db_session)
-    assert (row.generation, row.clean, row.owner_id) == (spare, True, None)
+    assert (row.generation, row.clean, row.deployment_id) == (spare, True, None)
     assert row.spare_state == SPARE_PENDING
-
-
-def test_a_siblings_reuse_does_not_keep_a_deleted_deployments_state(db_session, cluster, pool):
-    settings = pool(1)
-    _quiet(cluster)
-    first = _deployment(db_session)
-    built = _start(db_session, first, settings)
-    _end(db_session, built)
-    _end(db_session, _start(db_session, _sibling(db_session, first), settings))
-    _delete(db_session, first)
-
-    _sweep(db_session, cluster, settings)
-
-    assert _row(db_session).generation != built.cache_generation
 
 
 def test_a_busy_slot_is_reclaimed_only_once_free(db_session, cluster, pool):
     settings = pool(1)
     _quiet(cluster)
     first = _deployment(db_session)
-    _end(db_session, _start(db_session, first, settings))
-    running = _start(db_session, _sibling(db_session, first), settings)
+    running = _start(db_session, first, settings)
     _delete(db_session, first)
 
     assert _sweep(db_session, cluster, settings).reclaimed == []
@@ -670,7 +656,7 @@ def test_shrinking_retires_a_slot_once_and_deletes_its_volumes(db_session, clust
 
     assert first.retired == [1] and second.retired == []
     assert _row(db_session, 1).next_generation == retired.next_generation
-    assert retired.retired and retired.owner_id is None and retired.spare_state == SPARE_PENDING
+    assert retired.retired and retired.deployment_id is None and retired.spare_state == SPARE_PENDING
     assert _pvc(builds[1]) in cluster.deleted_pvcs
     assert _pvc(builds[0]) in cluster.pvcs
 
@@ -846,17 +832,16 @@ def test_a_seeding_spare_of_a_retired_slot_loses_its_job_and_volume(db_session, 
 
 
 # ---------------------------------------------------------------------------
-# No name ever reaches two owners
+# No name ever reaches two deployments
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("seed", range(4))
-def test_random_histories_never_share_a_volume_between_owners(db_session, cluster, settings, seed):
+def test_random_histories_never_share_a_volume_between_deployments(db_session, cluster, settings, seed):
     rnd = random.Random(seed)
     owners = [_deployment(db_session) for _ in range(3)]
     deployments = owners + [_sibling(db_session, d) for d in owners]
-    named_owner: dict[str, set[int]] = {}
-    seeded_names: set[str] = set()
+    named_for: dict[str, set] = {}
     running: list[BuildORM] = []
     size = 2
     now = T0
@@ -886,8 +871,8 @@ def test_random_histories_never_share_a_volume_between_owners(db_session, cluste
                 name = _pvc(build)
                 if name not in cluster.pvcs:
                     _provision(cluster, name)
-                named_owner.setdefault(name, set()).add(deployment.user_id)
-                assert name not in seeded_names or len(named_owner[name]) == 1
+                named_for.setdefault(name, set()).add(deployment.id)
+                assert len(named_for[name]) == 1
                 running.append(build)
         elif op == "finish" and running:
             build = running.pop(rnd.randrange(len(running)))
@@ -899,8 +884,7 @@ def test_random_histories_never_share_a_volume_between_owners(db_session, cluste
                 if not cluster.jobs[name]["status"]:
                     _finish_seed(cluster, name)
                     pvc = cache_pvc_name(*map(int, name.removeprefix("caelus-seed-").split("-g")))
-                    assert pvc not in named_owner, "a seed wrote into a tenant's volume"
-                    seeded_names.add(pvc)
+                    assert pvc not in named_for, "a seed wrote into a tenant's volume"
         elif op == "delete":
             deployment = rnd.choice(deployments)
             _delete(db_session, deployment)
@@ -909,7 +893,6 @@ def test_random_histories_never_share_a_volume_between_owners(db_session, cluste
 
         assert not (keep() & set(cluster.deleted_pvcs)), "a deleted volume's name came back"
 
-    assert all(len(o) == 1 for o in named_owner.values())
 
 
 # ---------------------------------------------------------------------------
