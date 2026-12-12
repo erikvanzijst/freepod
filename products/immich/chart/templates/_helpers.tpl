@@ -28,12 +28,11 @@ app.kubernetes.io/controller: main
 {{- end -}}
 
 {{/*
-Resolved image tag for the immich app containers: explicit image.tag wins,
-otherwise the chart appVersion. Centralised so server + machine-learning never
-drift apart.
+Resolved image tag for the immich app containers. Centralized so server +
+machine-learning never drift apart.
 */}}
 {{- define "immich.appTag" -}}
-{{- .Values.image.tag | default .Chart.AppVersion -}}
+{{- required "image.tag is required" .Values.image.tag -}}
 {{- end -}}
 
 {{- define "immich.podLabels" -}}

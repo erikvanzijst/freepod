@@ -42,7 +42,6 @@ DATASTORES = {
     "lemmy": {"lemmy/templates/postgres.yaml"},
     "mattermost": {"mattermost/templates/postgresql.yaml"},
     "nextcloud": {"nextcloud/templates/postgres.yaml"},
-    "nextcloud-sso": {"nextcloud-sso/templates/postgres.yaml"},
     "openproject": {
         "openproject/templates/postgres.yaml",
         "openproject/templates/memcached.yaml",
@@ -61,7 +60,15 @@ MINIMUM_VALUES = {
     },
     "appstudio": {"auth.enabled": "true", "auth.access": "listed"},
     "mattermost": {"caelus.plan.storageSize": "1Gi"},
-    "vaultwarden": {"host": "v.example.test", "caelus.owner.email": "owner@example.test"},
+    "vaultwarden": {"host": "v.example.test", "caelus.owner.email": "owner@example.test", "image.tag": "test"},
+    "bookstack": {"image.tag": "test"},
+    "discourse": {"image.tag": "test"},
+    "docmost": {"image.tag": "test"},
+    "immich": {"image.tag": "test"},
+    "lemmy": {"image.tag": "test"},
+    "nextcloud": {"image.tag": "test"},
+    "openproject": {"image.tag": "test"},
+    "photoprism": {"image.tag": "test"},
 }
 
 # Charts with SFTP require the platform's public key, which the reconciler

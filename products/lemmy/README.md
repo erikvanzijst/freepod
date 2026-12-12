@@ -178,13 +178,15 @@ backup.
 ```bash
 helm upgrade --install lemmy products/lemmy/chart \
   --namespace lemmy --create-namespace \
+  --set image.tag=<tag> \
   --set host=lemmy.example.com \
   --set siteName="Example"
 ```
 
-`image.tag` and `ui.image.tag` default to `<appVersion>`. Set `smtp.*` for a real
-deployment; leave `smtp.host` empty to disable mail, which also disables email
-verification and password resets.
+`image.tag` is required: pass the tag the catalog pins at
+`template.system_values.image.tag`; `ui.image.tag` defaults to it. Set `smtp.*`
+for a real deployment; leave `smtp.host` empty to disable mail, which also
+disables email verification and password resets.
 
 Verify federation is routed correctly — this is the check that catches a broken
 proxy, and the one a browser will never fail for you:

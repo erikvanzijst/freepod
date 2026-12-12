@@ -4,8 +4,7 @@ description: >-
   Self-contained Freepod chart for BookStack. Renders the full deployment
   (bookstack, mysql) directly.
 type: application
-version: 0.3.1
-appVersion: "26.12.0"
+version: 0.3.2
 keywords:
   - bookstack
   - wiki
