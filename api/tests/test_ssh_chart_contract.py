@@ -67,7 +67,6 @@ EXTRA_VALUES: dict[str, dict[str, str]] = {
     "immich": {"image.tag": "test"},
     "lemmy": {"image.tag": "test"},
     "nextcloud": {"image.tag": "test"},
-    "nextcloud-sso": {"image.tag": "test"},
     "openproject": {"image.tag": "test"},
     "photoprism": {"image.tag": "test"},
 }
@@ -93,7 +92,6 @@ SESSION_ROOTS: dict[str, str | None] = {
     "mattermost": "volume:/data",
     "naas": None,
     "nextcloud": "volume:/data",
-    "nextcloud-sso": "volume:/data",
     "openproject": "volume:/assets",
     "photoprism": "volume:/originals",
     "vaultwarden": "volume:/data",

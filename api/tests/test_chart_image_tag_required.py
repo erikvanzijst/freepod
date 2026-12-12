@@ -21,7 +21,6 @@ CHARTS = [
     "immich",
     "lemmy",
     "nextcloud",
-    "nextcloud-sso",
     "openproject",
     "photoprism",
     "vaultwarden",

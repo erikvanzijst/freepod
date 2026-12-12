@@ -42,7 +42,6 @@ DATASTORES = {
     "lemmy": {"lemmy/templates/postgres.yaml"},
     "mattermost": {"mattermost/templates/postgresql.yaml"},
     "nextcloud": {"nextcloud/templates/postgres.yaml"},
-    "nextcloud-sso": {"nextcloud-sso/templates/postgres.yaml"},
     "openproject": {
         "openproject/templates/postgres.yaml",
         "openproject/templates/memcached.yaml",
@@ -68,7 +67,6 @@ MINIMUM_VALUES = {
     "immich": {"image.tag": "test"},
     "lemmy": {"image.tag": "test"},
     "nextcloud": {"image.tag": "test"},
-    "nextcloud-sso": {"image.tag": "test"},
     "openproject": {"image.tag": "test"},
     "photoprism": {"image.tag": "test"},
 }
