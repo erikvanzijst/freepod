@@ -281,6 +281,7 @@ _XDIST_GROUPS = {
         "test_appstudio_chart",
         "test_bookstack_chart",
         "test_chart_hook_ban",
+        "test_chart_image_tag_required",
         "test_chart_release_label_contract",
         "test_chart_stopped_render",
         "test_chart_rollout_strategy",
