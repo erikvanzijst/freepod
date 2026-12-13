@@ -93,6 +93,7 @@ SESSION_ROOTS: dict[str, str | None] = {
     "naas": None,
     "nextcloud": "volume:/data",
     "openproject": "volume:/assets",
+    "peertube": "volume:/data",
     "photoprism": "volume:/originals",
     "vaultwarden": "volume:/data",
 }
