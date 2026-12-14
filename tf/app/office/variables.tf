@@ -33,12 +33,12 @@ variable "utils_image" {
 
 variable "postgres_image" {
   type    = string
-  default = "postgres:17.6-alpine@sha256:ef257d85f76e48da1c64832459b59fcaba1a4dac97bf5d7450c77753542eee94"
+  default = "postgres:17.12-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67"
 }
 
 variable "rabbitmq_image" {
   type    = string
-  default = "rabbitmq:4.1.4-alpine@sha256:b736d649308e1b3e1a116c3f36986b605ee3d03e88f10166be2900083d2e63f2"
+  default = "rabbitmq:4.4.1-alpine@sha256:b88d9adc356e6b754d0e22610752aec36b9f79f472ed3bdc6b99fc7e898dca1b"
 }
 
 variable "sidecar_image" {
