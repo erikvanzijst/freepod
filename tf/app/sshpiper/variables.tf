@@ -17,7 +17,7 @@ variable "external_ips" {
 variable "sshpiper_image" {
   description = "sshpiperd image; keep the tag in sync with the plugin.proto vendored in daemons/ssh-auth/proto"
   type        = string
-  default     = "farmer1992/sshpiperd:v1.6.1"
+  default     = "farmer1992/sshpiperd:v1.6.4"
 }
 
 variable "rbac_name" {

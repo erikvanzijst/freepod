@@ -4,7 +4,7 @@ variable "namespace" {
 
 variable "image" {
   type    = string
-  default = "haproxy:3.4.8-alpine"
+  default = "haproxy:3.4.9-alpine"
 }
 
 variable "firewall_image" {

@@ -16,7 +16,7 @@ variable "garage_image" {
 variable "kubectl_image" {
   description = "Image for the provisioning Job. Must provide curl, jq and kubectl."
   type        = string
-  default     = "alpine/k8s:1.31.1"
+  default     = "alpine/k8s:1.37.4"
 }
 
 variable "storage_class" {

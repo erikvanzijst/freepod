@@ -35,5 +35,5 @@ variable "schedule" {
 variable "image" {
   description = "curl image the probes run."
   type        = string
-  default     = "curlimages/curl:8.23.0"
+  default     = "curlimages/curl:8.24.0"
 }
