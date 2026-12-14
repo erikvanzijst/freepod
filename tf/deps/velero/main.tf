@@ -84,11 +84,11 @@ resource "helm_release" "velero" {
 
   values = [
     yamlencode({
-      image = { tag = "v1.18.4" }
+      image = { tag = "v1.19.0" }
 
       initContainers = [{
         name         = "velero-plugin-for-aws"
-        image        = "velero/velero-plugin-for-aws:v1.14.4"
+        image        = "velero/velero-plugin-for-aws:v1.15.0"
         volumeMounts = [{ mountPath = "/target", name = "plugins" }]
       }]
 
@@ -281,7 +281,7 @@ resource "kubernetes_cron_job_v1" "cleanup" {
 
             container {
               name    = "cleanup"
-              image   = "alpine/k8s:1.34.13"
+              image   = "alpine/k8s:1.37.4"
               command = ["bash", "/script/cleanup.sh"]
 
               env {
