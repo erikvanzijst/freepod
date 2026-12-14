@@ -69,6 +69,18 @@ RUN apt-get update -y && \
     apt-get update -y && \
     apt-get install -y --no-install-recommends nodejs && \
     rm -rf /var/lib/apt/lists/*
+# AMD publishes no Debian suite; its Debian 13 instructions use the noble repo.
+ARG ROCM_VERSION=7.2.4
+RUN wget -qO- https://repo.radeon.com/rocm/rocm.gpg.key | gpg --dearmor -o /etc/apt/keyrings/rocm.gpg && \
+    echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/rocm.gpg] https://repo.radeon.com/rocm/apt/${ROCM_VERSION} noble main" > /etc/apt/sources.list.d/rocm.list && \
+    printf 'Package: *\nPin: release o=repo.radeon.com\nPin-Priority: 600\n' > /etc/apt/preferences.d/rocm-pin-600 && \
+    apt-get update -y && \
+    apt-get install -y --no-install-recommends \
+      rocm-hip-runtime \
+      rocm-hip-runtime-dev \
+      rocminfo \
+      rocm-smi-lib && \
+    rm -rf /var/lib/apt/lists/*
 RUN groupadd --gid 968 -f docker && usermod -aG docker vscode
 RUN npm i -g @openai/codex
 RUN npm i -g @qwen-code/qwen-code@latest
@@ -80,7 +92,7 @@ RUN printf 'export PATH=/usr/local/go/bin:$HOME/go/bin:$PATH\n' \
       > /etc/profile.d/10-golang.sh
 
 ENV LANG="en_US.UTF-8"
-ENV PATH=/home/vscode/.local/bin:/usr/local/go/bin:/home/vscode/go/bin:$PATH
+ENV PATH=/home/vscode/.local/bin:/usr/local/go/bin:/home/vscode/go/bin:/opt/rocm/bin:$PATH
 ENV COLORTERM=truecolor
 ENV DOCKER_BUILDKIT=1
 # https://opencode.ai/docs/tools/#websearch
