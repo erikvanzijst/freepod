@@ -6,8 +6,8 @@
 FROM node:24-trixie
 
 ARG OPENCODE_VERSION=2.4.6
-ARG YQ_VERSION=v4.54.1
-ARG YQ_SHA256=8e34fc298390875de416e6a4afcb8cabeceb25d9aa8506c1a2f9353cf702ea5f
+ARG YQ_VERSION=v4.55.1
+ARG YQ_SHA256=6e92be74575f4a03255b0aff9f7fcba37071a26c955387d4f62ca21ed4e190e9
 
 # PGDG, for a client matching the tenant database's major version (18); a
 # trixie pg_dump (17) refuses newer servers. The server is for local
