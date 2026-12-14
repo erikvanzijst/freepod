@@ -296,21 +296,21 @@ def test_provisioning_sets_the_default_abort_rule_on_a_bucket_without_lifecycle(
     assert not any("Expiration" in r for r in rules)
 
 
-def test_provisioning_never_overwrites_the_tenant_s_own_lifecycle_rules(settings):
-    """The tenant's key can replace the lifecycle configuration, and one it set
-    is theirs: re-asserting the default on reconcile would silently drop it."""
+def test_provisioning_never_overwrites_existing_lifecycle_rules(settings):
+    """Rules set out of band survive a reconcile: re-asserting the default
+    would silently drop them."""
     deployment = FakeDeployment()
     garage = FakeGarage()
     object_storage.ensure_object_storage(deployment, client=garage.client(), settings=settings)
-    tenant_rules = [
+    existing_rules = [
         {"ID": "tmp", "Status": "Enabled", "Filter": {"Prefix": "tmp/"}, "Expiration": {"Days": 7}}
     ]
-    garage.buckets[0]["lifecycleRules"] = tenant_rules
+    garage.buckets[0]["lifecycleRules"] = existing_rules
 
     object_storage.ensure_object_storage(deployment, client=garage.client(), settings=settings)
 
     assert "lifecycleRules" not in garage.updates[-1]
-    assert garage.buckets[0]["lifecycleRules"] == tenant_rules
+    assert garage.buckets[0]["lifecycleRules"] == existing_rules
 
 
 def test_the_default_abort_rule_returns_once_the_tenant_removes_theirs(settings):

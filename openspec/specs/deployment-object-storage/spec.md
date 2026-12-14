@@ -183,10 +183,10 @@ multipart uploads one day after initiation. Parts of an abandoned upload consume
 appearing in neither a bucket listing nor the bucket's measured size, so without the rule they
 escape both the quota and metering indefinitely.
 
-The rule is a default, not an enforced policy. A tenant's key can replace the bucket's whole
-lifecycle configuration, so provisioning SHALL NOT overwrite a configuration that is present:
-the default SHALL only be applied when the bucket has none. A live bucket SHALL NOT be given an
-`Expiration` rule.
+Provisioning SHALL NOT overwrite a lifecycle configuration that is present: the default SHALL
+only be applied when the bucket has none. Tenant keys cannot read or change a bucket's lifecycle
+configuration, which the object store reserves for keys with `owner`. A live bucket SHALL NOT be
+given an `Expiration` rule.
 
 #### Scenario: New bucket
 
@@ -194,15 +194,15 @@ the default SHALL only be applied when the bucket has none. A live bucket SHALL 
 - **THEN** its bucket carries an `AbortIncompleteMultipartUpload` rule of one day
 - **AND** no `Expiration` rule
 
-#### Scenario: The tenant has set their own lifecycle rules
+#### Scenario: The bucket already has lifecycle rules
 
-- **GIVEN** a tenant has replaced their bucket's lifecycle configuration
+- **GIVEN** the bucket's lifecycle configuration was replaced out of band
 - **WHEN** the deployment is reconciled
-- **THEN** the tenant's configuration is left unchanged
+- **THEN** that configuration is left unchanged
 
-#### Scenario: The tenant has removed their lifecycle rules
+#### Scenario: The bucket's lifecycle rules were removed
 
-- **GIVEN** a tenant has deleted their bucket's lifecycle configuration
+- **GIVEN** the bucket's lifecycle configuration was deleted out of band
 - **WHEN** the deployment is reconciled
 - **THEN** the default abort rule is applied again
 
@@ -247,9 +247,8 @@ object-expiry lifecycle rule on the bucket. The reconciler SHALL NOT enumerate a
 bucket's objects synchronously: the object count is unbounded and tenant-controlled, and the
 delete reconcile runs under a fixed wall-clock budget.
 
-The key SHALL be deleted **before** the expiry rule is set. A key with write access can replace
-its bucket's lifecycle configuration, so setting the rule while the key is still live leaves a
-window in which the tenant can remove it.
+The key SHALL be deleted **before** the expiry rule is set, so nothing writes to the bucket
+once the rule is in place.
 
 The bucket itself SHALL NOT be deleted during the delete reconcile. The store refuses to
 delete a non-empty bucket, and the bucket is not empty at that moment.

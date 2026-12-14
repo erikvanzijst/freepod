@@ -49,9 +49,8 @@ BUCKET_CORS_RULES: list[dict[str, object]] = [
 # lifecycle once a day at midnight UTC and counts days from the midnight after
 # initiation, so 1 aborts an upload 24–48 hours after it began.
 #
-# A default, not a policy: the tenant's key can replace the whole lifecycle
-# configuration, so this is only applied to a bucket that has none, and never
-# overwrites the tenant's own rules.
+# Only applied to a bucket that has none, so rules an administrator set by hand
+# survive a reconcile.
 ABORT_INCOMPLETE_UPLOAD_DAYS = 1
 BUCKET_DEFAULT_LIFECYCLE_RULES: list[dict[str, object]] = [
     {
@@ -284,11 +283,9 @@ def teardown_object_storage(
 ) -> None:
     """Revoke access to this deployment's bucket and hand reclamation to Garage.
 
-    **Order is load-bearing.** The key is deleted first: a key with write access
-    can call PutBucketLifecycleConfiguration on its own bucket — that operation
-    rides along with `write` and Garage offers no finer grant to withhold it —
-    and it replaces the whole configuration. Setting the expiry rule before
-    revoking would leave a window in which the tenant could strip it back off.
+    The key is deleted first, so nothing writes to the bucket once its expiry
+    rule is set. The tenant could not remove the rule either way: lifecycle
+    configuration needs `owner`, which no tenant key is granted.
 
     The bucket is deliberately not deleted. Garage refuses to delete a non-empty
     bucket, and enumerating an unbounded, tenant-controlled object set inside the

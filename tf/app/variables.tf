@@ -19,7 +19,7 @@ variable "ui_image" {
 }
 
 variable "builder_image" {
-  description = "Image that runs tenant builds, published by ./scripts/build-images.sh --builder on its own cadence (null = workspace default in locals.tf)"
+  description = "Image that runs tenant builds, published by ./scripts/build-images.sh --builder on its own cadence (null = the default in locals.tf)"
   type        = string
   default     = null
   nullable    = true
