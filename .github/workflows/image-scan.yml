@@ -10,6 +10,7 @@ on:
       - "products/catalog/**"
       - "scripts/list-images.py"
       - "scripts/scan-images.sh"
+      - ".github/trivy/**"
       - ".github/workflows/image-scan.yml"
   workflow_dispatch:
 

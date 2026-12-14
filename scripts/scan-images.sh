@@ -14,6 +14,7 @@
 set -euo pipefail
 
 images_file=$1
+ignore_policy=$(cd "$(dirname "$0")/.." && pwd)/.github/trivy/ignore.rego
 parallel=${SCAN_PARALLEL:-4}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -24,7 +25,7 @@ scan() {
 
   if ! trivy image --quiet --skip-db-update --skip-java-db-update \
       --cache-backend memory --scanners vuln --severity HIGH,CRITICAL \
-      --ignore-unfixed --format sarif --output "$sarif" "$ref" 2>"$sarif.err"; then
+      --ignore-unfixed --ignore-policy "$ignore_policy" --format sarif --output "$sarif" "$ref" 2>"$sarif.err"; then
     echo "::error::scan failed: $ref"
     tail -n 5 "$sarif.err" >&2
     return 1
@@ -43,7 +44,7 @@ scan() {
   echo "scanned $ref"
 }
 export -f scan
-export work
+export work ignore_policy
 
 # The category is the repository, so a version bump replaces the old version's
 # alerts instead of leaving them open; only a repository listed under several
