@@ -79,9 +79,10 @@ module "app_auth" {
 }
 
 module "garage" {
-  source    = "./garage"
-  namespace = kubernetes_namespace.garage.metadata[0].name
-  host      = local.garage_host
+  source       = "./garage"
+  namespace    = kubernetes_namespace.garage.metadata[0].name
+  host         = local.garage_host
+  garage_image = local.garage_image
 
   storage_class = local.storage_class
   meta_pvc_size = local.is_prod_workspace ? "8Gi" : "4Gi"

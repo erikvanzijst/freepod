@@ -11,7 +11,6 @@ variable "host" {
 variable "garage_image" {
   description = "Garage container image, pinned to an explicit version."
   type        = string
-  default     = "dxflrs/garage:v2.3.0"
 }
 
 variable "kubectl_image" {

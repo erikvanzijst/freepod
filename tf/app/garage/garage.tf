@@ -12,6 +12,7 @@ locals {
     metadata_dir       = local.metadata_dir
     data_dir           = local.data_dir
     s3_region          = local.s3_region
+    public_endpoint    = "https://${var.host}"
     replication_factor = 1
   })
 }
