@@ -6,13 +6,13 @@ variable "namespace" {
 variable "image" {
   description = "Registry image, pinned: JWKS trust needs distribution v3, and the floating `registry:3` tag moves"
   type        = string
-  default     = "docker.io/library/registry:3.1.1"
+  default     = "docker.io/library/registry:3.1.4"
 }
 
 variable "kubectl_image" {
   description = "Image the weekly restart runs `kubectl rollout restart` from"
   type        = string
-  default     = "registry.k8s.io/kubectl:v1.34.3"
+  default     = "registry.k8s.io/kubectl:v1.37.4"
 }
 
 variable "host" {
