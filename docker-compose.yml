@@ -32,11 +32,17 @@ services:
       # refuses to start a container whose device source is missing, so CI
       # overrides both to values that always exist (see .github/workflows/ci.yml).
       - ${CAELUS_AUDIO_GROUP:-audio}
+      # The AMD GPU (DRM + ROCm compute) follows the same pattern. Groups are
+      # numeric host GIDs, since the image's own render/video GIDs differ.
+      - ${CAELUS_RENDER_GID:-988}
+      - ${CAELUS_VIDEO_GID:-984}
     security_opt:
       - seccomp=unconfined
       - apparmor=unconfined
     devices:
       - ${CAELUS_SND_DEVICE:-/dev/snd}:/dev/snd
+      - ${CAELUS_DRI_DEVICE:-/dev/dri}:/dev/dri
+      - ${CAELUS_KFD_DEVICE:-/dev/kfd}:/dev/kfd
     shm_size: "1gb"
     ports:
       - "5173:5173" # ui

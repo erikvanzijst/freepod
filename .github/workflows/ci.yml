@@ -121,6 +121,8 @@ jobs:
     env:
       CAELUS_SND_DEVICE: /dev/null
       CAELUS_AUDIO_GROUP: root
+      CAELUS_DRI_DEVICE: /dev/null
+      CAELUS_KFD_DEVICE: /dev/null
       BUILDX_BAKE_ENTITLEMENTS_FS: "0"
     steps:
       - name: Checkout repository
@@ -208,11 +210,13 @@ jobs:
       contents: read
     # The dev container passes through the host's audio device and group for
     # local speech-to-text. Runners are headless and have neither, and docker
-    # fails to start a container whose device source is missing, so point both
+    # fails to start a container whose device source is missing, so point them
     # at values that always exist here.
     env:
       CAELUS_SND_DEVICE: /dev/null
       CAELUS_AUDIO_GROUP: root
+      CAELUS_DRI_DEVICE: /dev/null
+      CAELUS_KFD_DEVICE: /dev/null
       # Compose always builds through bake, which refuses to read the
       # Dockerfile devcontainers/ci generates outside the build context
       # (docker/compose#14285). COMPOSE_BAKE=false no longer opts out, so turn
@@ -240,6 +244,8 @@ jobs:
     env:
       CAELUS_SND_DEVICE: /dev/null
       CAELUS_AUDIO_GROUP: root
+      CAELUS_DRI_DEVICE: /dev/null
+      CAELUS_KFD_DEVICE: /dev/null
       BUILDX_BAKE_ENTITLEMENTS_FS: "0"
     steps:
       - name: Checkout repository
