@@ -43,6 +43,9 @@ RUN set -eu; \
     #
     # This is a busybox image without bash, so pull it in explicitly.
     apk add --no-cache python3 bash; \
+    apk upgrade --no-cache; \
+    # The worker runs with host networking; the bundled CNI plugins never run.
+    rm -f /usr/bin/buildkit-cni-*; \
     wget -qO /tmp/railpack.tar.gz \
         "https://github.com/railwayapp/railpack/releases/download/v${RAILPACK_VERSION}/railpack-v${RAILPACK_VERSION}-x86_64-unknown-linux-musl.tar.gz"; \
     echo "${RAILPACK_SHA256}  /tmp/railpack.tar.gz" | sha256sum -c -; \

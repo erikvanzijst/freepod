@@ -33,7 +33,7 @@ locals {
   api_image = var.api_image != null ? var.api_image : "ghcr.io/erikvanzijst/freepod/api:${local.image_tag}"
   ui_image  = var.ui_image != null ? var.ui_image : "ghcr.io/erikvanzijst/freepod/ui:${local.image_tag}"
 
-  builder_image = var.builder_image != null ? var.builder_image : "ghcr.io/erikvanzijst/freepod/builder:0.7.2"
+  builder_image = var.builder_image != null ? var.builder_image : "ghcr.io/erikvanzijst/freepod/builder:0.7.3"
   garage_image  = "dxflrs/garage:v2.6.0"
 
   ns_garage   = local.is_prod_workspace ? "caelus-garage" : "caelus-garage-dev"
