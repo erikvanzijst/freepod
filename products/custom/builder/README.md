@@ -236,11 +236,11 @@ plan to a frontend that cannot read it; a mirror of the wrong release's images
 is simply never consulted. Tests in `api/tests/test_builder_script.py` fail if
 the script drifts from the other two.
 
-Currently both are v0.43.0:
+Currently both are v0.46.1:
 
 ```
-railpack                     0.43.0
-ghcr.io/railwayapp/railpack-frontend@sha256:355ef61fae6f2551103cd8b10c710cb07167dd353d561f15c69b8d7ac1c676cc
+railpack                     0.46.1
+ghcr.io/railwayapp/railpack-frontend@sha256:b496b103f716c43992c61bb525411f505942136811c336b30329421a038a59ef
 ```
 
 The Dockerfile frontend is **not** part of that set — it understands no

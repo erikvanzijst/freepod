@@ -33,6 +33,11 @@ locals {
   api_image = var.api_image != null ? var.api_image : "ghcr.io/erikvanzijst/freepod/api:${local.image_tag}"
   ui_image  = var.ui_image != null ? var.ui_image : "ghcr.io/erikvanzijst/freepod/ui:${local.image_tag}"
 
+  # Dev runs this ahead of prod; prod moves once dev has validated it.
+  builder_image = var.builder_image != null ? var.builder_image : (
+    local.is_prod_workspace ? "ghcr.io/erikvanzijst/freepod/builder:0.7.1" : "ghcr.io/erikvanzijst/freepod/builder:0.7.2"
+  )
+
   ns_garage   = local.is_prod_workspace ? "caelus-garage" : "caelus-garage-dev"
   garage_host = "blob.${local.domain}"
 

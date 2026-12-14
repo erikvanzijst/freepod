@@ -35,13 +35,13 @@ from pathlib import Path
 from typing import NamedTuple
 
 # Pinned by digest and version-matched to the `railpack` binary in the
-# Dockerfile (v0.43.0). The build plan is a contract between the two, so this
+# Dockerfile (v0.46.1). The build plan is a contract between the two, so this
 # is about that coupling rather than supply chain: a digest is
-# content-addressed, and `ghcr.io/railwayapp/railpack-frontend:v0.43.0`
+# content-addressed, and `ghcr.io/railwayapp/railpack-frontend:v0.46.1`
 # resolves to exactly this.
 FRONTEND_IMAGE = (
     "ghcr.io/railwayapp/railpack-frontend"
-    "@sha256:355ef61fae6f2551103cd8b10c710cb07167dd353d561f15c69b8d7ac1c676cc"
+    "@sha256:b496b103f716c43992c61bb525411f505942136811c336b30329421a038a59ef"
 )
 
 # The name the frontend looks for inside `--local dockerfile=`.
