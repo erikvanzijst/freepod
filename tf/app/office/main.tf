@@ -83,8 +83,8 @@ resource "random_password" "secure_link" {
   special = false
 }
 
-# Signs for the default tenant, which no deployment is: every request for a
-# host outside base_domain needs it, and nobody is given it.
+# Signs for the default tenant, which no deployment is: requests for base_domain
+# itself or for localhost, as the probes send. Nobody is given it.
 resource "random_password" "default_secret" {
   length  = 48
   special = false

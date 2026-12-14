@@ -239,6 +239,10 @@ resource "kubernetes_deployment" "docservice" {
             http_get {
               path = "/index.html"
               port = "http"
+              http_header {
+                name  = "Host"
+                value = "localhost"
+              }
             }
             period_seconds = 10
           }
@@ -284,6 +288,10 @@ resource "kubernetes_deployment" "docservice" {
             http_get {
               path = "/index.html"
               port = "docservice"
+              http_header {
+                name  = "Host"
+                value = "localhost"
+              }
             }
             period_seconds    = 5
             failure_threshold = 60
@@ -293,6 +301,10 @@ resource "kubernetes_deployment" "docservice" {
             http_get {
               path = "/index.html"
               port = "docservice"
+              http_header {
+                name  = "Host"
+                value = "localhost"
+              }
             }
             period_seconds = 10
           }
@@ -301,6 +313,10 @@ resource "kubernetes_deployment" "docservice" {
             http_get {
               path = "/index.html"
               port = "docservice"
+              http_header {
+                name  = "Host"
+                value = "localhost"
+              }
             }
             period_seconds    = 30
             failure_threshold = 4
