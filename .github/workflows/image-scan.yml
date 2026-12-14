@@ -1,0 +1,61 @@
+name: Image scan
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  push:
+    branches: [master]
+    paths:
+      - "tf/**"
+      - "products/catalog/**"
+      - "scripts/list-images.py"
+      - "scripts/scan-images.sh"
+      - ".github/workflows/image-scan.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: image-scan
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    env:
+      TRIVY_VERSION: 0.77.0
+      TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v5
+        with:
+          version: v4.3.0
+
+      - name: Install Trivy
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/trivy.tgz" \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  $RUNNER_TEMP/trivy.tgz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf "$RUNNER_TEMP/trivy.tgz" -C "$RUNNER_TEMP/bin" trivy
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: List images
+        run: uv run scripts/list-images.py > "$RUNNER_TEMP/images.txt"
+
+      - name: Download the vulnerability databases
+        run: |
+          trivy image --quiet --download-db-only
+          trivy image --quiet --download-java-db-only
+
+      - name: Scan images and upload the results
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/scan-images.sh "$RUNNER_TEMP/images.txt"
