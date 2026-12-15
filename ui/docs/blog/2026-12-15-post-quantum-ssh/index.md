@@ -1,0 +1,45 @@
+---
+title: Post-quantum key exchange for SSH, and new P-384 keys
+date: 2026-12-15T12:00:00Z
+authors: erik
+draft: true
+---
+
+Freepod's SSH and SFTP endpoint now negotiates post-quantum key exchange, uses 256-bit ciphers only, and presents a new ECDSA P-384 host key. `freepod` 0.32.1 also generates P-384 keys instead of Ed25519. Most of you don't need to do anything, but CLI users can switch over with two commands.
+
+<!-- truncate -->
+
+## Why now
+
+Earlier this month the NSA told operators of US national security systems to accelerate their move to post-quantum cryptography. This followed reports that AI models at Anthropic and OpenAI found a weakness in elliptic-curve cryptography. The advisory lists elliptic curves other than P-384 and P-521, and EdDSA (which includes Ed25519), among the algorithms to replace.
+
+No practical attack on Ed25519 or Curve25519 has been published, and the NSA, Anthropic and OpenAI all say there is no immediate threat. But the change costs little, and the most valuable part of it — protecting today's sessions from being recorded now and decrypted later — only works if it's done before anyone can break them.
+
+## What changed on the SSH endpoint
+
+- **Key exchange**: clients that support it (OpenSSH 9.9 and later) now agree on session keys with `mlkem768x25519-sha256`, a hybrid of the NIST post-quantum standard ML-KEM and X25519. Older clients fall back to ECDH on P-384 or P-521. Key exchanges on Curve25519 or P-256 alone, and anything based on SHA-1, are no longer offered.
+- **Ciphers**: AES-256-GCM, ChaCha20-Poly1305 and AES-256-CTR only, with SHA-2 MACs.
+- **Host key**: the endpoint now presents an ECDSA P-384 host key alongside its existing Ed25519 one. `freepod` pins the P-384 key automatically, including older versions of the CLI. SFTP clients that already trust the Ed25519 key keep using it, so you won't see a "host key changed" warning. We'll announce it in advance before we retire the Ed25519 key.
+
+Any SSH client from the last eight years or so supports all of this: OpenSSH 5.7 (2011) and later, PuTTY 0.68 (2017) and later, and the OpenSSH that comes with Windows 10 and 11. If your client is configured to offer only Curve25519 key exchange, it will be refused. Allow `ecdh-sha2-nistp384`, or upgrade to a client with ML-KEM support.
+
+## Switching the CLI's key
+
+`freepod` 0.32.1 generates ECDSA P-384 keys. A key an earlier version generated keeps working, so nothing breaks if you do nothing. To switch:
+
+```bash
+pip install --upgrade freepod
+freepod key add
+```
+
+The second command generates a P-384 key, registers it, and uses it from then on. It also prints the fingerprint of your old Ed25519 key. Once no other machine or environment uses that key, revoke it:
+
+```bash
+freepod key rm SHA256:...
+```
+
+## Keys you manage yourself
+
+Ed25519 and RSA keys you registered yourself, for example for SFTP from [FileZilla or WinSCP](app:/docs/apps/file-access), keep working. If you'd like to switch, create a P-384 key with `ssh-keygen -t ecdsa -b 384`, add it under **Settings → SSH keys**, and remove the old one.
+
+We're keeping an eye on ML-DSA, the post-quantum signature standard. OpenSSH 10.6 added a hybrid `ssh-mldsa44-ed25519` key type, and we'll support it once enough clients can use it.
