@@ -1,5 +1,5 @@
 ---
-title: Post-quantum key exchange for SSH and HTTPS, and P-384 keys
+title: Post-quantum encryption hardening for SSH and HTTPS
 date: 2026-12-15T12:00:00Z
 authors: erik
 ---
@@ -8,7 +8,7 @@ Freepod's SSH and SFTP endpoint now negotiates post-quantum key exchange, uses 2
 
 <!-- truncate -->
 
-## Why now
+## Cryptography in the age of AI
 
 Earlier this month the NSA [told operators of US national security systems](https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation/) to accelerate their move to post-quantum cryptography. This followed reports that AI models at Anthropic and OpenAI found a weakness in elliptic-curve cryptography. The NSA's [technical advisory](https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF) lists elliptic curves other than P-384 and P-521, and EdDSA (which includes Ed25519), among the algorithms to replace.
 
