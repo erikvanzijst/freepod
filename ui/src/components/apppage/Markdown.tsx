@@ -2,7 +2,7 @@ import type { Ref } from 'react'
 import { Box, type SxProps, type Theme } from '@mui/material'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { fg, MONO, SANS } from '../landing/landingTokens'
+import { accent, fg, MONO, SANS } from '../landing/landingTokens'
 
 const markdownSx = {
   fontFamily: SANS,
@@ -13,6 +13,7 @@ const markdownSx = {
   '& h3': { fontFamily: SANS, fontSize: 13, fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: fg.primary, mt: 2.5, mb: 1 },
   '& ul': { m: 0, pl: 2.5 },
   '& li': { mb: 0.5 },
+  '& a': { color: accent.blue, textDecoration: 'underline', textUnderlineOffset: '2px' },
   '& code': { fontFamily: MONO, fontSize: 13, px: 0.5, borderRadius: '4px', background: 'rgba(255,255,255,0.06)' },
 } as const
 
