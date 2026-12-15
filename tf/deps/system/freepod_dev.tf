@@ -18,9 +18,11 @@ resource "kubernetes_manifest" "freepod_dev_certificate" {
       }
       dnsNames = ["freepod.dev", "www.freepod.dev"]
 
+      # ECDSA P-384, the curve the NSA's December 2026 post-quantum advisory
+      # still accepts for ECDSA. A new key on every renewal.
       privateKey = {
         algorithm      = "ECDSA"
-        size           = 256
+        size           = 384
         rotationPolicy = "Always"
       }
     }

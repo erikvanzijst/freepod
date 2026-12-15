@@ -1,11 +1,10 @@
 ---
-title: Post-quantum key exchange for SSH, and new P-384 keys
+title: Post-quantum key exchange for SSH and HTTPS, and P-384 keys
 date: 2026-12-15T12:00:00Z
 authors: erik
-draft: true
 ---
 
-Freepod's SSH and SFTP endpoint now negotiates post-quantum key exchange, uses 256-bit ciphers only, and presents a new ECDSA P-384 host key. `freepod` 0.32.1 also generates P-384 keys instead of Ed25519. Most of you don't need to do anything, but CLI users can switch over with two commands.
+Freepod's SSH and SFTP endpoint now negotiates post-quantum key exchange, uses 256-bit ciphers only, and presents a new ECDSA P-384 host key. HTTPS, which already used post-quantum key exchange with current browsers, now has it pinned, and every certificate we serve moves to P-384 keys. `freepod` 0.32.1 also generates P-384 keys instead of Ed25519. Most of you don't need to do anything, but CLI users can switch over with two commands.
 
 <!-- truncate -->
 
@@ -22,6 +21,15 @@ No practical attack on Ed25519 or Curve25519 has been published, and the NSA, An
 - **Host key**: the endpoint now presents an ECDSA P-384 host key alongside its existing Ed25519 one. `freepod` pins the P-384 key automatically, including older versions of the CLI. SFTP clients that already trust the Ed25519 key keep using it, so you won't see a "host key changed" warning. We'll announce it in advance before we retire the Ed25519 key.
 
 Any SSH client from the last eight years or so supports all of this: OpenSSH 5.7 (2011) and later, PuTTY 0.68 (2017) and later, and the OpenSSH that comes with Windows 10 and 11. If your client is configured to offer only Curve25519 key exchange, it will be refused. Allow `ecdh-sha2-nistp384`, or upgrade to a client with ML-KEM support.
+
+## What changed for HTTPS
+
+Your apps, the dashboard and the API were already in good shape: current versions of Chrome, Firefox and Safari agree on keys with `X25519MLKEM768`, the same ML-KEM hybrid, when they connect to Freepod. We've now pinned that explicitly, so it stays first in line.
+
+- **Certificates**: the certificates for freepod.eu, freepod.app and your apps' hostnames, the container registry, the office suite and mail now use ECDSA P-384 keys, with a fresh key on every renewal. They were P-256, or RSA-2048 for the registry, office and mail.
+- **TLS 1.2**: still accepted for older clients. Those connections can't use ML-KEM, which exists only in TLS 1.3, so they keep classical key exchange.
+
+You don't need to change anything. Every browser and HTTP client from the last decade supports P-384 certificates.
 
 ## Switching the CLI's key
 

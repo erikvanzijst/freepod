@@ -32,9 +32,11 @@ resource "kubernetes_manifest" "wildcard" {
       commonName = "*.freepod.eu"
       dnsNames   = var.wildcard_dns_names
 
+      # ECDSA P-384, the curve the NSA's December 2026 post-quantum advisory
+      # still accepts for ECDSA. A new key on every renewal.
       privateKey = {
         algorithm      = "ECDSA"
-        size           = 256
+        size           = 384
         rotationPolicy = "Always"
       }
     }
@@ -83,7 +85,25 @@ resource "kubernetes_manifest" "options" {
       namespace = kubernetes_namespace.tls.metadata[0].name
     }
     spec = {
+      # TLS 1.2 stays allowed for older clients, which never get a post-quantum
+      # key exchange: ML-KEM exists only in TLS 1.3.
       minVersion = "VersionTLS12"
+
+      # Hybrid post-quantum key exchange first (TLS 1.3). Go already offers
+      # these when the list is unset; pinning it keeps a later edit from
+      # dropping them silently. Every name must be one Traefik's CurveIDs map
+      # knows (pkg/tls/certificate.go), or Traefik rejects the whole option.
+      curvePreferences = [
+        "X25519MLKEM768",
+        "SecP384r1MLKEM1024",
+        "SecP256r1MLKEM768",
+        "X25519",
+        "CurveP256",
+        "CurveP384",
+        "CurveP521",
+      ]
+
+      # TLS 1.2 only; Go does not let TLS 1.3 suites be configured.
       cipherSuites = [
         "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384",
         "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384",
