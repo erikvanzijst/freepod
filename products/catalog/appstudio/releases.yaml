@@ -1,3 +1,8 @@
+- version: "0.2.39"
+  notes: |-
+    App Studio is upgraded to post-quantum encryption.
+
+    - The agent uses `freepod` 0.32.1, which connects to Freepod's SSH endpoint with post-quantum key exchange; see [Post-quantum encryption hardening for SSH and HTTPS](https://news.freepod.eu/2026/12/15/post-quantum-encryption-hardening)
 - version: "0.2.34"
   notes: |-
     App Studio moves to OpenCode 2.4 and can work on an app you already have on GitHub.
