@@ -74,7 +74,26 @@ Each environment's proxy MUST consult only its own environment's resolver, which
 - **THEN** it admits only that environment's proxy pods
 
 ### Requirement: Stable proxy host key
-The proxy MUST present a host key sourced from a Kubernetes Secret that persists across pod restarts, upgrades, and redeploys, so that clients' `known_hosts` entries remain valid. Upstream (sidecar) host keys MUST NOT be presented to clients and MAY change freely.
+The proxy MUST present host keys sourced from a Kubernetes Secret that persists across pod restarts, upgrades, and redeploys, so that clients' `known_hosts` entries remain valid. Upstream (sidecar) host keys MUST NOT be presented to clients and MAY change freely.
+
+The proxy MUST present an ECDSA P-384 host key. It MAY also present the Ed25519 host key it presented before P-384 was added, so that clients which already trust that key are not shown a changed-host-key warning; retiring it is a separate, announced step.
+
+#### Scenario: Both host keys are offered during the transition
+- **WHEN** a client that already trusts the edge's Ed25519 host key connects
+- **THEN** the handshake completes with that key, while a client that pins the P-384 key completes it with the P-384 key
+
+### Requirement: Post-quantum key exchange and 256-bit ciphers at the edge
+The proxy MUST offer the hybrid post-quantum key exchange `mlkem768x25519-sha256` first, and its classical fallbacks MUST be limited to ECDH on NIST P-384 or P-521 and 4096-bit Diffie-Hellman with SHA-512. It MUST NOT negotiate Curve25519-only, NIST P-256 or SHA-1 key exchanges.
+
+It MUST NOT negotiate ciphers with keys shorter than 256 bits, and MUST NOT negotiate SHA-1 MACs.
+
+#### Scenario: A current client gets a post-quantum key exchange
+- **WHEN** a client that supports `mlkem768x25519-sha256` connects
+- **THEN** the session's keys are established with `mlkem768x25519-sha256`
+
+#### Scenario: An older client falls back to P-384
+- **WHEN** a client without ML-KEM support connects
+- **THEN** the session's keys are established with ECDH on P-384 or P-521, never Curve25519 alone
 
 #### Scenario: Host key survives a proxy redeploy
 - **WHEN** the sshpiperd Deployment is deleted and re-created by Terraform

@@ -6,10 +6,21 @@ data "tls_public_key" "sshpiper_upstream" {
   private_key_openssh = var.sshpiper_upstream_private_keys[terraform.workspace]
 }
 
-# The public half of this environment's edge host key -- the key the edge
-# presents to clients, which the API publishes at GET /api/ssh
+# The public halves of this environment's edge host keys -- the keys the edge
+# presents to clients, which the API publishes at GET /api/ssh, P-384 first.
 data "tls_public_key" "sshpiper_host" {
   private_key_openssh = var.sshpiper_host_private_keys[terraform.workspace]
+}
+
+data "tls_public_key" "sshpiper_host_ecdsa" {
+  private_key_openssh = var.sshpiper_host_ecdsa_private_keys[terraform.workspace]
+
+  lifecycle {
+    postcondition {
+      condition     = startswith(self.public_key_openssh, "ecdsa-sha2-nistp384 ")
+      error_message = "sshpiper_host_ecdsa_private_keys must hold ECDSA P-384 keys (ssh-keygen -t ecdsa -b 384)."
+    }
+  }
 }
 
 module "sshpiper" {
@@ -20,8 +31,9 @@ module "sshpiper" {
   rbac_name    = "sshpiper-${local.ns_sshpiper}"
 
   # This environment's private keys for both upstream and downstream:
-  sshpiper_host_private_key = var.sshpiper_host_private_keys[terraform.workspace]
-  upstream_private_key      = var.sshpiper_upstream_private_keys[terraform.workspace]
+  sshpiper_host_private_key       = var.sshpiper_host_private_keys[terraform.workspace]
+  sshpiper_host_ecdsa_private_key = var.sshpiper_host_ecdsa_private_keys[terraform.workspace]
+  upstream_private_key            = var.sshpiper_upstream_private_keys[terraform.workspace]
 
   resolver_image = var.ssh_resolver_image
 
@@ -147,7 +159,11 @@ module "caelus" {
   # Every sidecar trusts this; the edge holds the private half. The reconciler
   # injects it into each chart as caelus.sftp.platformPublicKey.
   sftp_platform_public_key = trimspace(data.tls_public_key.sshpiper_upstream.public_key_openssh)
-  ssh_edge_host_public_key = trimspace(data.tls_public_key.sshpiper_host.public_key_openssh)
+  # One key per line, the one clients should pin first (see ssh-edge-host-key).
+  ssh_edge_host_public_key = join("\n", [
+    trimspace(data.tls_public_key.sshpiper_host_ecdsa.public_key_openssh),
+    trimspace(data.tls_public_key.sshpiper_host.public_key_openssh),
+  ])
 
   s3_endpoint_url      = module.garage.s3_endpoint
   s3_region            = var.s3_region

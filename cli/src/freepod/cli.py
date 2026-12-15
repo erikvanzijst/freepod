@@ -1885,9 +1885,12 @@ def key_list(context: Context) -> None:
 def key_add(context: Context, path: Optional[Path], label: Optional[str]) -> None:
     """Register a public key, generating one if no PATH is given.
 
-    With no PATH, generates an Ed25519 key in freepod's configuration directory
-    (not `~/.ssh`) and registers it. With a PATH, registers that public key
-    file. Either way, the key becomes the one this machine uses.
+    With no PATH, generates an ECDSA P-384 key in freepod's configuration
+    directory (not `~/.ssh`) and registers it. With a PATH, registers that
+    public key file. Either way, the key becomes the one this machine uses.
+
+    On a machine that holds only the Ed25519 key an earlier freepod generated,
+    running it with no PATH replaces that key with a P-384 one.
 
     Naming a key that is already registered makes it this machine's key
     without registering it again.
@@ -1936,6 +1939,7 @@ def key_add(context: Context, path: Optional[Path], label: Optional[str]) -> Non
     context.say(f"Registered {stored['label']!r}{env_suffix(env_name)}.")
     click.echo(stored["fingerprint"])
     context.say("This machine now uses it for shell, cp, db shell, and db proxy.")
+
 
 
 @key.command("rm")

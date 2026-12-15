@@ -126,7 +126,10 @@ def pin_edge(edge: dict) -> tuple[str, int, Path]:
             "cannot be verified. No connection was attempted. Please report "
             "this — the platform should know the answer."
         )
-    # The platform publishes the edge's single host key, keyed by OpenSSH type.
+    # Keyed by OpenSSH type, preferred first. Only that one is pinned: OpenSSH
+    # prefers the host key types it already knows for a host, so pinning one
+    # is what makes the connection use it, and a type this machine's ssh
+    # cannot verify is never published first.
     key_type, base64 = next(iter(host_key.items()))
     known_hosts = seed_known_hosts(host, port, key_type, base64)
     return host, port, known_hosts

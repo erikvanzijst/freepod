@@ -55,7 +55,7 @@ The fields are the client address, the time the request started (UTC), the reque
 
 ```bash
 freepod key add                    # generate a key for this machine and register it
-freepod key add ~/.ssh/id_ed25519.pub   # or register an existing public key
+freepod key add ~/.ssh/id_ecdsa.pub     # or register an existing public key
 freepod key list                   # registered keys; this machine's is marked *
 freepod key rm SHA256:...          # revoke a key by fingerprint
 ```

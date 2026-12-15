@@ -199,6 +199,14 @@ resource "kubernetes_manifest" "certificate" {
         kind = "ClusterIssuer"
       }
       dnsNames = ["*.${var.base_domain}"]
+
+      # ECDSA P-384, the curve the NSA's December 2026 post-quantum advisory
+      # still accepts for ECDSA. A new key on every renewal.
+      privateKey = {
+        algorithm      = "ECDSA"
+        size           = 384
+        rotationPolicy = "Always"
+      }
     }
   }
 }
