@@ -193,6 +193,38 @@ def test_add_with_no_argument_generates_and_registers(run_key, isolated_home, ca
     assert platform.keys[0]["fingerprint"] in capsys.readouterr().out
 
 
+def test_generated_key_is_ecdsa_p384(run_key, isolated_home):
+    platform = Platform([])
+    run_key(platform, ["key", "add"])
+
+    assert keys_module.generated_key_path().name == "id_ecdsa"
+    assert platform.keys[0]["key_type"] == "ecdsa-sha2-nistp384"
+
+
+def test_add_replaces_an_earlier_clients_ed25519_key(run_key, isolated_home, capsys):
+    """A machine holding only the Ed25519 key an earlier freepod generated gets
+    a P-384 key on `key add`, and is told how to revoke the old one -- which
+    stays registered, since another environment or machine may still use it."""
+    legacy = generate(keys_module.config_dir(), "id_ed25519")
+    old = registered(legacy)
+    platform = Platform([old])
+    keys_module.remember("prod", old["fingerprint"], legacy)
+
+    assert run_key(platform, ["key", "add"]) == EXIT_OK
+
+    assert [k["key_type"] for k in platform.keys] == ["ssh-ed25519", "ecdsa-sha2-nistp384"]
+    assert keys_module.local_key("prod")["fingerprint"] == platform.keys[1]["fingerprint"]
+    assert keys_module.local_key("prod")["path"] == str(keys_module.generated_public_key())
+    assert f"freepod key rm {old['fingerprint']}" in capsys.readouterr().err
+    assert not [r for r in platform.requests if r.method == "DELETE"]
+
+
+def test_add_does_not_mention_an_unregistered_ed25519_key(run_key, isolated_home, capsys):
+    generate(keys_module.config_dir(), "id_ed25519")
+    run_key(Platform([]), ["key", "add"])
+    assert "freepod key rm" not in capsys.readouterr().err
+
+
 def test_generation_never_writes_to_dot_ssh(run_key, isolated_home):
     run_key(Platform([]), ["key", "add"])
     assert not (isolated_home / ".ssh").exists()
@@ -332,13 +364,33 @@ def test_recovery_reports_when_nothing_matches(tmp_path, isolated_home):
 def test_recovery_prefers_the_generated_key(tmp_path, isolated_home):
     """A tie between the client's own key and the user's is not a real
     question: both authenticate, and only one of them is this client's to bind."""
-    generated = generate(keys_module.config_dir(), "id_ed25519")
+    generated = generate(keys_module.config_dir(), keys_module.GENERATED_KEY_NAME)
     mine = generate(isolated_home / ".ssh", "id_rsa")
 
     chosen = keys_module.resolve_local_key("prod", [registered(generated), registered(mine)])
 
     assert chosen == generated
     assert keys_module.local_key("prod")["path"] == str(generated)
+
+
+def test_recovery_still_uses_an_earlier_clients_ed25519_key(tmp_path, isolated_home):
+    """Until the user runs `key add`, the Ed25519 key an earlier freepod
+    generated is still this client's own, and preferred over `~/.ssh` keys."""
+    legacy = generate(keys_module.config_dir(), "id_ed25519")
+    mine = generate(isolated_home / ".ssh", "id_rsa")
+
+    chosen = keys_module.resolve_local_key("prod", [registered(legacy), registered(mine)])
+
+    assert chosen == legacy
+
+
+def test_recovery_prefers_the_current_generated_key_over_the_legacy_one(tmp_path, isolated_home):
+    legacy = generate(keys_module.config_dir(), "id_ed25519")
+    current = generate(keys_module.config_dir(), "id_ecdsa")
+
+    chosen = keys_module.resolve_local_key("prod", [registered(legacy), registered(current)])
+
+    assert chosen == current
 
 
 def test_recovery_asks_when_several_match(tmp_path, isolated_home):

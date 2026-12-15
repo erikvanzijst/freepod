@@ -16,7 +16,7 @@ import socket
 import sys
 import webbrowser
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 from urllib.parse import quote
 
 import click
@@ -1885,9 +1885,13 @@ def key_list(context: Context) -> None:
 def key_add(context: Context, path: Optional[Path], label: Optional[str]) -> None:
     """Register a public key, generating one if no PATH is given.
 
-    With no PATH, generates an Ed25519 key in freepod's configuration directory
-    (not `~/.ssh`) and registers it. With a PATH, registers that public key
-    file. Either way, the key becomes the one this machine uses.
+    With no PATH, generates an ECDSA P-384 key in freepod's configuration
+    directory (not `~/.ssh`) and registers it. With a PATH, registers that
+    public key file. Either way, the key becomes the one this machine uses.
+
+    On a machine that holds only the Ed25519 key an earlier freepod generated,
+    running it with no PATH replaces that key with a P-384 one; revoke the old
+    one afterwards with `freepod key rm`.
 
     Naming a key that is already registered makes it this machine's key
     without registering it again.
@@ -1936,6 +1940,26 @@ def key_add(context: Context, path: Optional[Path], label: Optional[str]) -> Non
     context.say(f"Registered {stored['label']!r}{env_suffix(env_name)}.")
     click.echo(stored["fingerprint"])
     context.say("This machine now uses it for shell, cp, db shell, and db proxy.")
+    if path is None:
+        _suggest_revoking_legacy_keys(context, registered)
+
+
+def _suggest_revoking_legacy_keys(context: Context, registered: List[dict]) -> None:
+    """Name the earlier generated keys that are still registered, and the fix.
+
+    Not revoked here: the same key may be this machine's on another
+    environment, or copied to another machine, and revoking is the one step a
+    user cannot undo.
+    """
+    known = {key.get("fingerprint") for key in registered}
+    for public_path in keys_module.legacy_generated_public_keys():
+        fingerprint = keys_module.fingerprint_for_file(public_path)
+        if fingerprint and fingerprint in known:
+            context.say(
+                f"The Ed25519 key an earlier freepod generated ({public_path}) is "
+                "still registered. Once no other machine or environment uses it, "
+                f"revoke it with: freepod key rm {fingerprint}"
+            )
 
 
 @key.command("rm")
