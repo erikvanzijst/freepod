@@ -146,7 +146,8 @@ class CaelusSettings(BaseSettings):
     # The SSH edge's public key, which every sshd sidecar trusts.
     sftp_platform_public_key: str = ""
 
-    # The SSH edge's own host key is the key the edge presents to clients
+    # The SSH edge's own host keys, the ones it presents to clients: OpenSSH
+    # public key lines, one per line, the one clients should pin first.
     ssh_edge_host_public_key: str = ""
 
     # ── Reconcile job lease ───────────────────────────────────────────────

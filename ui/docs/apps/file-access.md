@@ -14,15 +14,17 @@ SFTP access uses an SSH key instead of a password. A key is a pair of files: a p
 On Windows 10 or later (PowerShell), macOS or Linux (Terminal), run:
 
 ```bash
-ssh-keygen -t ed25519
+ssh-keygen -t ecdsa -b 384
 ```
 
-Press Enter to accept the default location. Optionally, enter a passphrase to protect the key. This creates `id_ed25519` (private) and `id_ed25519.pub` (public) in the `.ssh` folder in your home folder.
+Press Enter to accept the default location. Optionally, enter a passphrase to protect the key. This creates `id_ecdsa` (private) and `id_ecdsa.pub` (public) in the `.ssh` folder in your home folder.
+
+An Ed25519 or RSA key you already have works too.
 
 ## 2. Add the key to your account
 
 1. In Freepod, go to **Settings → SSH keys** and select **Add key**.
-2. Drop the `id_ed25519.pub` file on the dialog, or paste its contents.
+2. Drop the `id_ecdsa.pub` file on the dialog, or paste its contents.
 3. Optionally, enter a label, and select **Add key**.
 
 Never share the private key file, the one without `.pub`. A key works for all your apps.
@@ -39,7 +41,7 @@ Select the app on the dashboard to expand its row, and select **Files**. It show
 
 ## 4. Connect
 
-Any SFTP client works. Use protocol **SFTP**, the host, port and username from step 3, and your private key file (`id_ed25519`) for authentication. No password is used.
+Any SFTP client works. Use protocol **SFTP**, the host, port and username from step 3, and your private key file (`id_ecdsa`) for authentication. No password is used.
 
 | Client                                     | Platform              | Where to set the private key                           |
 |--------------------------------------------|-----------------------|--------------------------------------------------------|
@@ -52,5 +54,5 @@ FileZilla and WinSCP offer to convert the key to their own format; accept.
 On the command line:
 
 ```bash
-sftp -i ~/.ssh/id_ed25519 <username>@freepod.eu
+sftp -i ~/.ssh/id_ecdsa <username>@freepod.eu
 ```

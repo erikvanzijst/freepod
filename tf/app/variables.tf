@@ -167,7 +167,10 @@ variable "mollie_api_key" {
 #
 # Generate one with:
 #
-#   ssh-keygen -t ed25519 -N "" -C freepod-upstream-<env> -f /tmp/k && cat /tmp/k
+#   ssh-keygen -t ecdsa -b 384 -N "" -C freepod-upstream-<env> -f /tmp/k && cat /tmp/k
+#
+# (The keys in use today are Ed25519; P-384 is for the next rotation. This
+# hop stays inside the cluster and already negotiates ML-KEM key exchange.)
 #
 # Rotating it is a fleet-wide operation -- every sidecar trusts the public half
 # -- so plan it as a two-step chart change. See daemons/ssh-auth/README.md.
@@ -190,14 +193,42 @@ variable "sshpiper_upstream_private_keys" {
   }
 }
 
+# The edge's host keys, the ones it presents to clients, keyed by Terraform
+# workspace. Two per environment: the ECDSA P-384 key every client is pointed
+# at (GET /api/ssh publishes it first, and freepod pins it), and the Ed25519
+# key the edge presented before it, kept so that clients which already trust
+# it see no changed-host-key warning. Generate the P-384 one with:
+#
+#   ssh-keygen -t ecdsa -b 384 -N "" -C freepod-edge-<env> -f /tmp/k && cat /tmp/k
+#
+# Never rotate either casually: every client that has connected trusts it.
 variable "sshpiper_host_private_keys" {
-  description = "OpenSSH private key the edge authenticates to itself with, per Terraform workspace. Set in secrets.auto.tfvars."
+  description = "OpenSSH Ed25519 host private key the edge presents to clients that already trust it, per Terraform workspace. Set in secrets.auto.tfvars."
   type        = map(string)
   sensitive   = true
 
   validation {
     condition     = alltrue([for k in ["default", "prod"] : contains(keys(var.sshpiper_host_private_keys), k)])
     error_message = "sshpiper_host_private_keys must have both a \"default\" (dev) and a \"prod\" key. The dev workspace is named `default`, not `dev`."
+  }
+}
+
+variable "sshpiper_host_ecdsa_private_keys" {
+  description = "OpenSSH ECDSA P-384 host private key the edge presents to clients, and the one the API publishes first, per Terraform workspace. Set in secrets.auto.tfvars."
+  type        = map(string)
+  sensitive   = true
+
+  validation {
+    condition     = alltrue([for k in ["default", "prod"] : contains(keys(var.sshpiper_host_ecdsa_private_keys), k)])
+    error_message = "sshpiper_host_ecdsa_private_keys must have both a \"default\" (dev) and a \"prod\" key. The dev workspace is named `default`, not `dev`."
+  }
+
+  validation {
+    condition = (
+      !alltrue([for k in ["default", "prod"] : contains(keys(var.sshpiper_host_ecdsa_private_keys), k)])
+      || var.sshpiper_host_ecdsa_private_keys["default"] != var.sshpiper_host_ecdsa_private_keys["prod"]
+    )
+    error_message = "The dev and prod edge host keys must differ."
   }
 }
 

@@ -26,7 +26,13 @@ variable "rbac_name" {
 }
 
 variable "sshpiper_host_private_key" {
-  description = "OpenSSH private key the edge authenticates to every SFTP sidecar with. One per environment; see tf/app/variables.tf."
+  description = "OpenSSH Ed25519 host private key the edge presents to clients that already trust it. One per environment; see tf/app/variables.tf."
+  type        = string
+  sensitive   = true
+}
+
+variable "sshpiper_host_ecdsa_private_key" {
+  description = "OpenSSH ECDSA P-384 host private key the edge presents to clients. One per environment; see tf/app/variables.tf."
   type        = string
   sensitive   = true
 }

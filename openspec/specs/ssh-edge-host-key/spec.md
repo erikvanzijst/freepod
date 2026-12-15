@@ -12,9 +12,13 @@ it is connecting to instead of trusting it on sight.
 
 ### Requirement: A dedicated endpoint publishes the edge's address and host key
 The platform MUST expose a read endpoint (`GET /api/ssh`) returning, for the
-environment, the SSH edge's user-facing host and port and the public half of
-the edge's host key. The host key MUST be keyed by its OpenSSH key type, so a
-client selects the type it supports and pins the matching value.
+environment, the SSH edge's user-facing host and port and the public halves of
+the edge's host keys. Each host key MUST be keyed by its OpenSSH key type, and
+the keys MUST be listed in the edge's order of preference. The first MUST be a
+type every supported SSH client can verify (ECDSA P-384), because a client pins
+the first: OpenSSH prefers the host key types it already knows for a host, so
+pinning one key is what makes the connection use it. Further keys are offered
+for clients that already trust them.
 
 The endpoint MUST be publicly readable, requiring no authentication. The
 response is public key material that confers nothing on its holder, and the
@@ -29,7 +33,11 @@ from the check's assumptions.
 
 #### Scenario: The edge's details are published
 - **WHEN** any caller requests the SSH edge details
-- **THEN** the response includes the environment's edge host, port, and host public key
+- **THEN** the response includes the environment's edge host, port, and host public keys
+
+#### Scenario: The preferred host key comes first
+- **WHEN** the edge presents both an ECDSA P-384 and an Ed25519 host key
+- **THEN** the response lists the ECDSA P-384 key first and the Ed25519 key after it
 
 #### Scenario: No session is required
 - **WHEN** a caller requests the SSH edge details without an authenticated identity

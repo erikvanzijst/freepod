@@ -993,10 +993,11 @@ class SshEdgeRead(SQLModel):
     """How to reach this environment's SSH edge, and how to verify it.
 
     `host` and `port` are the user-facing edge values, the same ones the SFTP
-    credentials endpoint reports -- one fact, two readers. `host_key` maps an
-    OpenSSH key type to the base64 public key, so a client can pin the edge in
-    its own known_hosts rather than trusting whatever answers on first use. An
-    environment that has not configured the key reports an empty mapping.
+    credentials endpoint reports -- one fact, two readers. `host_key` maps each
+    OpenSSH key type the edge presents to its base64 public key, preferred
+    first, so a client can pin the edge in its own known_hosts rather than
+    trusting whatever answers on first use. An environment that has not
+    configured a key reports an empty mapping.
     """
 
     host_key: dict[str, str]

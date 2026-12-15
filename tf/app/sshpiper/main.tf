@@ -5,7 +5,8 @@ resource "kubernetes_secret" "server_key" {
   }
 
   data = {
-    server_key = var.sshpiper_host_private_key
+    server_key       = var.sshpiper_host_private_key
+    server_key_ecdsa = var.sshpiper_host_ecdsa_private_key
   }
 }
 
@@ -44,8 +45,16 @@ resource "kubernetes_service_account" "sshpiper" {
   }
 }
 
-# sshpiperd daemon configuration (all non-secret; the host key is a mounted
+# sshpiperd daemon configuration (all non-secret; the host keys are a mounted
 # Secret, not here). See https://github.com/tg123/sshpiper for the flags.
+#
+# The algorithm lists apply to the client->edge hop only. Key exchange offers
+# the hybrid post-quantum mlkem768x25519-sha256 (OpenSSH 9.9+) first; clients
+# without it fall back to ECDH on P-384/P-521 (OpenSSH 5.7+, PuTTY 0.68+) or
+# 4096-bit DH, never Curve25519 or P-256 alone, which the NSA's December 2026
+# post-quantum advisory lists for replacement, nor SHA-1. Ciphers are 256-bit
+# only and MACs SHA-2 only. Every name must be one golang.org/x/crypto/ssh in
+# the sshpiperd image implements, or the handshake fails for every client.
 resource "kubernetes_config_map" "sshpiper" {
   metadata {
     name      = "sshpiper-config"
@@ -55,9 +64,27 @@ resource "kubernetes_config_map" "sshpiper" {
   data = {
     SSHPIPERD_GRPC_ENDPOINT         = "127.0.0.1:${var.resolver_port}"
     SSHPIPERD_GRPC_INSECURE         = "true"
-    SSHPIPERD_SERVER_KEY            = "/serverkey/ssh_host_ed25519_key"
+    SSHPIPERD_SERVER_KEY            = "/serverkey/ssh_host_*_key"
     SSHPIPERD_LOG_LEVEL             = "info"
     SSHPIPERD_DROP_HOSTKEYS_MESSAGE = "true"
+
+    SSHPIPERD_ALLOWED_DOWNSTREAM_KEYEXCHANGE_ALGOS = join(",", [
+      "mlkem768x25519-sha256",
+      "ecdh-sha2-nistp384",
+      "ecdh-sha2-nistp521",
+      "diffie-hellman-group16-sha512",
+    ])
+    SSHPIPERD_ALLOWED_DOWNSTREAM_CIPHERS_ALGOS = join(",", [
+      "aes256-gcm@openssh.com",
+      "chacha20-poly1305@openssh.com",
+      "aes256-ctr",
+    ])
+    SSHPIPERD_ALLOWED_DOWNSTREAM_MACS_ALGOS = join(",", [
+      "hmac-sha2-512-etm@openssh.com",
+      "hmac-sha2-256-etm@openssh.com",
+      "hmac-sha2-512",
+      "hmac-sha2-256",
+    ])
   }
 }
 
@@ -223,6 +250,11 @@ resource "kubernetes_deployment" "sshpiper" {
             items {
               key  = "server_key"
               path = "ssh_host_ed25519_key"
+            }
+
+            items {
+              key  = "server_key_ecdsa"
+              path = "ssh_host_ecdsa_key"
             }
           }
         }
