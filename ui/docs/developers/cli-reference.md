@@ -458,8 +458,7 @@ directory (not `~/.ssh`) and registers it. With a PATH, registers that
 public key file. Either way, the key becomes the one this machine uses.
 
 On a machine that holds only the Ed25519 key an earlier freepod generated,
-running it with no PATH replaces that key with a P-384 one; revoke the old
-one afterwards with `freepod key rm`.
+running it with no PATH replaces that key with a P-384 one.
 
 Naming a key that is already registered makes it this machine's key
 without registering it again.

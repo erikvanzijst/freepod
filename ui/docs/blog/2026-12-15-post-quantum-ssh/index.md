@@ -32,11 +32,7 @@ pip install --upgrade freepod
 freepod key add
 ```
 
-The second command generates a P-384 key, registers it, and uses it from then on. It also prints the fingerprint of your old Ed25519 key. Once no other machine or environment uses that key, revoke it:
-
-```bash
-freepod key rm SHA256:...
-```
+The second command generates a P-384 key, registers it, and uses it from then on. Your old Ed25519 key stays registered. Once no other machine or environment uses it, you can revoke it with `freepod key rm` and the fingerprint `freepod key list` shows.
 
 ## Keys you manage yourself
 

@@ -201,10 +201,10 @@ def test_generated_key_is_ecdsa_p384(run_key, isolated_home):
     assert platform.keys[0]["key_type"] == "ecdsa-sha2-nistp384"
 
 
-def test_add_replaces_an_earlier_clients_ed25519_key(run_key, isolated_home, capsys):
+def test_add_replaces_an_earlier_clients_ed25519_key(run_key, isolated_home):
     """A machine holding only the Ed25519 key an earlier freepod generated gets
-    a P-384 key on `key add`, and is told how to revoke the old one -- which
-    stays registered, since another environment or machine may still use it."""
+    a P-384 key on `key add`. The old key stays registered: another
+    environment or machine may still use it."""
     legacy = generate(keys_module.config_dir(), "id_ed25519")
     old = registered(legacy)
     platform = Platform([old])
@@ -215,14 +215,7 @@ def test_add_replaces_an_earlier_clients_ed25519_key(run_key, isolated_home, cap
     assert [k["key_type"] for k in platform.keys] == ["ssh-ed25519", "ecdsa-sha2-nistp384"]
     assert keys_module.local_key("prod")["fingerprint"] == platform.keys[1]["fingerprint"]
     assert keys_module.local_key("prod")["path"] == str(keys_module.generated_public_key())
-    assert f"freepod key rm {old['fingerprint']}" in capsys.readouterr().err
     assert not [r for r in platform.requests if r.method == "DELETE"]
-
-
-def test_add_does_not_mention_an_unregistered_ed25519_key(run_key, isolated_home, capsys):
-    generate(keys_module.config_dir(), "id_ed25519")
-    run_key(Platform([]), ["key", "add"])
-    assert "freepod key rm" not in capsys.readouterr().err
 
 
 def test_generation_never_writes_to_dot_ssh(run_key, isolated_home):

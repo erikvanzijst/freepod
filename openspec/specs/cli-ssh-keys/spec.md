@@ -37,7 +37,7 @@ The generated private key MUST be written with owner-only permissions, and the c
 
 A machine that already holds a client-generated registered key MUST NOT silently generate a second one; the command MUST report the existing key instead.
 
-An Ed25519 key that an earlier client generated in the same directory MUST remain usable as this machine's key until the user replaces it, and MUST NOT count as the existing key here: adding with no argument on such a machine MUST generate and register a P-384 key, make it this machine's key, and name the still-registered Ed25519 key with the command that revokes it. The client MUST NOT revoke it itself, since the same key may still be in use on another environment or machine.
+An Ed25519 key that an earlier client generated in the same directory MUST remain usable as this machine's key until the user replaces it, and MUST NOT count as the existing key here: adding with no argument on such a machine MUST generate and register a P-384 key and make it this machine's key. The client MUST NOT revoke the Ed25519 key, since the same key may still be in use on another environment or machine.
 
 #### Scenario: First-time setup on a new machine
 - **WHEN** a user with no local key runs the add subcommand with no argument
@@ -49,7 +49,7 @@ An Ed25519 key that an earlier client generated in the same directory MUST remai
 
 #### Scenario: A key from an earlier client is replaced, not revoked
 - **WHEN** a user whose machine holds only a registered Ed25519 key an earlier client generated runs the add subcommand with no argument
-- **THEN** a P-384 keypair is generated and registered and becomes this machine's key, and the client names the Ed25519 key's fingerprint and how to revoke it, leaving it registered
+- **THEN** a P-384 keypair is generated and registered and becomes this machine's key, and the Ed25519 key is left registered
 
 #### Scenario: Re-running add does not duplicate
 - **WHEN** a user runs the add subcommand with no argument on a machine that already holds a registered client-generated key
