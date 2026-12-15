@@ -10,9 +10,9 @@ Freepod's SSH and SFTP endpoint now negotiates post-quantum key exchange, uses 2
 
 ## Why now
 
-Earlier this month the NSA told operators of US national security systems to accelerate their move to post-quantum cryptography. This followed reports that AI models at Anthropic and OpenAI found a weakness in elliptic-curve cryptography. The advisory lists elliptic curves other than P-384 and P-521, and EdDSA (which includes Ed25519), among the algorithms to replace.
+Earlier this month the NSA [told operators of US national security systems](https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation/) to accelerate their move to post-quantum cryptography. This followed reports that AI models at Anthropic and OpenAI found a weakness in elliptic-curve cryptography. The NSA's [technical advisory](https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF) lists elliptic curves other than P-384 and P-521, and EdDSA (which includes Ed25519), among the algorithms to replace.
 
-No practical attack on Ed25519 or Curve25519 has been published, and the NSA, Anthropic and OpenAI all say there is no immediate threat. But the change costs little, and the most valuable part of it — protecting today's sessions from being recorded now and decrypted later — only works if it's done before anyone can break them.
+No practical attack on Ed25519 or Curve25519 has been published. A [joint statement from the White House cyber office, the NSA and CISA](https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662453/joint-statement-from-oncd-nsa-and-cisa-on-recent-advances-in-cryptographic-and/) says the recent advances are not an immediate threat, and Anthropic and OpenAI say the same. But the change costs little, and the most valuable part of it — protecting today's sessions from being recorded now and decrypted later — only works if it's done before anyone can break them.
 
 ## What changed on the SSH endpoint
 
