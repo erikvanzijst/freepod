@@ -109,6 +109,11 @@ ceph_user_keys = {
   "freepod-dev" = "<key>"
 }
 
+# Unbound exporters, one per resolver; the key becomes the `instance` label
+unbound_exporter_targets = {
+  "unbound-1" = "<host>:9167"
+}
+
 # Uptime heartbeats: healthchecks.io ping URL per check in main.tf's module.uptime
 uptime_ping_urls = {
   freepod-eu  = "https://hc-ping.com/<uuid>"

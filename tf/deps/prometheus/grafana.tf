@@ -189,6 +189,12 @@ resource "helm_release" "grafana" {
             revision   = 9
             datasource = "Prometheus"
           }
+          # The LAN's recursive resolvers, from the letsencrypt/unbound_exporter metrics.
+          "unbound" = {
+            gnetId     = 21006
+            revision   = 5
+            datasource = "Prometheus"
+          }
           # Ours, not from grafana.com: actual CPU/memory consumption against
           # what workloads reserve, per deployment namespace. Built for the
           # resource-accounting work.

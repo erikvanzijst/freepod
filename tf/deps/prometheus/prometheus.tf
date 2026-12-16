@@ -150,6 +150,14 @@ resource "helm_release" "prometheus" {
           job_name       = "ceph"
           static_configs = [{ targets = var.ceph_mgr_targets }]
         }
+        ], length(var.unbound_exporter_targets) == 0 ? [] : [
+        {
+          job_name = "unbound"
+          static_configs = [for name, target in var.unbound_exporter_targets : {
+            targets = [target]
+            labels  = { instance = name }
+          }]
+        }
       ]))
 
       # See: https://www.giffgaff.io/tech/monitoring-kubernetes-jobs

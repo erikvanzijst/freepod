@@ -146,6 +146,12 @@ variable "ceph_mgr_targets" {
   default     = []
 }
 
+variable "unbound_exporter_targets" {
+  description = "Unbound exporter endpoints by resolver name, `host:9167` (use secrets.auto.tfvars)"
+  type        = map(string)
+  default     = {}
+}
+
 variable "velero_s3_url" {
   description = "S3 endpoint holding the backups (use secrets.auto.tfvars)"
   type        = string
