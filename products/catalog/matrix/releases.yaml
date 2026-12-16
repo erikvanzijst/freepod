@@ -1,3 +1,13 @@
+- version: "2.1.1"
+  notes: |-
+    A reliability and security release, with browser notifications and smoother profile syncing.
+
+    - Your browser can now show notifications straight from your server, with no separate push service
+    - Changing your name or photo at Freepod updates your Matrix profile the next time you sign in
+    - The sign-in approval page now shows what the app gets, with a clear Cancel button
+    - Rooms keep their member lists and history consistent after restarts and crashes
+    - Messages sent just before a restart arrive and become searchable once the server is back
+    - Many security and federation fixes
 - version: "2.1.0-1"
   notes: |-
     You can now sign in to your Matrix server with your Freepod account.

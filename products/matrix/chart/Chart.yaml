@@ -2,4 +2,4 @@ apiVersion: v2
 name: matrix
 description: Tuwunel Matrix homeserver chart for Caelus
 type: application
-version: 0.4.2
+version: 0.4.3
