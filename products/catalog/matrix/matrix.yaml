@@ -96,10 +96,10 @@ upstream:
   version_path: template.system_values.image.tag
 template:
   chart_ref: oci://ghcr.io/erikvanzijst/freepod/charts/matrix
-  chart_version: 0.4.2
+  chart_version: 0.4.3
   system_values:
     image:
-      tag: v2.1.0
+      tag: v2.1.1
     # `enabled` is the tenant's choice, held from creation; a deployment that
     # holds none keeps its own accounts.
     auth:

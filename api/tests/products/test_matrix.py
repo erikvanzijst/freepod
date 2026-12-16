@@ -101,6 +101,15 @@ def test_without_sso_the_server_keeps_passwords_and_the_registration_token(tmp_p
     assert "sso_redirect_options" not in _element_config(docs)
 
 
+@pytest.mark.parametrize("values", [{"caelus": {"vars": {"secretName": "t-vars"}}}, SSO])
+def test_element_web_on_the_deployments_host_skips_the_approval_page(tmp_path, values):
+    env = _env(_render(tmp_path, values))
+
+    assert json.loads(env["TUWUNEL_AUTHENTICATION__OIDC__APPROVED_REDIRECT_HOSTS"]["value"]) == [
+        HOST
+    ]
+
+
 @pytest.mark.parametrize(
     "auth", [{"enabled": False, "protocol": "oidc"}, {"enabled": True, "protocol": "header"}]
 )

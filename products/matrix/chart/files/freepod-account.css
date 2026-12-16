@@ -216,6 +216,14 @@ button.danger:hover {
 	color: var(--fp-fg);
 }
 
+/* The approval card's Cancel button: quiet next to the Continue CTA, so it
+   drops the glow and lift the button rules above give every button. */
+.auth-form button.auth-secondary,
+.auth-form button.auth-secondary:hover {
+	box-shadow: none;
+	transform: none;
+}
+
 button.sort,
 button.sort:hover {
 	margin: 0;

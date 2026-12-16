@@ -1,3 +1,13 @@
+- version: "2.1.1"
+  notes: |-
+    A reliability and security release, with a quicker sign-in from Element on the web.
+
+    - Element on the web signs in to your own server without stopping at the "Continue sign-in" page
+    - Other apps, such as Element X, still ask you to continue, and the page now shows where you return to and what access the app gets, with a Cancel button
+    - With Sign in with Freepod, changing your name at Freepod updates your Matrix display name the next time you sign in, unless you've set a different one in Matrix
+    - Rooms keep their member lists and history consistent after restarts and crashes
+    - Messages sent just before a restart arrive and become searchable once the server is back
+    - Many security and federation fixes
 - version: "2.1.0-1"
   notes: |-
     You can now sign in to your Matrix server with your Freepod account.
