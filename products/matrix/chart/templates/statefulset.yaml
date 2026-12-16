@@ -73,6 +73,11 @@ spec:
               value: {{ printf "https://%s" .Values.serverName | quote }}
             - name: TUWUNEL_WELL_KNOWN__SERVER
               value: {{ printf "%s:443" .Values.serverName | quote }}
+            # Element Web on the deployment's own host signs in without the
+            # approval page; other clients still register and still see it:
+            # https://github.com/matrix-construct/tuwunel/pull/749
+            - name: TUWUNEL_AUTHENTICATION__OIDC__APPROVED_REDIRECT_HOSTS
+              value: {{ list .Values.serverName | toJson | quote }}
             # Set through env, which outranks any file a server admin layers in
             # with `!admin server reload-config`.
             {{- range $id, $contact := .Values.wellKnownSupport.contacts }}

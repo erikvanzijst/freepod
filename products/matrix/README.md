@@ -101,11 +101,11 @@ Under SSO the ingress routes that exact path to Element Web, which serves
 `files/tuwunel-account.css` (Tuwunel's own stylesheet, copied from the release
 the chart runs) followed by `files/freepod-account.css`, Freepod's skin with
 fonts from the login host (`caelus.oidc.issuer`). The pages' wording and
-buttons stay Tuwunel's. Its approval page ("Continue sign-in") still shows
-for every OAuth sign-in: Tuwunel waives it only for redirect hosts an
-operator lists in `authentication.oidc.approved_redirect_hosts` or
-`registration_allowed_redirect_hosts`, and the chart sets neither; the
-latter would also refuse every client not on the list.
+buttons stay Tuwunel's. The chart lists `serverName` in
+`authentication.oidc.approved_redirect_hosts`, so Element Web on the
+deployment's own host signs in without Tuwunel's approval page ("Continue
+sign-in"); every other client, Element X included, still registers and still
+sees it. The host qualifies because the chart serves every path on it.
 
 Removing someone from the Access list stops new sign-ins, but Tuwunel accepts
 no back-channel logout, so their existing sessions keep working until the owner
