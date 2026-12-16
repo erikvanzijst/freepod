@@ -101,10 +101,11 @@ Under SSO the ingress routes that exact path to Element Web, which serves
 `files/tuwunel-account.css` (Tuwunel's own stylesheet, copied from the release
 the chart runs) followed by `files/freepod-account.css`, Freepod's skin with
 fonts from the login host (`caelus.oidc.issuer`). The pages' wording and
-buttons stay Tuwunel's. Its approval page ("Authorize application") still shows
-for every OAuth sign-in: Tuwunel waives it only for redirect hosts listed in
-`registration_allowed_redirect_hosts`, which would also refuse every client
-not on the list.
+buttons stay Tuwunel's. Its approval page ("Continue sign-in") still shows
+for every OAuth sign-in: Tuwunel waives it only for redirect hosts an
+operator lists in `authentication.oidc.approved_redirect_hosts` or
+`registration_allowed_redirect_hosts`, and the chart sets neither; the
+latter would also refuse every client not on the list.
 
 Removing someone from the Access list stops new sign-ins, but Tuwunel accepts
 no back-channel logout, so their existing sessions keep working until the owner
@@ -183,8 +184,11 @@ Pitfalls:
   account names, and the first account becoming admin
   (`registration.grant_admin_to_first_user`). Check release notes for renames
   and for changes to how a provider is found from the callback path or how new
-  SSO accounts are named. After rollout, sign in on a dev deployment and
-  confirm the first account is `@<handle>` and an admin.
+  SSO accounts are named. Since 2.1.1 the provider's ID token must match the
+  issuer, client, nonce and expiry or the sign-in is refused; the platform's
+  broker sends a nonce, but a provider that omits it fails every sign-in.
+  After rollout, sign in on a dev deployment and confirm the first account is
+  `@<handle>` and an admin.
 - `files/tuwunel-account.css` is a copy of `src/api/oidc/account/account.css`
   at the release in `image.tag`. Replace it with the new release's copy, and
   check Freepod's layer against changed markup on the approval, "Continue
