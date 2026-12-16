@@ -49,6 +49,12 @@ variable "ceph_mgr_targets" {
   default     = []
 }
 
+variable "unbound_exporter_targets" {
+  description = "Unbound exporter endpoints by resolver name, `host:9167`. The name becomes the `instance` label. Empty skips the Unbound scrape job."
+  type        = map(string)
+  default     = {}
+}
+
 variable "storage_class" {
   description = "StorageClass of the Grafana, Prometheus and Alertmanager volumes"
   type        = string

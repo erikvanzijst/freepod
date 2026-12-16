@@ -150,6 +150,14 @@ resource "helm_release" "prometheus" {
           job_name       = "ceph"
           static_configs = [{ targets = var.ceph_mgr_targets }]
         }
+        ], length(var.unbound_exporter_targets) == 0 ? [] : [
+        {
+          job_name = "unbound"
+          static_configs = [for name, target in var.unbound_exporter_targets : {
+            targets = [target]
+            labels  = { instance = name }
+          }]
+        }
       ]))
 
       # See: https://www.giffgaff.io/tech/monitoring-kubernetes-jobs
@@ -458,6 +466,89 @@ resource "helm_release" "prometheus" {
                   annotations = {
                     summary     = "Ceph pool {{ $labels.name }} at its quota"
                     description = "Pool {{ $labels.name }} stores {{ $value | humanizePercentage }} of its quota. Raise it (`ceph osd pool set-quota`) or free space before writes fail."
+                  }
+                }
+              ]
+            },
+            {
+              # The LAN's recursive resolvers: three Unbound instances behind one
+              # floating address, which moves when one fails. One down still
+              # leaves a standby; with one left, a single failure stops DNS for
+              # the cluster and the LAN. A complete outage may not reach email:
+              # the mail relay resolves its upstream through these resolvers.
+              name = "unbound-alerts"
+              rules = [
+                {
+                  alert = "UnboundMetricsAbsent"
+                  expr  = "absent(unbound_up)"
+                  for   = "5m"
+                  labels = {
+                    severity = "critical"
+                  }
+                  annotations = {
+                    summary     = "No Unbound metrics"
+                    description = "Prometheus reaches none of the Unbound exporters. Either every resolver host is unreachable from the cluster, or the exporters are down."
+                  }
+                },
+                {
+                  alert = "UnboundDown"
+                  expr  = "up{job=\"unbound\"} == 0 or unbound_up == 0"
+                  for   = "5m"
+                  labels = {
+                    severity = "warning"
+                  }
+                  annotations = {
+                    summary     = "Resolver {{ $labels.instance }} down"
+                    description = "{{ $labels.instance }} doesn't answer: its exporter is unreachable or Unbound stopped. The floating address stays on the others, with one standby fewer."
+                  }
+                },
+                {
+                  alert = "UnboundRedundancyLost"
+                  expr  = "(count(unbound_up == 1) or vector(0)) < 2"
+                  for   = "5m"
+                  labels = {
+                    severity = "critical"
+                  }
+                  annotations = {
+                    summary     = "Fewer than two resolvers up"
+                    description = "{{ $value }} Unbound resolver(s) up. One more failure stops DNS for the cluster and the LAN."
+                  }
+                },
+                {
+                  alert = "UnboundServfailRatio"
+                  expr  = "sum(rate(unbound_answer_rcodes_total{rcode=\"SERVFAIL\"}[15m])) / sum(rate(unbound_queries_total[15m])) > 0.05 and sum(rate(unbound_queries_total[15m])) > 0.1"
+                  for   = "15m"
+                  labels = {
+                    severity = "warning"
+                  }
+                  annotations = {
+                    summary     = "Unbound answers SERVFAIL to {{ $value | humanizePercentage }} of queries"
+                    description = "Recursion is failing: the resolvers can't reach the root and TLD servers, or DNSSEC validation fails. Check `unbound-control lookup <name>` on the resolver holding the floating address."
+                  }
+                },
+                {
+                  alert = "UnboundQueriesDropped"
+                  expr  = "sum(increase(unbound_request_list_exceeded_total[15m])) > 0"
+                  labels = {
+                    severity = "warning"
+                  }
+                  annotations = {
+                    summary     = "Unbound dropped queries"
+                    description = "{{ $value }} queries dropped in 15 minutes because the request list was full: more outstanding lookups than one thread holds, usually a flood or a very slow upstream."
+                  }
+                },
+                {
+                  # The histogram covers lookups that needed recursion; answers
+                  # from cache don't count.
+                  alert = "UnboundSlowRecursion"
+                  expr  = "histogram_quantile(0.9, sum by (le) (rate(unbound_response_time_seconds_bucket[15m]))) > 1 and sum(rate(unbound_response_time_seconds_count[15m])) > 0.05"
+                  for   = "15m"
+                  labels = {
+                    severity = "warning"
+                  }
+                  annotations = {
+                    summary     = "Slow recursive lookups"
+                    description = "90% of recursive lookups take up to {{ $value | humanizeDuration }}, above 1 s for 15 minutes. The internet uplink or upstream nameservers are slow."
                   }
                 }
               ]
