@@ -1,3 +1,8 @@
+- version: "12.2.1"
+  notes: |-
+    A maintenance release with security fixes.
+
+    - Fixes security and stability issues
 - version: "12.2.0"
   notes: |-
     A feature release with quality-of-life improvements and fixes.
