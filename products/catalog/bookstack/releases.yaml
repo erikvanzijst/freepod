@@ -1,3 +1,14 @@
+- version: "26.12.1"
+  notes: |-
+    A security release that closes a range of vulnerabilities.
+
+    - Captured sign-in requests can no longer be reused against other
+      sessions, and external sign-in providers are verified more strictly
+    - Drawings can no longer be manipulated to carry non-drawing content
+    - On public wikis, guest accounts can no longer manage API tokens
+    - Copying a shelf's permissions to its books now only covers the
+      books the person can already see
+    - Updated PHP packages
 - version: "26.12.0"
   notes: |-
     A maintenance-focused release that centers on the new editor and clearer
