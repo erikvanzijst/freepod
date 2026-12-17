@@ -1,3 +1,9 @@
+- version: "3.4.3"
+  notes: |-
+    A security update that everyone should install.
+
+    - Fixes a critical security issue: a crafted photo could be used to run
+      code on the server when it was uploaded
 - version: "3.4.2"
   notes: |-
     A small fix-up release with a handful of bug fixes.
