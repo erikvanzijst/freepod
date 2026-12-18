@@ -96,6 +96,25 @@ def test_apache_redirects_keep_https(tmp_path):
     assert mounts["/etc/apache2/sites-available/000-default.conf"]["subPath"] == "000-default.conf"
 
 
+_SSO = {
+    "auth": {"enabled": True, "protocol": "oidc", "access": "listed"},
+    "caelus": {
+        "oidc": {"issuer": "https://id.example.test", "clientId": "c", "secretName": "s"},
+        "owner": {"subject": "sub", "email": "owner@example.test"},
+    },
+}
+
+
+def test_sso_qr_codes_carry_a_permanent_app_password(tmp_path):
+    hooks = next(
+        d for d in _render(tmp_path, _SSO) if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "t-hooks"
+    )
+    sso = hooks["data"]["00-sso.sh"]
+
+    assert "$occ config:app:set settings qrcode_onetime --type=boolean --value=false" in sso
+    assert sso.index("qrcode_onetime") < sso.index("owner.php")
+
+
 def test_the_catalog_asks_for_the_password_only_without_sso():
     schema = yaml.safe_load(CATALOG.read_text())["template"]["values_schema"]
     prop = schema["properties"][VAR]

@@ -58,6 +58,10 @@ Sign-in goes through Nextcloud's own OpenID Connect app, `user_oidc`. A
 missing and, on every start, pins its `freepod` provider and turns off
 Nextcloud's login form, so Log in goes straight to Freepod. A start where any of
 that fails stops before Apache, since the instance would have no way in.
+It also turns off one-time QR codes (`settings` `qrcode_onetime`): an app
+password made from one carries an empty password, which Nextcloud's
+five-minute credential check rejects, signing the app out. The QR code on
+**Devices & sessions** holds a permanent app password instead.
 
 Accounts are keyed by the Freepod subject, unhashed, and take their email and
 display name from Freepod on every sign-in. That is what lets `owner.php`

@@ -1,3 +1,6 @@
+- version: "35.0.4-1"
+  notes: |-
+    Phone apps added by scanning the QR code no longer get signed out after a few minutes.
 - version: "35.0.4"
   notes: |-
     A bug-fix release for Nextcloud 35.

@@ -182,6 +182,8 @@ data:
     $occ config:system:set user_oidc auto_provision --type=boolean --value=true
     $occ config:system:set user_oidc soft_auto_provision --type=boolean --value=false
     $occ config:system:set user_oidc login_label --value="Sign in with Freepod"
+    # One-time QR codes break passwordless accounts' app passwords: README.
+    $occ config:app:set settings qrcode_onetime --type=boolean --value=false
 
     php "$hooks/owner.php"
 
