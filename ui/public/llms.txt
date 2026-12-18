@@ -36,7 +36,7 @@ Install the client with any one of:
 
 ```bash
 uv tool install freepod
-pip install freepod
+pipx install freepod
 brew install erikvanzijst/tap/freepod
 ```
 
@@ -46,7 +46,7 @@ If you use a coding agent, install the skill that teaches it how to build and de
 freepod skill install
 ```
 
-Deploy from the project directory. `freepod login` needs a person at a browser.
+Deploy from the project directory. `freepod login` needs a person at a browser: a coding agent can run it in the background and give that person the URL it prints, then carry on once they approve.
 
 ```bash
 freepod login

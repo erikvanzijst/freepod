@@ -33,11 +33,11 @@
         <h2>Freepod for Developers</h2>
         <p>For code you wrote yourself, by hand or with a coding agent. The <code>freepod</code> client builds a container from your source and puts it live on its own hostname. Install it with any one of:</p>
         <pre>uv tool install freepod
-pip install freepod
+pipx install freepod
 brew install erikvanzijst/tap/freepod</pre>
         <p>If you use a coding agent, install the skill that teaches it how to build and deploy for Freepod:</p>
         <pre>freepod skill install</pre>
-        <p>Deploy from the project directory. <code>freepod login</code> needs a person at a browser.</p>
+        <p>Deploy from the project directory. <code>freepod login</code> needs a person at a browser: a coding agent can run it in the background and give that person the URL it prints, then carry on once they approve.</p>
         <pre>freepod login
 freepod init
 freepod deploy</pre>

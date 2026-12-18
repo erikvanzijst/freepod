@@ -33,4 +33,4 @@ installs it for every supported agent whose configuration directory exists on th
 
 Every other `freepod` command also keeps the skill in place: it installs the skill for agents detected since the last run and replaces installed copies with the version that matches the client, printing one line when it does. A copy you delete is not installed again; `freepod skill install` reinstalls it. Set `FREEPOD_NO_SKILL=1` to turn this off.
 
-Signing in needs a person at a browser. Run `freepod login` yourself before asking an agent to deploy.
+Signing in needs a person at a browser. Either run `freepod login` yourself before asking an agent to deploy, or let the agent run it: it starts the login in the background, gives you the URL it prints, and carries on once you approve it in your browser.
