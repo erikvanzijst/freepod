@@ -23,26 +23,14 @@ services:
     build:
       context: .
       dockerfile: .devcontainer/Dockerfile
-    # Allow Chrome sandboxing:
-    cap_add:
-      - SYS_ADMIN
-    group_add:
-      # Local dev passes through the host's audio group and sound device for
-      # speech-to-text. CI runners are headless and have neither, and docker
-      # refuses to start a container whose device source is missing, so CI
-      # overrides both to values that always exist (see .github/workflows/ci.yml).
-      - ${CAELUS_AUDIO_GROUP:-audio}
-      # The AMD GPU (DRM + ROCm compute) follows the same pattern. Groups are
-      # numeric host GIDs, since the image's own render/video GIDs differ.
-      - ${CAELUS_RENDER_GID:-988}
-      - ${CAELUS_VIDEO_GID:-984}
-    security_opt:
-      - seccomp=unconfined
-      - apparmor=unconfined
-    devices:
-      - ${CAELUS_SND_DEVICE:-/dev/snd}:/dev/snd
-      - ${CAELUS_DRI_DEVICE:-/dev/dri}:/dev/dri
-      - ${CAELUS_KFD_DEVICE:-/dev/kfd}:/dev/kfd
+    # Sysbox runs the container in its own user namespace, so its root, and the
+    # Docker daemon it starts, are unprivileged on the host: containers built
+    # and run in here see this container's filesystem, never the host's. Not a
+    # variable, because .env could then switch it off. CI runners have no
+    # Sysbox and run nothing that needs that daemon, so CI rewrites it to runc.
+    runtime: sysbox-runc
+    user: root
+    init: true
     shm_size: "1gb"
     ports:
       - "5173:5173" # ui
@@ -68,6 +56,17 @@ services:
       # "freepod" on a CI runner (/home/runner/work/freepod/freepod).
       - ..:/workspace
       - .:/workspace/src
+      # The container's own definition runs on the host at the next rebuild
+      # (initializeCommand, mounts, runtime), so nothing inside may change it.
+      - ./.devcontainer:/workspace/src/.devcontainer:ro
+      - ./docker-compose.yml:/workspace/src/docker-compose.yml:ro
+      # The inner daemon's images and build cache, kept across rebuilds.
+      - docker-data:/var/lib/docker
+      # Git config runs commands on the host (fsmonitor, hooksPath, credential helpers, ! aliases).
+      - ${HOME}/.config/git:/home/vscode/.config/git:ro
     depends_on:
       postgres:
         condition: service_healthy
+
+volumes:
+  docker-data:

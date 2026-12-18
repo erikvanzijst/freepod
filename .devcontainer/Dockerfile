@@ -1,6 +1,3 @@
-FROM docker:cli AS dockercli
-FROM docker/buildx-bin AS buildxbin
-FROM docker/compose-bin AS composebin
 FROM bitnami/kubectl AS kubectl
 FROM derailed/k9s AS k9s
 FROM alpine:3.22 AS helm
@@ -21,9 +18,6 @@ ARG PI_VERSION=0.85.1
 
 COPY --from=k9s /bin/k9s /usr/local/bin/k9s
 COPY --from=kubectl /opt/bitnami/kubectl/bin/kubectl /usr/local/bin/kubectl
-COPY --from=dockercli /usr/local/bin/docker /usr/local/bin/docker
-COPY --from=buildxbin /buildx /usr/libexec/docker/cli-plugins/docker-buildx
-COPY --from=composebin /docker-compose /usr/libexec/docker/cli-plugins/docker-compose
 COPY --from=helm /helm /usr/local/bin/helm
 COPY --from=golang /usr/local/go /usr/local/go
 
@@ -68,20 +62,17 @@ RUN apt-get update -y && \
     echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_24.x nodistro main" > /etc/apt/sources.list.d/nodesource.list && \
     apt-get update -y && \
     apt-get install -y --no-install-recommends nodejs && \
-    rm -rf /var/lib/apt/lists/*
-# AMD publishes no Debian suite; its Debian 13 instructions use the noble repo.
-ARG ROCM_VERSION=7.2.4
-RUN wget -qO- https://repo.radeon.com/rocm/rocm.gpg.key | gpg --dearmor -o /etc/apt/keyrings/rocm.gpg && \
-    echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/rocm.gpg] https://repo.radeon.com/rocm/apt/${ROCM_VERSION} noble main" > /etc/apt/sources.list.d/rocm.list && \
-    printf 'Package: *\nPin: release o=repo.radeon.com\nPin-Priority: 600\n' > /etc/apt/preferences.d/rocm-pin-600 && \
+    wget -qO- https://download.docker.com/linux/debian/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg && \
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/debian $(. /etc/os-release && echo "$VERSION_CODENAME") stable" > /etc/apt/sources.list.d/docker.list && \
     apt-get update -y && \
     apt-get install -y --no-install-recommends \
-      rocm-hip-runtime \
-      rocm-hip-runtime-dev \
-      rocminfo \
-      rocm-smi-lib && \
+      docker-ce \
+      docker-ce-cli \
+      containerd.io \
+      docker-buildx-plugin \
+      docker-compose-plugin && \
     rm -rf /var/lib/apt/lists/*
-RUN groupadd --gid 968 -f docker && usermod -aG docker vscode
+RUN usermod -aG docker vscode
 RUN npm i -g @openai/codex
 RUN npm i -g @qwen-code/qwen-code@latest
 RUN npm i -g @fission-ai/openspec@latest
@@ -92,7 +83,7 @@ RUN printf 'export PATH=/usr/local/go/bin:$HOME/go/bin:$PATH\n' \
       > /etc/profile.d/10-golang.sh
 
 ENV LANG="en_US.UTF-8"
-ENV PATH=/home/vscode/.local/bin:/usr/local/go/bin:/home/vscode/go/bin:/opt/rocm/bin:$PATH
+ENV PATH=/home/vscode/.local/bin:/usr/local/go/bin:/home/vscode/go/bin:$PATH
 ENV COLORTERM=truecolor
 ENV DOCKER_BUILDKIT=1
 # https://opencode.ai/docs/tools/#websearch
@@ -121,5 +112,7 @@ RUN curl -fsSL https://claude.ai/install.sh | bash
 RUN curl -fsSL https://opencode.ai/v2/install | bash
 RUN curl -fsSL https://ampcode.com/install.sh | bash
 
+COPY --chmod=755 .devcontainer/entrypoint.sh /usr/local/bin/devcontainer-entrypoint
 EXPOSE 8000 5173
+ENTRYPOINT ["/usr/local/bin/devcontainer-entrypoint"]
 CMD ["sleep", "infinity"]

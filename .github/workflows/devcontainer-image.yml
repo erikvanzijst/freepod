@@ -19,8 +19,6 @@ jobs:
       contents: read
       packages: write
     env:
-      CAELUS_SND_DEVICE: /dev/null
-      CAELUS_AUDIO_GROUP: root
       BUILDX_BAKE_ENTITLEMENTS_FS: "0"
     steps:
       - name: Checkout repository
@@ -28,6 +26,9 @@ jobs:
 
       - name: Login to GHCR
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+
+      - name: Run the dev container on runc
+        run: sed -i 's/^    runtime: sysbox-runc$/    runtime: runc/' docker-compose.yml
 
       # No runCmd: the image is the artifact, so the container is never started.
       - name: Build and publish the dev container image

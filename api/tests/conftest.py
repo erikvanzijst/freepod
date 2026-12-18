@@ -134,7 +134,7 @@ def _ensure_database_exists(url: str) -> None:
     except OperationalError as exc:
         raise pytest.UsageError(
             f"Cannot reach the PostgreSQL server for {url!r}.\n\n{exc}\n\n"
-            "Is it running? Inside the devcontainer: `docker compose up -d postgres`."
+            "Is it running? On the host, from the repository root: `docker compose up -d postgres`."
         ) from exc
     except ProgrammingError as exc:
         raise pytest.UsageError(

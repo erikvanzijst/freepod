@@ -2,8 +2,9 @@
 become it, as in the image (D1). Elsewhere the service and its sessions share a user, and the
 rest of the suite covers the same code paths without the isolation.
 
-The end-to-end test also needs the repository's catalog and a database. From the repo root,
-with the devcontainer's Postgres on `src_default`:
+The end-to-end test also needs the repository's catalog and a database. From the repo root
+inside the devcontainer, whose own Docker daemon runs it on the devcontainer's network, where
+`postgres` resolves:
 
     docker build -t upgrader:isolation ops/upgrader
     ctx=$(mktemp -d); mkdir -p $ctx/products $ctx/ops
@@ -11,7 +12,7 @@ with the devcontainer's Postgres on `src_default`:
     rsync -a --exclude .venv ops/upgrader $ctx/ops/
     printf 'FROM upgrader:isolation\nUSER root\nRUN uv sync --frozen -q\nCOPY . /repo\n' > $ctx/Dockerfile
     docker build -t upgrader:isolation-test $ctx
-    docker run --rm --network src_default \
+    docker run --rm --network host \
       -e UPGRADER_TEST_DATABASE_URL=postgresql+psycopg://caelus:caelus@postgres:5432/upgrader_isolation \
       upgrader:isolation-test runuser -u node -- sh -c \
       'cd /repo/ops/upgrader && /app/.venv/bin/python -m pytest -p no:cacheprovider tests/test_isolation.py'

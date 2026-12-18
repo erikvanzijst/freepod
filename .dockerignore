@@ -17,6 +17,7 @@
 !api
 !products/catalog
 !.devcontainer/views.yaml
+!.devcontainer/entrypoint.sh
 
 # Within those, the junk the old api/.dockerignore excluded.
 **/.git
