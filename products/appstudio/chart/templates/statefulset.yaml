@@ -132,7 +132,7 @@ spec:
               mountPath: /run/secrets/freepod
               readOnly: true
             {{- end }}
-          {{- with .Values.resources }}
+          {{- with include "appstudio.resources" . | fromYaml }}
           resources:
             {{- toYaml . | nindent 12 }}
           {{- end }}

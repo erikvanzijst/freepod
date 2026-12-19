@@ -276,11 +276,11 @@ resource "kubernetes_deployment" "docservice" {
 
           resources {
             requests = {
-              cpu    = "50m"
-              memory = "256Mi"
+              cpu    = "${50 + local.sandbox_cpu_m}m"
+              memory = "${256 + local.sandbox_mem_mi}Mi"
             }
             limits = {
-              memory = "2Gi"
+              memory = "${2048 + local.sandbox_mem_mi}Mi"
             }
           }
 
@@ -559,11 +559,11 @@ resource "kubernetes_deployment" "converter" {
 
           resources {
             requests = {
-              cpu    = "50m"
-              memory = "384Mi"
+              cpu    = "${50 + local.sandbox_cpu_m}m"
+              memory = "${384 + local.sandbox_mem_mi}Mi"
             }
             limits = {
-              memory = "3Gi"
+              memory = "${3072 + local.sandbox_mem_mi}Mi"
             }
           }
 

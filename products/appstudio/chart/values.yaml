@@ -74,6 +74,13 @@ nodePool: ""
 # default runtime. Set by the catalog.
 runtimeClassName: ""
 
+# The gVisor sandbox's own CPU and memory. With runtimeClassName set, they are
+# added to the app container's requests and limits, so the scheduler reserves
+# them and the app is billed for them.
+sandbox:
+  cpu: 10m
+  memory: 80Mi
+
 # Injected per deployment by the Caelus reconciler.
 caelus:
   releaseId: ""

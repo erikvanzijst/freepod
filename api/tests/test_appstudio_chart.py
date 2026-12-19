@@ -282,6 +282,20 @@ def test_a_sandboxed_pod_names_its_runtime_class_and_no_user_namespace():
     assert "hostUsers" not in pod
 
 
+def test_a_sandboxed_agent_also_reserves_the_sandbox():
+    """The sandbox is part of the agent's requests, so the studio is billed for it."""
+    def agent_resources(**overrides: str) -> dict:
+        statefulset = next(d for d in _render(**overrides) if d["kind"] == "StatefulSet")
+        pod = statefulset["spec"]["template"]["spec"]
+        return next(c for c in pod["containers"] if c["name"] == "opencode")["resources"]
+
+    plain, sandboxed = agent_resources(), agent_resources(runtimeClassName="gvisor")
+
+    assert plain["requests"] == {"cpu": "50m", "memory": "384Mi", "ephemeral-storage": "0"}
+    assert sandboxed["requests"] == {"cpu": "60m", "memory": "464Mi", "ephemeral-storage": "0"}
+    assert (plain["limits"]["memory"], sandboxed["limits"]["memory"]) == ("6Gi", "6224Mi")
+
+
 def test_a_sandboxed_agent_stages_tmp_on_disk():
     docs = _render(runtimeClassName="gvisor")
     pod = next(d for d in docs if d["kind"] == "StatefulSet")["spec"]["template"]["spec"]

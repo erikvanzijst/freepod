@@ -54,6 +54,8 @@ CPU_REQUEST_CORES = cores(build_jobs.CPU_REQUEST)
 CPU_LIMIT_CORES = cores(build_jobs.CPU_LIMIT)
 MEMORY_REQUEST_BYTES = byte_count(build_jobs.MEMORY_REQUEST)
 MEMORY_LIMIT_BYTES = byte_count(build_jobs.MEMORY_LIMIT)
+SANDBOX_CPU_CORES = cores(build_jobs.SANDBOX_CPU)
+SANDBOX_MEMORY_BYTES = byte_count(build_jobs.SANDBOX_MEMORY)
 
 
 @dataclass(frozen=True)
@@ -94,16 +96,25 @@ def run_of(build: BuildORM) -> tuple[datetime, datetime] | None:
     return _naive_utc(start), _naive_utc(end)
 
 
-def window_quantities(build: BuildORM, *, window_seconds: int) -> list[WindowUsage]:
+def window_quantities(
+    build: BuildORM, *, window_seconds: int, sandboxed: bool
+) -> list[WindowUsage]:
     """Each window's share of the build's usage, in proportion to the run within it.
 
     Billable CPU and memory are floored at the requests held for that share. Averages
     are over the whole run, as OpenCost reports them for every container in the ledger.
-    An estimated build records no usage averages: nothing was measured.
+    An estimated build records no usage averages: nothing was measured. A sandboxed
+    build's requests and limits include the sandbox's own, as its Job's do.
     """
     run = run_of(build)
     if run is None or run[1] <= run[0]:
         return []
+    sandbox_cpu, sandbox_memory = (
+        (SANDBOX_CPU_CORES, SANDBOX_MEMORY_BYTES) if sandboxed else (Decimal(0), Decimal(0))
+    )
+    cpu_request, cpu_limit = CPU_REQUEST_CORES + sandbox_cpu, CPU_LIMIT_CORES + sandbox_cpu
+    memory_request = MEMORY_REQUEST_BYTES + sandbox_memory
+    memory_limit = MEMORY_LIMIT_BYTES + sandbox_memory
     start, end = run
     wall = _seconds(end - start)
     measured = is_measured(build)
@@ -118,13 +129,13 @@ def window_quantities(build: BuildORM, *, window_seconds: int) -> list[WindowUsa
         overlap = _seconds(min(end, window_start + step) - max(start, window_start))
         share = overlap / wall
         hours = overlap / SECONDS_PER_HOUR
-        cpu_floor = CPU_REQUEST_CORES * hours
-        memory_floor = MEMORY_REQUEST_BYTES * hours
+        cpu_floor = cpu_request * hours
+        memory_floor = memory_request * hours
         quantities = {
-            "cpu_request_cores_avg": CPU_REQUEST_CORES,
-            "cpu_limit_cores_avg": CPU_LIMIT_CORES,
-            "ram_request_bytes_avg": MEMORY_REQUEST_BYTES,
-            "ram_limit_bytes_avg": MEMORY_LIMIT_BYTES,
+            "cpu_request_cores_avg": cpu_request,
+            "cpu_limit_cores_avg": cpu_limit,
+            "ram_request_bytes_avg": memory_request,
+            "ram_limit_bytes_avg": memory_limit,
             "running_seconds": overlap,
         }
         if measured:
@@ -188,7 +199,11 @@ def record_build(
 ) -> int:
     """Write one build's subject and samples and mark it recorded. Does not commit."""
     rows: list[SampleRow] = []
-    windows = window_quantities(build, window_seconds=settings.usage_window_seconds)
+    windows = window_quantities(
+        build,
+        window_seconds=settings.usage_window_seconds,
+        sandboxed=bool(settings.build_runtime_class),
+    )
     if windows:
         subject_id = subjects.upsert_subject(
             session,

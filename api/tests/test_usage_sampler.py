@@ -564,7 +564,7 @@ def _build_quantities() -> set[str]:
     return {
         metric
         for fields in (estimated, measured)
-        for window in window_quantities(BuildORM(**fields), window_seconds=HOUR)
+        for window in window_quantities(BuildORM(**fields), window_seconds=HOUR, sandboxed=False)
         for metric in window.quantities
     }
 

@@ -104,6 +104,19 @@
       "type": "string",
       "description": "RuntimeClass the app pod runs under, such as gvisor for a sandbox. A system value set by the product's catalog entry, never tenant-settable. Empty uses the cluster's default runtime."
     },
+    "sandbox": {
+      "type": "object",
+      "description": "The gVisor sandbox's own CPU and memory, added to the app container's requests and limits when runtimeClassName is set.",
+      "properties": {
+        "cpu": {
+          "type": "string"
+        },
+        "memory": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
     "relationalStorage": {
       "type": "object",
       "description": "Whether this chart wires up a PostgreSQL database. A system value set by the product's catalog entry, never tenant-settable \u2014 it is deliberately absent from the tenant-facing values schema. Distinct from caelus.database, which carries the per-deployment references the reconciler injects.",

@@ -74,6 +74,11 @@ MEMORY_REQUEST = "1Gi"
 MEMORY_LIMIT = "6Gi"
 EPHEMERAL_STORAGE_LIMIT = "8Gi"
 
+# The gVisor sandbox's own CPU and memory. A sandboxed build's container adds them
+# to its requests and limits, so they are reserved, and billed, with the build.
+SANDBOX_CPU = "10m"
+SANDBOX_MEMORY = "80Mi"
+
 # How long a finished Job (and its pod, and therefore its logs) survives.
 # This is the window in which a restarted worker can still adopt an outcome
 # rather than losing it, so it is generous relative to the poll interval.
@@ -297,6 +302,24 @@ def seed_job_manifest(
     )
 
 
+def _plus_cpu(quantity: str, extra: str) -> str:
+    """The sum of two CPU quantities, in millicores. Only the forms this module uses."""
+
+    def millicores(q: str) -> int:
+        return int(q[:-1]) if q.endswith("m") else int(q) * 1000
+
+    return f"{millicores(quantity) + millicores(extra)}m"
+
+
+def _plus_memory(quantity: str, extra: str) -> str:
+    """The sum of two memory quantities, in MiB. Only the forms this module uses."""
+
+    def mebibytes(q: str) -> int:
+        return int(q[:-2]) * {"Mi": 1, "Gi": 1024}[q[-2:]]
+
+    return f"{mebibytes(quantity) + mebibytes(extra)}Mi"
+
+
 def _require_builder_image(settings: CaelusSettings) -> None:
     if not settings.builder_image:
         raise ValueError(
@@ -386,6 +409,10 @@ def _job_manifest(
     if sandboxed:
         pod = manifest["spec"]["template"]["spec"]
         pod["runtimeClassName"] = settings.build_runtime_class
+        resources = pod["containers"][0]["resources"]
+        for bound in ("requests", "limits"):
+            resources[bound]["cpu"] = _plus_cpu(resources[bound]["cpu"], SANDBOX_CPU)
+            resources[bound]["memory"] = _plus_memory(resources[bound]["memory"], SANDBOX_MEMORY)
         pod["containers"][0]["volumeMounts"].append({"name": TMP_VOLUME, "mountPath": "/tmp"})
         pod["volumes"].append({"name": TMP_VOLUME, "emptyDir": {}})
     # Builds run tenant code with network access, and are created by kubectl

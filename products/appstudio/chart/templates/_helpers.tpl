@@ -72,3 +72,62 @@ The chrome's settings (files/index.html), as JSON inside a <script> element:
 caelus.dev/release-id: {{ . | quote }}
 {{- end -}}
 {{- end -}}
+
+{{- /*
+The app container's resources. Under a RuntimeClass the sandbox's own CPU and
+memory are added to its requests and to any CPU or memory limit, so they are
+reserved, and billed, as part of the app.
+*/}}
+{{- define "appstudio.resources" -}}
+{{- $resources := deepCopy (.Values.resources | default dict) -}}
+{{- if and .Values.runtimeClassName .Values.sandbox -}}
+{{- $requests := get $resources "requests" | default dict -}}
+{{- $_ := set $requests "cpu" (include "appstudio.addCpu" (list (get $requests "cpu" | default "0") .Values.sandbox.cpu)) -}}
+{{- $_ := set $requests "memory" (include "appstudio.addMemory" (list (get $requests "memory" | default "0") .Values.sandbox.memory)) -}}
+{{- $_ := set $resources "requests" $requests -}}
+{{- $limits := get $resources "limits" | default dict -}}
+{{- if hasKey $limits "cpu" -}}
+{{- $_ := set $limits "cpu" (include "appstudio.addCpu" (list $limits.cpu .Values.sandbox.cpu)) -}}
+{{- end -}}
+{{- if hasKey $limits "memory" -}}
+{{- $_ := set $limits "memory" (include "appstudio.addMemory" (list $limits.memory .Values.sandbox.memory)) -}}
+{{- end -}}
+{{- end -}}
+{{- toYaml $resources -}}
+{{- end -}}
+
+{{- define "appstudio.addCpu" -}}
+{{- printf "%.0fm" (addf (include "appstudio.millicores" (index . 0) | float64) (include "appstudio.millicores" (index . 1) | float64)) -}}
+{{- end -}}
+
+{{- define "appstudio.addMemory" -}}
+{{- $bytes := addf (include "appstudio.bytes" (index . 0) | float64) (include "appstudio.bytes" (index . 1) | float64) -}}
+{{- if eq (mod (int64 $bytes) 1048576) 0 -}}
+{{- printf "%dMi" (div (int64 $bytes) 1048576) -}}
+{{- else -}}
+{{- printf "%.0f" $bytes -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "appstudio.millicores" -}}
+{{- $quantity := toString . -}}
+{{- if hasSuffix "m" $quantity -}}
+{{- trimSuffix "m" $quantity | float64 -}}
+{{- else -}}
+{{- mulf (float64 $quantity) 1000 -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "appstudio.bytes" -}}
+{{- $quantity := toString . -}}
+{{- $bytes := "" -}}
+{{- range $suffix, $factor := dict "Ki" 1024 "Mi" 1048576 "Gi" 1073741824 "Ti" 1099511627776 "k" 1000 "M" 1000000 "G" 1000000000 "T" 1000000000000 -}}
+{{- if and (eq $bytes "") (hasSuffix $suffix $quantity) -}}
+{{- $bytes = mulf (trimSuffix $suffix $quantity | float64) (float64 $factor) | toString -}}
+{{- end -}}
+{{- end -}}
+{{- if eq $bytes "" -}}
+{{- $bytes = float64 $quantity | toString -}}
+{{- end -}}
+{{- $bytes -}}
+{{- end -}}

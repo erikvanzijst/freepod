@@ -953,6 +953,27 @@ def test_a_sandboxed_build_keeps_the_default_profiles_and_a_disk_backed_tmp(sett
     assert {"name": "tmp", "mountPath": "/tmp"} in build["volumeMounts"]
 
 
+def test_a_sandboxed_build_also_reserves_the_sandbox(settings):
+    """The sandbox is part of the build's requests and limits, so the build is billed for it."""
+
+    def resources(**update: str) -> dict:
+        pod = build_job_manifest(
+            build_id=uuid4(),
+            user_id=7,
+            artifact_url="https://x/y",
+            settings=settings.model_copy(update=update),
+        )["spec"]["template"]["spec"]
+        (build,) = [c for c in pod["containers"] if c["name"] == "build"]
+        return build["resources"]
+
+    plain, sandboxed = resources(), resources(build_runtime_class="gvisor")
+
+    assert (plain["requests"]["cpu"], plain["requests"]["memory"]) == ("500m", "1Gi")
+    assert (sandboxed["requests"]["cpu"], sandboxed["requests"]["memory"]) == ("510m", "1104Mi")
+    assert (sandboxed["limits"]["cpu"], sandboxed["limits"]["memory"]) == ("4010m", "6224Mi")
+    assert sandboxed["limits"]["ephemeral-storage"] == plain["limits"]["ephemeral-storage"]
+
+
 def test_the_job_manifest_runs_the_egress_gate_first(settings):
     manifest = build_job_manifest(
         build_id=uuid4(), user_id=7, artifact_url="https://x/y", settings=settings

@@ -147,7 +147,7 @@ spec:
                 name: {{ required "custom: caelus.database.secretName is required when relational storage is enabled" .Values.caelus.database.secretName | quote }}
             {{- end }}
           {{- end }}
-          {{- with .Values.resources }}
+          {{- with include "custom.resources" . | fromYaml }}
           resources:
             {{- toYaml . | nindent 12 }}
           {{- end }}

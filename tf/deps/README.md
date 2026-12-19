@@ -288,8 +288,10 @@ volumes before the network stops: [ceph-csi/README.md](ceph-csi/README.md).
 `runtimeClassName: gvisor` runs inside a gVisor sandbox: a user-space kernel
 between its containers and the host's. Charts opt in through their
 `runtimeClassName` system value, which the catalog sets. The class pins its pods
-to the nodes labeled `caelus.dev/gvisor=true`, tolerates the tenant pool's taint,
-and declares a fixed 80Mi / 10m overhead for the sandbox itself. Every node gets
+to the nodes labeled `caelus.dev/gvisor=true` and tolerates the tenant pool's
+taint. It declares no overhead: each sandboxed workload adds the sandbox's own
+80Mi / 10m to its main container's requests and limits, because OpenCost prices
+containers and would never bill a pod overhead. Every node gets
 the runtime, but only labeled nodes run sandboxed pods, so they don't
 drift onto a node just because it could run them. While no labeled node is
 schedulable, sandboxed pods stay Pending; they never fall back to another node.

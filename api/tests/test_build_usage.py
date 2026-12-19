@@ -85,10 +85,25 @@ def test_the_request_constants_are_the_jobs():
     assert build_usage.MEMORY_LIMIT_BYTES == 6 * GIB
 
 
+def test_a_sandboxed_build_is_floored_at_its_requests_plus_the_sandbox():
+    build = _build(
+        start=T14 + timedelta(minutes=10), end=T14 + timedelta(minutes=12), measured=False
+    )
+
+    (window,) = window_quantities(build, window_seconds=HOUR, sandboxed=True)
+
+    cpu, memory = CPU_REQUEST_CORES + Decimal("0.01"), MEMORY_REQUEST_BYTES + 80 * 2**20
+    assert window.quantities["cpu_request_cores_avg"] == cpu
+    assert window.quantities["ram_request_bytes_avg"] == memory
+    assert window.quantities["cpu_limit_cores_avg"] == 4 + Decimal("0.01")
+    assert window.quantities["cpu_core_hours"] == cpu * _hours(120)
+    assert window.quantities["ram_byte_hours"] == memory * _hours(120)
+
+
 def test_a_build_within_one_hour_lands_in_that_window():
     build = _build(start=T14 + timedelta(minutes=10), end=T14 + timedelta(minutes=12))
 
-    (window,) = window_quantities(build, window_seconds=HOUR)
+    (window,) = window_quantities(build, window_seconds=HOUR, sandboxed=False)
 
     assert window.window_start == T14
     assert window.quantities["running_seconds"] == 120
@@ -103,7 +118,8 @@ def test_the_run_is_the_containers_own_not_the_workers():
         worker_delay=timedelta(seconds=90),
     )
 
-    assert [w.window_start for w in window_quantities(build, window_seconds=HOUR)] == [T14]
+    windows = window_quantities(build, window_seconds=HOUR, sandboxed=False)
+    assert [w.window_start for w in windows] == [T14]
 
 
 def test_a_build_across_an_hour_boundary_is_split_by_its_run():
@@ -114,7 +130,7 @@ def test_a_build_across_an_hour_boundary_is_split_by_its_run():
         memory_byte_seconds=120 * 4 * 2**30,
     )
 
-    first, second = window_quantities(build, window_seconds=HOUR)
+    first, second = window_quantities(build, window_seconds=HOUR, sandboxed=False)
 
     assert (first.window_start, second.window_start) == (T14, T14 + timedelta(hours=1))
     for metric in ("cpu_core_hours", "ram_byte_hours", "running_seconds"):
@@ -132,7 +148,7 @@ def test_an_uneven_split_follows_the_share_of_the_run():
         cpu_seconds=900.0,
     )
 
-    first, second = window_quantities(build, window_seconds=HOUR)
+    first, second = window_quantities(build, window_seconds=HOUR, sandboxed=False)
 
     assert first.quantities["running_seconds"] == 60
     assert second.quantities["running_seconds"] == 120
@@ -148,7 +164,7 @@ def test_a_light_build_is_billed_at_its_requests():
         memory_byte_seconds=120 * 2**28,  # 256 MiB against 1 GiB requested
     )
 
-    (window,) = window_quantities(build, window_seconds=HOUR)
+    (window,) = window_quantities(build, window_seconds=HOUR, sandboxed=False)
 
     assert window.quantities["cpu_core_hours"] == CPU_REQUEST_CORES * _hours(120)
     assert window.quantities["ram_byte_hours"] == MEMORY_REQUEST_BYTES * _hours(120)
@@ -162,7 +178,7 @@ def test_a_heavy_build_is_billed_at_what_it_used():
         memory_byte_seconds=120 * 3 * 2**30,  # 3 GiB
     )
 
-    (window,) = window_quantities(build, window_seconds=HOUR)
+    (window,) = window_quantities(build, window_seconds=HOUR, sandboxed=False)
 
     assert window.quantities["cpu_core_hours"] == Decimal(180) / HOUR
     assert window.quantities["ram_byte_hours"] == Decimal(120 * 3 * 2**30) / HOUR
@@ -174,7 +190,7 @@ def test_usage_and_allowances_are_recorded_side_by_side():
         memory_byte_seconds=120 * 2**29,
     )
 
-    (window,) = window_quantities(build, window_seconds=HOUR)
+    (window,) = window_quantities(build, window_seconds=HOUR, sandboxed=False)
 
     assert window.quantities["cpu_usage_cores_avg"] == Decimal("0.5")
     assert window.quantities["ram_usage_bytes_avg"] == Decimal(2**29)
@@ -190,7 +206,7 @@ def test_averages_are_over_the_run_in_every_window():
         start=T14 + timedelta(minutes=59), end=T14 + timedelta(minutes=62), cpu_seconds=90.0
     )
 
-    first, second = window_quantities(build, window_seconds=HOUR)
+    first, second = window_quantities(build, window_seconds=HOUR, sandboxed=False)
 
     assert first.quantities["cpu_usage_cores_avg"] == Decimal("0.5")
     assert second.quantities["cpu_usage_cores_avg"] == Decimal("0.5")
@@ -204,7 +220,7 @@ def test_an_estimated_build_records_its_requests_over_the_workers_times():
         worker_delay=timedelta(seconds=30),
     )
 
-    (window,) = window_quantities(build, window_seconds=HOUR)
+    (window,) = window_quantities(build, window_seconds=HOUR, sandboxed=False)
 
     assert window.quantities["running_seconds"] == 120
     assert window.quantities["cpu_core_hours"] == CPU_REQUEST_CORES * _hours(120)
@@ -216,7 +232,7 @@ def test_an_estimated_build_records_its_requests_over_the_workers_times():
 def test_a_build_with_no_run_records_nothing():
     build = _build(start=T14, end=T14, measured=False)
 
-    assert window_quantities(build, window_seconds=HOUR) == []
+    assert window_quantities(build, window_seconds=HOUR, sandboxed=False) == []
 
 
 # ---------------------------------------------------------------------------

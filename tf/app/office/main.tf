@@ -17,6 +17,11 @@ locals {
   db_user   = "office"
   amqp_user = "office"
 
+  # The gVisor sandbox's own CPU and memory, added to the docservice and converter
+  # containers' requests and memory limits when they run sandboxed.
+  sandbox_cpu_m  = var.runtime_class != "" ? 10 : 0
+  sandbox_mem_mi = var.runtime_class != "" ? 80 : 0
+
   # The image's own user, so the Document Server can read what the sidecar writes.
   ds_uid = 101
   ds_gid = 101

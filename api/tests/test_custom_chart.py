@@ -209,6 +209,39 @@ def test_a_sandboxed_pod_names_its_runtime_class_and_no_user_namespace():
     assert "hostUsers" not in pod
 
 
+def test_without_a_runtime_class_the_app_container_reserves_only_its_own_resources():
+    resources = _app_container(_render(**BASE))["resources"]
+
+    assert resources["requests"] == {"cpu": "10m", "memory": "128Mi", "ephemeral-storage": "0"}
+    assert resources["limits"] == {"memory": "8Gi", "ephemeral-storage": "5Gi"}
+
+
+def test_a_sandboxed_app_container_also_reserves_the_sandbox():
+    """The sandbox is part of the app's requests, so the app is billed for it."""
+    resources = _app_container(_render(**BASE, runtimeClassName="gvisor"))["resources"]
+
+    assert resources["requests"] == {"cpu": "20m", "memory": "208Mi", "ephemeral-storage": "0"}
+    assert resources["limits"] == {"memory": "8272Mi", "ephemeral-storage": "5Gi"}
+
+
+def test_the_sandbox_is_added_to_quantities_in_any_unit():
+    resources = _app_container(
+        _render(
+            **BASE,
+            runtimeClassName="gvisor",
+            resources__requests__cpu="0.25",
+            resources__requests__memory="1.5Gi",
+            resources__limits__cpu="2",
+            resources__limits__memory="1G",
+        )
+    )["resources"]
+
+    assert resources["requests"]["cpu"] == "260m"
+    assert resources["requests"]["memory"] == "1616Mi"
+    assert resources["limits"]["cpu"] == "2010m"
+    assert resources["limits"]["memory"] == str(10**9 + 80 * 2**20)
+
+
 def test_the_app_container_caps_its_ephemeral_storage_without_reserving_it():
     resources = _app_container(_render(**BASE))["resources"]
 
