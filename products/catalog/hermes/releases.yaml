@@ -1,0 +1,11 @@
+- version: "1.0.7"
+  notes: |-
+    Hermes Agent arrives on Freepod: a personal AI agent that remembers you, learns new skills and keeps working while you're away.
+
+    - Chat with it in the browser, or connect Telegram, Discord, Slack, Signal or email
+    - It remembers what you tell it and writes reusable skills as it works
+    - Routines run on a schedule, in your timezone, and deliver their results to your Inbox
+    - Web search, a browser, a terminal and files, in its own sandboxed space
+    - Bring your own AI provider and API key, or point it at a model server you run yourself
+    - Sign in with your Freepod account; only you, and the people you add under Access, get in
+    - Read-only SFTP access to everything Hermes keeps, for backups

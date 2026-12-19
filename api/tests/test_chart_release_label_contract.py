@@ -64,6 +64,7 @@ MINIMUM_VALUES = {
     "bookstack": {"image.tag": "test"},
     "discourse": {"image.tag": "test"},
     "docmost": {"image.tag": "test"},
+    "hermes": {"image.tag": "test", "auth.enabled": "true", "auth.protocol": "oidc"},
     "immich": {"image.tag": "test"},
     "lemmy": {"image.tag": "test"},
     "nextcloud": {"image.tag": "test"},

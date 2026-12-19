@@ -18,6 +18,7 @@ CHARTS = [
     "bookstack",
     "discourse",
     "docmost",
+    "hermes",
     "immich",
     "lemmy",
     "nextcloud",

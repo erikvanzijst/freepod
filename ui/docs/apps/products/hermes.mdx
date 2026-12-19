@@ -1,0 +1,82 @@
+---
+title: Hermes Agent
+---
+
+import ProductHeader from '@site/src/components/ProductHeader'
+
+<ProductHeader slug="hermes" />
+
+Hermes Agent is a personal AI agent by [Nous Research](https://nousresearch.com). You chat with it in the browser or from a chat app, and it carries out the work: it searches the web, browses sites, runs commands in its own terminal, reads and writes files, and runs routines on a schedule. It keeps a memory of you and writes reusable skills as it goes.
+
+Hermes needs an AI model to work, from a provider you choose, with your own API key. See [Connecting a model provider](#connecting-a-model-provider).
+
+## Settings
+
+| Setting  | Meaning                                                                                       |
+|----------|-----------------------------------------------------------------------------------------------|
+| Hostname | The app's address                                                                             |
+| Timezone | Your timezone, such as `Europe/Amsterdam`. Routines run, and Hermes tells the time, in this timezone. |
+
+## Signing in
+
+Hermes signs you in with your Freepod account. Select **Open** on the app's row and sign in: there is no separate Hermes password.
+
+Hermes has one owner, and everyone who signs in acts as you, with the same chats, memory, routines, connections and terminal. To let someone else in, select **Share** on the app's row and add their email address. Only add people you would trust with your own account at the AI provider, your connected apps and everything Hermes knows about you.
+
+While you use Hermes, its sign-in page can reappear after a few minutes. Select **Sign in with Self-Hosted OIDC** to continue: you are signed back in with your Freepod account, and your chats are where you left them.
+
+## Connecting a model provider
+
+The first time you open Hermes, it asks you to set up your agent:
+
+- **Nous Portal** is Nous Research's own subscription, which signs you in at Nous Research.
+- **I have an API key** lists providers such as OpenRouter, Anthropic, OpenAI, Google Gemini and many others. Pick one and paste an API key from that provider.
+- **Local / custom endpoint** connects any OpenAI-compatible model server you run yourself, such as llama.cpp, vLLM, LM Studio or Ollama. Enter its address, such as `https://models.example.com/v1`, and an API key if it needs one. The server must be reachable from the internet.
+
+To add, change or remove a provider later, open **Settings → Models → Providers & Keys**. **Settings → Models → Models & fallbacks** chooses the model Hermes uses, and backup models for when it fails. The model can also be switched per chat from the message box.
+
+Your API keys are stored in your app, in Hermes's `.env` file. Usage is billed by the provider, to your account there.
+
+## Chat apps
+
+Under **Connections → Messaging**, connect Hermes to the chat apps you use, so you can talk to it there and receive your routines' results. Telegram, Discord, Slack, Signal, Matrix, Mattermost, email and WhatsApp (linked as a device) work.
+
+The WhatsApp Business Cloud API and Microsoft Teams deliver messages to a public webhook, which your app doesn't offer, so they don't work.
+
+A bot token can be used by one Hermes at a time. If another Hermes already uses it, stop that one first.
+
+## Routines
+
+**Routines** run a task on a schedule, such as a morning briefing, and deliver the result to the **Inbox** or to a connected chat app. Ask Hermes in a chat to schedule something, or select **New routine**.
+
+Routines run in the app's **Timezone** setting. To change it, select **Settings** on the app's row in the dashboard; Hermes restarts with the new timezone. Routines you already have keep the next run they were scheduled for; ask Hermes to reschedule them. A timezone set inside Hermes, for example by asking "Set your timezone to Europe/Brussels", takes precedence.
+
+Hermes keeps running when you close the browser, so routines run on time and chat apps keep answering.
+
+## What it can do on its own
+
+Hermes has a terminal, a web browser, web search and file tools, and uses them when a task calls for it. It runs in its own sandbox, apart from your other apps, with internet access. Under **Approvals** in the status bar, choose whether it asks you before risky commands.
+
+**Connections → Apps** connects it to services such as Gmail, Google Calendar or Notion, and to MCP servers.
+
+## Files and backups
+
+[SFTP](../file-access.md) shows everything Hermes keeps, read-only:
+
+| Path          | Holds                                                     |
+|---------------|-----------------------------------------------------------|
+| `memories`    | What Hermes remembers about you                           |
+| `skills`      | The skills it has, including the ones it wrote            |
+| `state.db`    | Your chats                                                |
+| `cron`        | Your routines                                             |
+| `config.yaml` | Hermes's settings                                         |
+| `.env`        | Your API keys and bot tokens; keep a downloaded copy safe |
+| `workspace`   | Files Hermes works on for you                             |
+
+Download the whole folder for a backup. **Settings → Backup & Transfer** makes a single zip of the same, which another Hermes restores with `hermes import <zip>`.
+
+Sign-in and the app's address are Freepod's, and Hermes doesn't let you change them in its settings.
+
+## Documentation
+
+- [Hermes Agent documentation](https://hermes-agent.nousresearch.com/docs/)

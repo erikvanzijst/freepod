@@ -34,6 +34,7 @@ def test_the_repositorys_own_catalog():
         "bookstack",
         "discourse",
         "docmost",
+        "hermes",
         "immich",
         "lemmy",
         "matrix",
