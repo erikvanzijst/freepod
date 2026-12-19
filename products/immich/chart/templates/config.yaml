@@ -7,6 +7,8 @@ applies the file on every start and locks its settings in the admin screens.
 */}}
 {{- include "immich.ssoRequired" . }}
 {{- $config := dict "server" (dict "externalDomain" (printf "https://%s" .Values.host)) }}
+{{- /* Nightly dumps land on the library volume and count against it; platform volume backups already cover the database. */}}
+{{- $_ := set $config "backup" (dict "database" (dict "keepLastAmount" 1)) }}
 {{- if .Values.smtp.host }}
 {{- $_ := set $config "notifications" (dict "smtp" (dict
       "enabled" true

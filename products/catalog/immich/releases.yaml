@@ -1,3 +1,13 @@
+- version: "4.0.0"
+  notes: |-
+    The big winter release: passkeys, HDR photos, and cloud backup.
+
+    - Sign in with a passkey instead of a password
+    - HDR photos get true-to-life HDR previews on the web
+    - Back up your whole library to FUTO Cloud (free during the beta)
+    - Send notifications to Signal, ntfy, Discord, Telegram and many other services
+    - Edit the tags of many photos at once, and external libraries scan up to 14x faster
+    - Older mobile apps (v2) no longer connect, so update the app
 - version: "3.4.3"
   notes: |-
     A security update that everyone should install.
