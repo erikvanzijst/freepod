@@ -177,6 +177,11 @@ Pitfalls:
   from its compose). The chart still pins it explicitly in
   `templates/machine-learning.yaml`; if upstream changes the revision, follow
   it there.
+- The config file sets `backup.database.keepLastAmount: 1`. Immich's nightly
+  database dumps land in `backups/` on the library volume and count against
+  it, while the platform's volume backups already cover the database; one dump
+  keeps the admin's Download and Restore working. Immich locks only that field
+  in the admin screens.
 - The server pod mounts an emptyDir on `/cache`: upstream's compose mounts it
   there and the v4 migration guide recommends it for every deployment (the
   first planned use is reverse-geocoding data).
