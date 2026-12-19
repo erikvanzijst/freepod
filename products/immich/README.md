@@ -151,15 +151,19 @@ detects new releases.
 - **Images:** one tag drives both `ghcr.io/immich-app/immich-server` and
   `ghcr.io/immich-app/immich-machine-learning`, so both must exist.
 - **Major versions:** each X.0.0 release note links a migration guide (v3:
-  `https://immich.app/blog/v3-migration`). It lists removed env vars, database
+  `https://immich.app/blog/v3-migration`, v4:
+  `https://immich.app/blog/v4-migration`). It lists removed env vars, database
   and hardware requirements that the release notes only summarize.
 
 Pitfalls:
 
-- `postgresql.image` is pinned by digest to the image upstream's
-  `docker-compose.yml` uses. When upstream moves it (a new vectorchord
-  version), this chart has to follow, and the database usually needs a
-  migration.
+- `postgresql.image` is pinned by digest to the `-upgrade` variant of the
+  image upstream's `docker-compose.yml` uses. The variant is the same
+  PostgreSQL and vectorchord build plus the older majors' binaries: on start it
+  runs `pg_upgrade` in place when the volume holds an older cluster, and does
+  nothing otherwise. Without it, a deployment moved to a newer major refuses
+  to start on its old data. When upstream moves the image, follow it with the
+  matching `-upgrade` tag.
 - Valkey floats on `valkey/valkey:9.0-alpine`, while upstream pins a digest of
   `valkey:9`. An upstream digest bump needs nothing here; a new major version
   does.
@@ -168,10 +172,19 @@ Pitfalls:
   also sets `HF_HOME=/cache/hf-cache` itself. If upstream adds a cache location
   outside `/cache`, it needs the same treatment.
 - Since v3.4.0 upstream's default compose sets
-  `MACHINE_LEARNING_MODEL_REVISION: v2` on the machine-learning service (the
-  newer model exports; unset means the original ones). The chart mirrors it in
+  `MACHINE_LEARNING_MODEL_REVISION: v2` on the machine-learning service, and
+  since v4.0.0 that is the image's own default (upstream dropped the variable
+  from its compose). The chart still pins it explicitly in
   `templates/machine-learning.yaml`; if upstream changes the revision, follow
   it there.
+- The config file sets `backup.database.keepLastAmount: 1`. Immich's nightly
+  database dumps land in `backups/` on the library volume and count against
+  it, while the platform's volume backups already cover the database; one dump
+  keeps the admin's Download and Restore working. Immich locks only that field
+  in the admin screens.
+- The server pod mounts an emptyDir on `/cache`: upstream's compose mounts it
+  there and the v4 migration guide recommends it for every deployment (the
+  first planned use is reverse-geocoding data).
 - **Check on every upgrade: the Create user CSS.** `theme.customCss` in
   `templates/config.yaml` hides Create user by hiding the header actions of
   the one page that links to `/admin/users/<id>` and not to
@@ -201,6 +214,7 @@ Pitfalls:
   Admin → Users and Admin → External Libraries (with a library) in a browser
   before merging.
 - An existing Immich user is linked to its Freepod account on first sign-in by
-  matching email. Upstream PR `immich-app/immich#27871` (tagged for v4)
-  replaces that with an explicit link that needs the user's Immich password,
-  which SSO turns off; review it before taking the release that ships it.
+  matching email. Upstream PR `immich-app/immich#27871` (tagged for v4 but
+  still open and not shipped as of v4.0.0) replaces that with an explicit link
+  that needs the user's Immich password, which SSO turns off; review it before
+  taking the release that ships it.

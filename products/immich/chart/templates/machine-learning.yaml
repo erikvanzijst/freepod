@@ -50,8 +50,9 @@ spec:
               value: /cache/huggingface-xet
             - name: MPLCONFIGDIR
               value: /cache/matplotlib-config
-            # Upstream's default compose selects the v2 model exports since
-            # v3.4.0; unset, the service falls back to the original ones.
+            # The v2 model exports became the image's default in v4.0.0,
+            # when upstream dropped the variable from its compose; pin it
+            # explicitly so the choice survives a future default switch.
             - name: MACHINE_LEARNING_MODEL_REVISION
               value: v2
           livenessProbe:

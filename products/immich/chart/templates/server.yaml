@@ -170,6 +170,11 @@ spec:
           volumeMounts:
             - name: library
               mountPath: /data
+            # Upstream's compose mounts /cache on the server and its v4
+            # migration guide recommends it for every deployment; the data on
+            # it is re-downloadable, so an emptyDir is enough.
+            - name: cache
+              mountPath: /cache
             - name: config
               mountPath: /config
               readOnly: true
@@ -186,6 +191,8 @@ spec:
         - name: library
           persistentVolumeClaim:
             claimName: library
+        - name: cache
+          emptyDir: {}
         {{- if include "immich.sso" . }}
         - name: config
           emptyDir:

@@ -33,9 +33,49 @@ To take someone's access away, remove them from the list in **Share**. Freepod s
 
 Install Immich from the App Store or Google Play, enter `https://<hostname>` as the server URL and select **Sign in with Freepod**. See [Immich: Mobile app](https://immich.app/docs/features/mobile-app).
 
-## File access
+## Backups and moving to another provider
 
-[SFTP](../file-access.md) shows the photo library, read-only.
+Everything your Immich holds can be downloaded with [SFTP](../file-access.md): the photos, videos and a dump of the database. With that copy you can keep your own backup, or move to any other Immich server, self-hosted or with another provider, without needing anyone's help.
+
+### What you download
+
+SFTP shows Immich's storage folder, read-only:
+
+| Folder                    | Holds                                                                                           |
+|---------------------------|-------------------------------------------------------------------------------------------------|
+| `upload`                  | Your original photos and videos                                                                 |
+| `library`                 | The originals too, once **Storage Template** is turned on in Immich's settings; empty otherwise |
+| `profile`                 | Profile pictures                                                                                |
+| `thumbs`, `encoded-video` | Thumbnails and converted videos, which Immich can create again; skip these to save space        |
+| `backups`                 | The latest database dump: albums, people, sharing and other metadata                            |
+
+Immich dumps its database every night, so downloading the folder includes the dump. The dump holds no photos and the photos hold no albums: a backup needs both. For a dump that includes today's changes, create one first in Immich under **Administration → Job Queues → Create job → Create Database Dump**. It replaces the previous dump.
+
+### Download a copy
+
+Select **Files** on the app's row in the dashboard for the connection details, and connect as described in [File access](../file-access.md).
+
+![Freepod's File access dialog, showing the host, port and username](./img/immich-file-access.webp)
+
+In FileZilla, right-click the `library` folder directly under `/`, which holds all the others, and select **Download**.
+
+![FileZilla connected to Immich, showing its storage folders and the database dump in backups](./img/immich-sftp-filezilla.webp)
+
+On the command line:
+
+```bash
+sftp -i ~/.ssh/id_ecdsa <username>@freepod.eu
+sftp> get -ar . immich
+```
+
+Photos never change after upload, so a later download only needs the new files. The `-a` option skips files you already have. In FileZilla, when it asks about files that already exist, select **Overwrite if different size** and **Always use this action**. To save time and space you can leave out `thumbs` and `encoded-video`. After restoring elsewhere, run **Generate Thumbnails** and **Transcode videos** under **Administration → Job Queues** to create them again.
+
+### Move to another Immich
+
+1. Create a fresh database dump and download a copy as described above.
+2. On the new server, put the downloaded folders in Immich's storage folder (`UPLOAD_LOCATION`). Run the same Immich version or a newer one.
+3. Start Immich, select **Restore from backup** on the welcome screen, and select the dump. See [Immich: Restore from onboarding](https://docs.immich.app/administration/backup-and-restore#restore-from-onboarding).
+4. Your Immich accounts don't have passwords as login uses your Freepod account. So on your new instance, set a password for yourself with `immich-admin reset-admin-password` (see [Immich: Server commands](https://docs.immich.app/administration/server-commands)), sign in, and set other people's passwords under **Administration → Users**.
 
 ## Email
 

@@ -91,10 +91,10 @@ upstream:
   version_path: template.system_values.image.tag
 template:
   chart_ref: oci://ghcr.io/erikvanzijst/freepod/charts/immich
-  chart_version: 0.4.2
+  chart_version: 0.5.1
   system_values:
     image:
-      tag: v3.4.3
+      tag: v4.0.0
     smtp:
       host: smtp.mailer.svc.cluster.local
       port: 25
