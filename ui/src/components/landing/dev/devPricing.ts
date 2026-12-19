@@ -43,7 +43,7 @@ export const rates: ResourceRate[] = [
     name: 'Memory',
     floor: 0.125,
     unit: 'GiB',
-    hourly: 0.002069,
+    hourly: 0.006164,
     digits: 2,
   },
   {

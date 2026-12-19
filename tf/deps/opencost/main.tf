@@ -34,17 +34,16 @@ resource "helm_release" "opencost" {
           }
         }
 
-        # Priced as if Freepod ran on Hetzner rather than on the aging NUC it
-        # actually runs on, so the numbers model what scaling out would cost.
-        # Basis: CCX33 (8 dedicated vCPU, 32 GiB, EUR 138.49/mo ex VAT, Hetzner
-        # price list of 15 June 2026). CCX33 is where EUR/vCPU bottoms out at
-        # 17.31, down from 21.50 on CCX13/23 and flat above it.
+        # The same rates as the usage ledger's usage_rate table, so OpenCost's
+        # dashboards agree with Settings -> Usage.
         #
-        # Hetzner sells bundles and their line-up scales RAM with vCPU exactly,
-        # so list prices cannot be decomposed into per-CPU and per-RAM rates.
-        # These keep OpenCost's own CPU:RAM weighting and rescale it to the
-        # CCX33 price level: rate = opencost_default * 138.49 / (730 * (0.031611
-        # * 8 + 0.004237 * 32)).
+        # CPU: OpenCost's default CPU:RAM weighting rescaled to the Hetzner Cloud
+        # CCX33 price level (8 dedicated vCPU, 32 GiB, EUR 138.49/mo ex VAT,
+        # 15 June 2026): 0.031611 * 138.49 / (730 * (0.031611 * 8 + 0.004237 * 32)).
+        #
+        # RAM: EUR 4.50 per GiB-month (730 h). This rate pays retail rent for
+        # rented Hetzner AX or Scaleway Elastic Metal servers at about 50% of RAM
+        # sold.
         #
         # UNITS: CPU per vCPU-hour, RAM per GiB-hour, storage per GB-hour
         # (Hetzner Volumes at EUR 0.0572/GB/month). Egress is 0 because EU plans
@@ -55,9 +54,9 @@ resource "helm_release" "opencost" {
         customPricing = {
           enabled = true
           costModel = {
-            description           = "Hetzner CCX33 equivalent, EUR ex VAT, June 2026"
+            description           = "Freepod usage rates, EUR ex VAT"
             CPU                   = "0.015437"
-            RAM                   = "0.002069"
+            RAM                   = "0.006164"
             storage               = "0.00007836"
             GPU                   = "0"
             zoneNetworkEgress     = "0"
