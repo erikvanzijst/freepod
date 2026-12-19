@@ -7,4 +7,4 @@
 ## 2. Drop the RuntimeClass overhead
 
 - [x] 2.1 Remove `overhead` from the `gvisor` RuntimeClass in `tf/deps/sandbox`, and verify with a server-side dry run that the field can be changed in place
-- [ ] 2.2 Apply only after every sandboxed pod runs the new charts, API image and office module (see proposal, Impact)
+- [x] 2.2 Apply only after every sandboxed pod runs the new charts, API image and office module (see proposal, Impact)
