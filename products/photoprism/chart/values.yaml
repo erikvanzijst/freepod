@@ -100,14 +100,15 @@ mariadb:
     limits:
       memory: 4Gi
 
-# No memory limit by default. Upstream is explicit that a hard limit causes
-# restarts while indexing RAW images and panoramas, and an OOM kill mid-index
-# leaves work to redo rather than failing cleanly. Requests still size the
-# scheduling decision.
+# The request covers a library in use: ~185Mi before anything is indexed,
+# ~450Mi once the classification and face models have loaded. Indexing JPEGs
+# peaks near 700Mi with two workers, and each RAW conversion (darktable) adds
+# ~2.6Gi while it runs, so the limit stays generous: an OOM kill mid-index
+# takes the server down with it.
 resources:
   requests:
     cpu: 10m
-    memory: 1Gi
+    memory: 512Mi
   limits:
     memory: 6Gi
 

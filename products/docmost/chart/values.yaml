@@ -84,11 +84,11 @@ redis:
     limits:
       memory: 1Gi
 
-# Measured idle: ~440Mi resident (Node, no tuning) and ~15m.
+# Measured idle: ~250Mi working set (Node, no tuning) and ~15m.
 resources:
   requests:
     cpu: 15m
-    memory: 448Mi
+    memory: 320Mi
   limits:
     memory: 6Gi
 
