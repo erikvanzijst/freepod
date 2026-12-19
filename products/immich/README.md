@@ -157,10 +157,13 @@ detects new releases.
 
 Pitfalls:
 
-- `postgresql.image` is pinned by digest to the image upstream's
-  `docker-compose.yml` uses. When upstream moves it (a new vectorchord
-  version), this chart has to follow, and the database usually needs a
-  migration.
+- `postgresql.image` is pinned by digest to the `-upgrade` variant of the
+  image upstream's `docker-compose.yml` uses. The variant is the same
+  PostgreSQL and vectorchord build plus the older majors' binaries: on start it
+  runs `pg_upgrade` in place when the volume holds an older cluster, and does
+  nothing otherwise. Without it, a deployment moved to a newer major refuses
+  to start on its old data. When upstream moves the image, follow it with the
+  matching `-upgrade` tag.
 - Valkey floats on `valkey/valkey:9.0-alpine`, while upstream pins a digest of
   `valkey:9`. An upstream digest bump needs nothing here; a new major version
   does.

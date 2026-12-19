@@ -58,7 +58,7 @@ postgresql:
   enabled: true
   image:
     repository: ghcr.io/immich-app/postgres
-    tag: 19-vectorchord1.5.0@sha256:863f1c5e9c787db7f8f3e3317eec2207d64d56e4798ef66b5cc7462f11e5cef4
+    tag: 19-vectorchord1.5.0-upgrade@sha256:2f889bba4bae8f4dea738d6211339cd062a9ff59793d8eeafc820e2874c4d5ed
     pullPolicy: IfNotPresent
   auth:
     username: postgres
