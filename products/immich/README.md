@@ -151,7 +151,8 @@ detects new releases.
 - **Images:** one tag drives both `ghcr.io/immich-app/immich-server` and
   `ghcr.io/immich-app/immich-machine-learning`, so both must exist.
 - **Major versions:** each X.0.0 release note links a migration guide (v3:
-  `https://immich.app/blog/v3-migration`). It lists removed env vars, database
+  `https://immich.app/blog/v3-migration`, v4:
+  `https://immich.app/blog/v4-migration`). It lists removed env vars, database
   and hardware requirements that the release notes only summarize.
 
 Pitfalls:
@@ -168,10 +169,14 @@ Pitfalls:
   also sets `HF_HOME=/cache/hf-cache` itself. If upstream adds a cache location
   outside `/cache`, it needs the same treatment.
 - Since v3.4.0 upstream's default compose sets
-  `MACHINE_LEARNING_MODEL_REVISION: v2` on the machine-learning service (the
-  newer model exports; unset means the original ones). The chart mirrors it in
+  `MACHINE_LEARNING_MODEL_REVISION: v2` on the machine-learning service, and
+  since v4.0.0 that is the image's own default (upstream dropped the variable
+  from its compose). The chart still pins it explicitly in
   `templates/machine-learning.yaml`; if upstream changes the revision, follow
   it there.
+- The server pod mounts an emptyDir on `/cache`: upstream's compose mounts it
+  there and the v4 migration guide recommends it for every deployment (the
+  first planned use is reverse-geocoding data).
 - **Check on every upgrade: the Create user CSS.** `theme.customCss` in
   `templates/config.yaml` hides Create user by hiding the header actions of
   the one page that links to `/admin/users/<id>` and not to
@@ -201,6 +206,7 @@ Pitfalls:
   Admin → Users and Admin → External Libraries (with a library) in a browser
   before merging.
 - An existing Immich user is linked to its Freepod account on first sign-in by
-  matching email. Upstream PR `immich-app/immich#27871` (tagged for v4)
-  replaces that with an explicit link that needs the user's Immich password,
-  which SSO turns off; review it before taking the release that ships it.
+  matching email. Upstream PR `immich-app/immich#27871` (tagged for v4 but
+  still open and not shipped as of v4.0.0) replaces that with an explicit link
+  that needs the user's Immich password, which SSO turns off; review it before
+  taking the release that ships it.
