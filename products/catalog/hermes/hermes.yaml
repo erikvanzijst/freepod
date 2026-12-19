@@ -11,7 +11,7 @@ product:
 
     Hermes works with the AI provider of your choice: bring an API key from OpenRouter, Anthropic, OpenAI, Google or another provider, or point it at a model server you run yourself.
   category: AI assistants
-  replaces: ChatGPT · Claude
+  replaces: Dots · Grok Bot
   icon: icon.png
   license: MIT
   features:
