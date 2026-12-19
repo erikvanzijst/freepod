@@ -139,7 +139,15 @@ def test_the_platform_keys_are_accepted(tmp_path):
 
 def test_without_sso_the_config_is_json_without_oauth(tmp_path):
     config = _immich_config(_render(tmp_path, {}))
-    assert config == {"server": {"externalDomain": f"https://{HOST}"}}
+    assert config == {
+        "server": {"externalDomain": f"https://{HOST}"},
+        "backup": {"database": {"keepLastAmount": 1}},
+    }
+
+
+def test_sso_keeps_only_the_latest_database_dump(tmp_path):
+    config = _immich_config(_render(tmp_path, SSO))
+    assert config["backup"] == {"database": {"keepLastAmount": 1}}
 
 
 def test_sso_configures_oauth_against_the_provider(tmp_path):
