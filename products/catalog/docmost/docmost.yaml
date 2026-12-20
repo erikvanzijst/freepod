@@ -72,7 +72,7 @@ template:
   chart_version: 0.1.5
   system_values:
     image:
-      tag: 0.98.1
+      tag: 0.98.2
     smtp:
       host: smtp.mailer.svc.cluster.local
       port: 25

@@ -1,3 +1,7 @@
+- version: "0.98.2"
+  notes: |-
+    A maintenance update that brings security fixes. Nothing about how
+    Docmost works changes.
 - version: "0.98.1"
   notes: |-
     Links unfurl as you paste them, bases get relations, and deleted spaces
