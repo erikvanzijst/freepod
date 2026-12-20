@@ -26,7 +26,7 @@ App-auth's OpenID Provider issues ID tokens that expire within 300 seconds and n
 
 ## Impact
 
-- `daemons/app-auth`: the provider's token endpoint (`provider.go`), sealed refresh tokens using the existing keyring (`seal.go`), ID token issuance on refresh (`signer.go`), and a sign-in record lookup in the store (`store.go`). Tests in `provider_test.go` and `e2e_test.go`.
-- No schema change: refresh tokens are validated against existing sign-in records, deployments and access list entries.
+- `daemons/app-auth`: the provider's token endpoint (`provider.go`), sealed refresh tokens using the existing keyring (`seal.go`), ID token issuance on refresh (`signer.go`), and sign-in record and deployment lookups in the store (`store.go`). Tests in `provider_test.go`, `store_test.go` and `e2e_test.go`.
+- One nullable column: `app_auth_oidc_code.keycloak_sid`, so a redeemed code names the Keycloak session whose sign-in record its refresh token is bound to. No new table: refresh tokens are validated against existing sign-in records, deployments and access list entries.
 - No chart or catalog change is needed for existing SSO products. Each one (BookStack, Discourse, Immich, Matrix, Nextcloud, PhotoPrism) is checked on dev, because a product whose OIDC library supports refresh tokens starts using them.
 - Unblocks a curated Hermes Agent product whose Webapp signs in through the provider without re-authenticating every five minutes.

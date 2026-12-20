@@ -17,7 +17,7 @@ See proposal.md for motivation and specs/app-oidc-provider/spec.md for the requi
 **Goals:**
 - Standard refresh tokens that existing clients either ignore or use with no change on their side.
 - No new table. A refresh token's liveness comes from records the platform already keeps.
-- A refresh token is never more powerful than the browser session it came from.
+- A refresh token is never more powerful than the browser session it came from, as far as app-auth can see that session (see D4 for the one gap).
 
 **Non-Goals:**
 - Offline access (`offline_access`, OIDC Core §11). It's the opposite of the third goal.
@@ -45,12 +45,16 @@ The seal's TTL is the idle window (D4).
 
 On refresh, the provider unseals the token and runs these checks, in this order:
 1. Client authentication, then: is the token's client the authenticated client?
-2. Is the deployment eligible? This reuses the client lookup: a deleted deployment gets `invalid_client`, any other ineligibility `invalid_grant`.
+2. Is the deployment eligible? When the client lookup finds no client, a second lookup tells a deleted deployment (`invalid_client`) from a live one that is no longer a client (`invalid_grant`). That's RFC 6749 §5.2's line: the latter still authenticated, and what was revoked is its grant.
 3. Does a sign-in row `(keycloak_sid, deployment_id)` exist with the token's `sid`?
 4. For a `listed` client: is the subject still the owner or on the list?
 5. Is it before the absolute expiry?
 
 Check 3 is the key one. `endSession` already removes the row when the browser's Keycloak session ends, and the retention job removes it after 30 days. Both cut off refresh with no new code path.
+
+Check 3 needs the Keycloak session ID, which the stored code didn't carry: `app_auth_oidc_code` held only the app-facing `sid`, a one-way derivation. A nullable `keycloak_sid` column carries it from code issuance to redemption, so check 3 is a primary-key lookup. A code issued without it, during the rollout, yields no refresh token.
+
+Check 4 requires the access list entry the sign-in bound. An unbound entry with the same email is someone removed and added back, who signs in again (issuing the code binds it).
 
 - **Why compare the `sid` too:** it guards against a row recreated for the same Keycloak session. The `sid` is stable per pair today, so this costs nothing.
 - **Alternative rejected: asking Keycloak whether the session is still alive** (token introspection or the admin API on each refresh). It adds a Keycloak round trip to every refresh, plus a privileged client, and still wouldn't see idle expiry any sooner than D4 does.
@@ -72,6 +76,8 @@ Each refresh returns a new refresh token with a fresh idle window and the same a
 - **Absolute expiry:** carried in the grant as `auth_time + sso_session_max_lifespan` (720 h).
 
 Both are constants next to `signInRetention` in `store.go`, which already mirrors the realm's maximum lifespan and names `realm.tf` as its source. A realm change updates them together. Keycloak doesn't send logout tokens when a session expires idle, so without D4 a refresh token would outlive an idle-expired browser session by up to 23 days.
+
+- **The remaining gap:** a refresh never touches Keycloak, so an app in active use keeps refreshing after its Keycloak session expired idle, up to the absolute expiry. Signing out of the dashboard afterwards ends a newer session and doesn't reach the old sign-in record. Apps that keep their own sessions behave the same today, and back-channel logout doesn't fire for an expired session either.
 
 ### D5. ID tokens on refresh
 
