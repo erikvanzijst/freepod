@@ -1,0 +1,115 @@
+# yaml-language-server: $schema=../catalog.schema.json
+schema_version: 1
+product:
+  slug: hermes
+  name: Hermes Agent
+  tagline: A personal AI agent that remembers you, learns new skills and keeps working while you're away.
+  description: |-
+    Hermes Agent is an open-source personal agent by Nous Research. Chat with it in your browser, or in Telegram, Discord, Slack, Signal or email, and it carries out the work: it searches the web, browses sites, runs code in its own terminal, reads and writes files, and schedules jobs that run on their own.
+
+    It keeps a memory of what you tell it and of what it has done, and it writes new skills for itself when it solves something, so it gets better at your tasks over time. Everything it learns, your chats, its memory, skills and settings, stays on your app's own storage.
+
+    Hermes works with the AI provider of your choice: bring an API key from OpenRouter, Anthropic, OpenAI, Google or another provider, or point it at a model server you run yourself.
+  category: AI assistants
+  replaces: Dots · Grok Bot
+  icon: icon.png
+  license: MIT
+  features:
+  - icon: chat
+    title: Chat anywhere
+    body: Use the browser app, or talk to it from Telegram, Discord, Slack, Signal or email.
+  - icon: memories
+    title: Remembers you
+    body: It keeps a memory of you and your work across every conversation.
+  - icon: sparkle
+    title: Learns new skills
+    body: Hermes writes reusable skills for itself as it solves your tasks.
+  - icon: calendar
+    title: Works on a schedule
+    body: Schedule jobs, such as a morning briefing, that run and report back on their own.
+  - icon: apps
+    title: Real tools
+    body: Web search, a browser, a terminal and files, in its own sandboxed space.
+  - icon: key
+    title: Bring your own key
+    body: Use the AI provider and model you prefer, with your own API key.
+  - icon: lock
+    title: Only for you
+    body: Sign in with your Freepod account; you choose who else gets in.
+  links:
+  - label: Hermes Agent on Freepod
+    href: https://freepod.eu/docs/apps/products/hermes
+    kind: docs
+  - label: Hermes Agent documentation
+    href: https://hermes-agent.nousresearch.com/docs/
+    kind: docs
+  - label: Source code
+    href: https://github.com/NousResearch/hermes-agent
+    kind: source
+  - label: Releases
+    href: https://github.com/NousResearch/hermes-agent/releases
+    kind: releases
+  screenshots:
+  - file: screenshots/chat.webp
+    caption: It remembers what you tell it, runs commands and writes files
+    form: desktop
+  - file: screenshots/routines.webp
+    caption: Routines run on a schedule, on their own
+    form: desktop
+  - file: screenshots/inbox.webp
+    caption: A routine's results arrive in the Inbox
+    form: desktop
+  - file: screenshots/connections.webp
+    caption: Connect the apps and AI providers you use
+    form: desktop
+  - file: screenshots/mobile.webp
+    caption: The same agent on your phone
+    form: mobile
+
+upstream:
+  source:
+    type: docker-tag
+    image: docker.io/nousresearch/hermes-agent
+  # The tag carries a digest pin, so a tag upstream moves never reaches a
+  # deployment unreviewed.
+  match: ^v(?P<version>\d+\.\d+\.\d+)(?:@sha256:[0-9a-f]{64})?$
+  version_path: template.system_values.image.tag
+template:
+  chart_ref: oci://ghcr.io/erikvanzijst/freepod/charts/hermes
+  chart_version: 0.1.1
+  system_values:
+    image:
+      tag: v1.0.7@sha256:23c880e74ba785f7a6a39455a712bf2a1d4c798d63aa29034919a1464383c68f
+    # The agent runs any command and browses any site the model asks for, so
+    # it runs sandboxed, on the tenant node pool, like App Studio.
+    nodePool: tenant
+    runtimeClassName: gvisor
+    # Sign in with Freepod is the Webapp's only sign-in; `auth` is left out of
+    # the user schema so a deployment cannot turn it off.
+    auth:
+      enabled: true
+      protocol: oidc
+      access: listed
+      oidc:
+        redirectPaths:
+        - /auth/callback
+  values_schema:
+    $schema: https://json-schema.org/draft/2020-12/schema
+    type: object
+    additionalProperties: false
+    properties:
+      hostname:
+        type: string
+        title: Hostname
+        minLength: 1
+        maxLength: 253
+        description: The address of your agent, such as hermes-alice.freepod.app, or a domain of your own.
+      timezone:
+        type: string
+        title: Timezone
+        default: Europe/Amsterdam
+        maxLength: 64
+        pattern: ^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+){0,2}$
+        description: Your timezone, such as Europe/Amsterdam or America/New_York. Routines run, and Hermes tells the time, in this timezone.
+    required:
+    - hostname

@@ -1,0 +1,81 @@
+# --- User-supplied values -----------------------------------------------------
+
+# Claimed by the API and injected back as caelus.ingress.host, which is what the
+# Ingress routes and the Webapp's public URL is built from.
+hostname: ""
+
+# An IANA timezone, such as Europe/Amsterdam, set as the container's TZ. Hermes
+# uses it for routines and the time it tells the model until its own `timezone`
+# setting is set; empty is UTC.
+timezone: ""
+
+# --- System values ------------------------------------------------------------
+
+image:
+  repository: docker.io/nousresearch/hermes-agent
+  # Pinned by the catalog; the chart refuses to render without one.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# The gateway serves the Webapp here (webapp.port in the managed config).
+webappPort: 9120
+
+service:
+  port: 80
+
+# Sign in with Freepod over OIDC is the Webapp's only sign-in. Hermes refuses
+# to serve a public address without a provider, so the chart refuses to render
+# unless the template sets these. See templates/managed.yaml.
+auth:
+  enabled: false
+  protocol: header
+  access: anyone
+
+# Addresses whose X-Forwarded-* headers the Webapp trusts: the cluster's pod
+# network, where Traefik runs. With them, HTTPS is detected and session
+# cookies are __Host- and Secure.
+trustedProxies:
+  - "10.42.0.0/16"
+
+# The SSH sidecar (products/_lib/ssh-sidecar-image), which serves /opt/data
+# over SFTP, read-only. A system value, pinned exactly.
+sshSidecarImage: ghcr.io/erikvanzijst/freepod/ssh-sidecar:0.5.2
+
+persistence:
+  # Used when the plan sets no storage size.
+  size: 10Gi
+  storageClassName: ""
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 512Mi
+    ephemeral-storage: "0"
+  limits:
+    memory: 4Gi
+    ephemeral-storage: 5Gi
+
+nodePool: ""
+
+# The RuntimeClass the pod runs under, such as `gvisor`; empty uses the
+# default runtime. Set by the catalog.
+runtimeClassName: ""
+
+# The gVisor sandbox's own CPU and memory. With runtimeClassName set, they are
+# added to the app container's requests and limits, so the scheduler reserves
+# them and the app is billed for them.
+sandbox:
+  cpu: 10m
+  memory: 80Mi
+
+# Injected per deployment by the Caelus reconciler.
+caelus:
+  releaseId: ""
+  plan: {}
+  owner: {}
+  # Injected only for an SSO-enabled deployment: issuer, clientId and the name
+  # of the Secret holding OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET.
+  oidc: {}
+  ingress:
+    enabled: false
+    tls: {}

@@ -1,0 +1,19 @@
+apiVersion: v2
+name: hermes
+description: >-
+  Freepod chart for Hermes Agent: Nous Research's self-hosted agent in its own
+  supervised container, its Webapp behind Sign in with Freepod, and its state on
+  one volume.
+type: application
+version: 0.1.1
+appVersion: "1.0.7"
+keywords:
+  - hermes
+  - agent
+  - ai
+maintainers:
+  - name: Caelus Team
+dependencies:
+  - name: ssh-sidecar
+    version: "0.5.1"
+    repository: "file://../../_lib/ssh-sidecar-chart"

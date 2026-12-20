@@ -27,6 +27,7 @@ Apps in the catalog:
 - Forums and communities: [Discourse](https://freepod.eu/apps/discourse), [Lemmy](https://freepod.eu/apps/lemmy)
 - Knowledge and wikis: [BookStack](https://freepod.eu/apps/bookstack), [Docmost](https://freepod.eu/apps/docmost)
 - Project management: [OpenProject](https://freepod.eu/apps/openproject)
+- AI assistants: [Hermes Agent](https://freepod.eu/apps/hermes)
 
 ## Freepod for Developers
 

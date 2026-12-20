@@ -1,0 +1,27 @@
+{{- include "hermes.requireAuth" . }}
+{{- /*
+Hermes's managed scope (/etc/hermes): settings that win over the tenant's own
+config.yaml, .env and environment, for exactly the keys they pin. The init
+container copies config.yaml next to a .env it writes from the OIDC Secret,
+and the app container mounts the result read-only.
+*/}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-managed
+  labels:
+    {{- include "hermes.labels" . | nindent 4 }}
+data:
+  config.yaml: |
+    webapp:
+      enabled: true
+      host: 0.0.0.0
+      port: {{ .Values.webappPort }}
+      {{- with include "hermes.publicUrl" . }}
+      public_url: {{ . | quote }}
+      {{- end }}
+    dashboard:
+      oauth:
+        provider: self-hosted
+      trusted_proxies:
+        {{- toYaml .Values.trustedProxies | nindent 8 }}

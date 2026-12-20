@@ -1,0 +1,5 @@
+{{- /*
+SFTP to Hermes's data directory, read-only (contract: ssh-chart-contract). The
+sidecar is spliced into the Deployment's pod; this is its Service.
+*/}}
+{{ include "ssh-sidecar.resources" (dict "root" . "selector" (include "hermes.selectorLabels" . | fromYaml)) }}

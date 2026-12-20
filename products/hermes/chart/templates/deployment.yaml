@@ -1,0 +1,149 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-app
+  labels:
+    {{- include "hermes.labels" . | nindent 4 }}
+spec:
+  {{- /* One gateway per data directory: Hermes's SQLite stores and memory
+         files take one writer, so the old pod goes before the new one starts. */}}
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "hermes.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        checksum/managed: {{ include (print $.Template.BasePath "/managed.yaml") . | sha256sum }}
+      labels:
+        {{- include "hermes.selectorLabels" . | nindent 8 }}
+        {{- include "hermes.podLabels" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with .Values.runtimeClassName }}
+      runtimeClassName: {{ . | quote }}
+      {{- else }}
+      {{- /* gVisor doesn't support pod user namespaces. */}}
+      hostUsers: false
+      {{- end }}
+      {{- with .Values.nodePool }}
+      tolerations:
+        - key: caelus.dev/node-pool
+          operator: Equal
+          value: {{ . | quote }}
+          effect: NoSchedule
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: caelus.dev/node-pool
+                    operator: In
+                    values:
+                      - {{ . | quote }}
+      {{- end }}
+      initContainers:
+        - name: managed
+          image: {{ include "hermes.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              umask 022
+              cp /managed-src/config.yaml /managed/config.yaml
+              : > /managed/.env
+              if [ -n "${OIDC_ISSUER:-}" ]; then
+                printf 'HERMES_DASHBOARD_OIDC_ISSUER=%s\nHERMES_DASHBOARD_OIDC_CLIENT_ID=%s\nHERMES_DASHBOARD_OIDC_CLIENT_SECRET=%s\n' \
+                  "$OIDC_ISSUER" "$OIDC_CLIENT_ID" "$OIDC_CLIENT_SECRET" > /managed/.env
+              fi
+          {{- with .Values.caelus.oidc.secretName }}
+          envFrom:
+            - secretRef:
+                name: {{ . | quote }}
+          {{- end }}
+          volumeMounts:
+            - name: managed-src
+              mountPath: /managed-src
+              readOnly: true
+            - name: managed
+              mountPath: /managed
+      containers:
+        {{- /* The image's own entrypoint: s6-overlay as PID 1 supervises the
+               gateway, which serves the Webapp, and drops it to the hermes
+               user. So no shared process namespace, and no runAsUser. */}}
+        - name: hermes
+          image: {{ include "hermes.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["gateway", "run"]
+          {{- with .Values.timezone }}
+          env:
+            - name: TZ
+              value: {{ . | quote }}
+          {{- end }}
+          ports:
+            - name: webapp
+              containerPort: {{ .Values.webappPort }}
+          startupProbe:
+            httpGet:
+              path: /api/status
+              port: webapp
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /api/status
+              port: webapp
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/status
+              port: webapp
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          volumeMounts:
+            - name: data
+              mountPath: /opt/data
+            - name: managed
+              mountPath: /etc/hermes
+              readOnly: true
+            - name: shm
+              mountPath: /dev/shm
+            {{- if .Values.runtimeClassName }}
+            {{- /* gVisor otherwise keeps /tmp in memory (see the custom chart). */}}
+            - name: tmp
+              mountPath: /tmp
+            {{- end }}
+          {{- with include "hermes.resources" . | fromYaml }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+        {{- include "ssh-sidecar.sidecar" (dict "root" . "image" .Values.sshSidecarImage
+             "sessionRoot" "volume:/data"
+             "mounts" (list (dict "volume" "data" "path" "/data"))) | nindent 8 }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: data
+        - name: managed-src
+          configMap:
+            name: {{ .Release.Name }}-managed
+        - name: managed
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        {{- /* Chromium (the browser tools) needs more than the default 64 MB;
+               it counts against the container's memory. */}}
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 512Mi
+        {{- if .Values.runtimeClassName }}
+        - name: tmp
+          emptyDir: {}
+        {{- end }}
