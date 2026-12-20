@@ -274,6 +274,37 @@ variable "notifier_image" {
   type        = string
 }
 
+variable "volume_exporter_image" {
+  description = "Daemons image (daemons/) that the volume size exporter runs from, pinned to an immutable version"
+  type        = string
+}
+
+variable "ceph_dashboard_urls" {
+  description = "Every Ceph manager's dashboard address, which the volume size exporter tries in turn"
+  type        = list(string)
+}
+
+variable "ceph_dashboard_certificates" {
+  description = "PEM of the certificate(s) the Ceph dashboard presents; the volume size exporter accepts no other"
+  type        = string
+}
+
+variable "ceph_dashboard_user" {
+  description = "This environment's Ceph dashboard user, whose role reads RBD images and nothing else"
+  type        = string
+}
+
+variable "ceph_dashboard_password" {
+  description = "Password of ceph_dashboard_user"
+  type        = string
+  sensitive   = true
+}
+
+variable "ceph_pool" {
+  description = "The RBD pool this environment's tenant volumes are provisioned into"
+  type        = string
+}
+
 variable "dns_cluster_ip" {
   description = "CoreDNS ClusterIP, allowed explicitly by the builds NetworkPolicy (k3s default)"
   type        = string

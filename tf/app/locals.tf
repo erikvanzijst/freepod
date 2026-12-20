@@ -52,6 +52,9 @@ locals {
   # Each environment only its own Ceph pool (default-storage-class D1).
   storage_class   = local.is_prod_workspace ? "ceph-freepod" : "ceph-freepod-dev"
   storage_classes = [local.storage_class]
+  # The RBD pool storage_class provisions into (tf/deps), which the volume size
+  # exporter lists.
+  ceph_pool = local.is_prod_workspace ? "freepod" : "freepod-dev"
 
   # The tenant registry (authenticated-tenant-registry D2). The ClusterIPs come
   # from the service CIDR's low band, which dynamic allocation leaves alone.
