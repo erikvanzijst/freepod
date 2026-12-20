@@ -22,4 +22,7 @@ Deployments made with the `freepod` command-line client are billed by usage. See
 
 ## Usage
 
-**Settings → Usage** shows the CPU, memory, databases and object storage your apps and deployments used, and its cost, per app or per resource. Usage is measured hourly; amounts exclude VAT.
+**Settings → Usage** shows the CPU, memory, databases, object storage and disk your apps and deployments used, and its cost, per app or per resource. Usage is measured hourly; amounts exclude VAT.
+
+- **Disk** is what an app's volumes hold: the bytes stored on them, not the size of the volume.
+- A stopped app uses no CPU or memory, but its disk, databases and object storage still count, because they are still stored.
