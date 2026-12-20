@@ -5,4 +5,5 @@ use (
 	./bucket-exporter
 	./notifier
 	./ssh-auth
+	./volume-exporter
 )

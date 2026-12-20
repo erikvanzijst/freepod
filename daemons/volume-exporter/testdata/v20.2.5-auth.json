@@ -1,0 +1,12 @@
+{
+ "token": "eyJ0eXAiOiAiSldUIiwgImFsZyI6ICJIUzI1NiJ9.eyJ1c2VybmFtZSI6ICJmcmVlcG9kLWRldi12b2x1bWUtZXhwb3J0ZXIiLCAianRpIjogIjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMCIsICJleHAiOiAxNzk3NzUxODc4LCAiaWF0IjogMTc5NzcyMzA3OCwgImlzcyI6ICJjZXBoLWRhc2hib2FyZCJ9.not-a-real-signature",
+ "username": "freepod-dev-volume-exporter",
+ "permissions": {
+  "rbd-image": [
+   "read"
+  ]
+ },
+ "pwdExpirationDate": null,
+ "sso": false,
+ "pwdUpdateRequired": false
+}
