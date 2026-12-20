@@ -45,16 +45,24 @@ OBJECT_STORAGE_CATALOG = [
     ("object_storage_byte_hours", "storage", "byte_hours", "delta", "usage"),
 ]
 
+# Mirrors METRICS in the volume storage migration; its migration test pins the two.
+VOLUME_STORAGE_CATALOG = [
+    ("volume_byte_hours", "storage", "byte_hours", "delta", "usage"),
+]
+
+
+ALL_CATALOGS = CATALOG + DATABASE_CATALOG + OBJECT_STORAGE_CATALOG + VOLUME_STORAGE_CATALOG
+
 
 @pytest.fixture
 def seeded_catalog(db_session):
     """The metric catalog, as a freshly migrated database would have it."""
-    for name, axis, unit, kind, role in CATALOG + DATABASE_CATALOG + OBJECT_STORAGE_CATALOG:
+    for name, axis, unit, kind, role in ALL_CATALOGS:
         db_session.add(
             UsageMetricORM(name=name, axis=axis, unit=unit, kind=kind, role=role)
         )
     db_session.commit()
-    return CATALOG + DATABASE_CATALOG + OBJECT_STORAGE_CATALOG
+    return ALL_CATALOGS
 
 
 @pytest.fixture

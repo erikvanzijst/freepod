@@ -249,6 +249,9 @@ class CaelusSettings(BaseSettings):
     # The Garage namespace whose bucket size exporter this environment reads bucket
     # sizes from. Empty disables that source, for the same reason.
     usage_bucket_namespace: str = ""
+    # The namespace whose volume size exporter this environment reads persistent
+    # volume sizes from. Empty disables that source, for the same reason.
+    usage_volume_namespace: str = ""
 
     # Hourly windows, which is the granularity OpenCost's `step` supports and the
     # resolution the ledger records at. Changing it does not invalidate history:

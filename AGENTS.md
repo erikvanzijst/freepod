@@ -82,9 +82,17 @@ This repository is a monorepo with:
   `dep-<deployment id>` bucket's size one call at a time at a fixed rate,
   recently written buckets first, and publishes it to Prometheus; the sampler
   records each window's average as a `bucket` subject attributed through the
-  name, confirmed against `deployment` (`app/services/usage/buckets.py`). Each
-  source resumes from the newest window of the metrics only it records. Builds
-  are too short-lived to sample, so the sampler skips its own builds
+  name, confirmed against `deployment` (`app/services/usage/buckets.py`).
+  Persistent volumes are a fourth: `daemons/volume-exporter/`, in each
+  environment's `caelus` namespace, lists that environment's Ceph pool through
+  the Ceph dashboard's REST API and publishes every claimed volume's allocated
+  bytes as `caelus_volume_bytes`, mounted or not; the sampler records each
+  window's average as a `pv` subject attributed through the claim's namespace,
+  confirmed against `deployment` (`app/services/usage/volumes.py`). No storage
+  source consults power state, so a stopped deployment keeps paying for its
+  databases, buckets and volumes. Each source resumes from the newest window
+  of the metrics only it records. Builds are too short-lived to sample, so the
+  sampler skips its own builds
   namespace: each build measures its own cgroup
   and reports it in its termination message, and `caelus build-worker` records
   it as a `build` subject attributed to the build's deployment once its windows
@@ -101,7 +109,9 @@ This repository is a monorepo with:
   [build-usage-recording](openspec/specs/build-usage-recording/spec.md),
   [relational-storage-usage](openspec/specs/relational-storage-usage/spec.md),
   [object-storage-usage](openspec/specs/object-storage-usage/spec.md),
-  [bucket-size-exporter](openspec/specs/bucket-size-exporter/spec.md) ·
+  [bucket-size-exporter](openspec/specs/bucket-size-exporter/spec.md),
+  [volume-storage-usage](openspec/specs/volume-storage-usage/spec.md),
+  [volume-size-exporter](openspec/specs/volume-size-exporter/spec.md) ·
   Rationale:
   [add-usage-ledger](openspec/changes/archive/2026-09-23-add-usage-ledger/design.md),
   [record-build-usage](openspec/changes/archive/2026-09-26-record-build-usage/design.md),

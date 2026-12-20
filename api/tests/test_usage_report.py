@@ -581,3 +581,48 @@ def test_object_storage_is_reported_under_its_deployment_at_its_rate(db_session,
     assert {r["deployment_name"] for r in rows} == {"db"}
     assert sum(Decimal(r["value"]) for r in rows) == 730 * GIB
     assert sum(Decimal(r["cost"]) for r in rows) == Decimal("0.020002")
+
+
+# volume storage
+
+
+def test_volume_storage_is_reported_under_its_deployment_at_its_rate(db_session, ledger_data):
+    """1 GiB held for 730 hours from the rate's start costs EUR 0.10001."""
+    user, _, db = ledger_data
+    add_rate(db_session, "volume_byte_hours", datetime(2026, 12, 1), Decimal("0.000137"), GIB)
+    subject = UsageSubjectORM(
+        kind="pv", ref="pvc-0b2b102b", namespace=db.namespace, deployment_id=db.id
+    )
+    db_session.add(subject)
+    db_session.flush()
+    start = datetime(2026, 12, 1)
+    ledger.record_samples(
+        db_session,
+        [
+            SampleRow(
+                subject_id=subject.id,
+                metric="volume_byte_hours",
+                window_start=start + timedelta(hours=hour),
+                interval_seconds=3600,
+                value=GIB,
+            )
+            for hour in range(730)
+        ],
+        observed_at=_utcnow(),
+    )
+    db_session.commit()
+
+    report = _query(
+        db_session,
+        user,
+        start=start,
+        end=start + timedelta(hours=730),
+        bucket=UsageBucket.MONTH,
+        group_by={UsageDimension.DEPLOYMENT, UsageDimension.METRIC, UsageDimension.PRODUCT},
+    )
+
+    rows = _as_dicts(report)
+    assert {r["metric"] for r in rows} == {"volume_byte_hours"}
+    assert {r["deployment_name"] for r in rows} == {"db"}
+    assert sum(Decimal(r["value"]) for r in rows) == 730 * GIB
+    assert sum(Decimal(r["cost"]) for r in rows) == Decimal("0.10001")
