@@ -10,12 +10,16 @@ describe('byResource', () => {
   const label = byResource.labeler({} as UsageReport)
   const order = byResource.order!([])
 
-  it('names storage "Database" and "Object storage" beside CPU and Memory', () => {
+  it('names storage "Database", "Object storage" and "Disk" beside CPU and Memory', () => {
     expect(
-      ['cpu_core_hours', 'ram_byte_hours', 'db_byte_hours', 'object_storage_byte_hours'].map(
-        label,
-      ),
-    ).toEqual(['CPU', 'Memory', 'Database', 'Object storage'])
+      [
+        'cpu_core_hours',
+        'ram_byte_hours',
+        'db_byte_hours',
+        'object_storage_byte_hours',
+        'volume_byte_hours',
+      ].map(label),
+    ).toEqual(['CPU', 'Memory', 'Database', 'Object storage', 'Disk'])
   })
 
   it('keeps Database in the third color whichever resources a period has', () => {
@@ -35,6 +39,14 @@ describe('byResource', () => {
     expect(colored.map((s) => [s.label, s.color])).toEqual([
       ['Memory', CATEGORICAL[1]],
       ['Object storage', CATEGORICAL[3]],
+    ])
+  })
+
+  it('keeps Disk in the fifth color whichever resources a period has', () => {
+    const colored = colorSeries([series('volume_byte_hours'), series('cpu_core_hours')], order, label)
+    expect(colored.map((s) => [s.label, s.color])).toEqual([
+      ['CPU', CATEGORICAL[0]],
+      ['Disk', CATEGORICAL[4]],
     ])
   })
 })

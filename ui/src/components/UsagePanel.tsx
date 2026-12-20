@@ -39,7 +39,7 @@ export function UsagePanel() {
   return (
     <UsageExplorer
       title="Usage"
-      description="The CPU and memory your apps used, and what it costs. Measured hourly; times are UTC and amounts exclude VAT."
+      description="What your apps used, and what it costs. Measured hourly; times are UTC and amounts exclude VAT."
       scope={['user', user?.id]}
       enabled={Boolean(user?.id)}
       fetchReport={(query) => getUsage(user!.id, query)}

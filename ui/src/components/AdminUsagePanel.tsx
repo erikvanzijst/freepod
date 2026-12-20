@@ -59,7 +59,7 @@ export function AdminUsagePanel() {
   return (
     <UsageExplorer
       title="Usage"
-      description="Billable CPU and memory across every account, priced at the rate in effect for each hour. Platform services are not included. Times are UTC; amounts exclude VAT."
+      description="Billable usage across every account, priced at the rate in effect for each hour. Platform services are not included. Times are UTC; amounts exclude VAT."
       scope={['all', userId ?? null, deploymentId ?? null]}
       enabled
       fetchReport={(query) => getAllUsage({ ...query, deploymentId }, userId)}

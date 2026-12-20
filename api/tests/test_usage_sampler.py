@@ -21,6 +21,7 @@ from app.models import (
 )
 from app.services.usage import sampler
 from app.services.usage.buckets import BucketSizeSource
+from app.services.usage.volumes import VolumeSizeSource
 from app.services.usage.containers import OpenCostSource
 from app.services.usage.databases import DatabaseSizeSource
 from app.services.usage.opencost import OpenCostClient
@@ -533,7 +534,7 @@ def _seed_sample(session, window_start: datetime, *, kind: str = "container") ->
 def _sources_position_metrics() -> dict[str, frozenset[str]]:
     return {
         source.name: source.position_metrics
-        for source in (OpenCostSource, DatabaseSizeSource, BucketSizeSource)
+        for source in (OpenCostSource, DatabaseSizeSource, BucketSizeSource, VolumeSizeSource)
     }
 
 

@@ -156,6 +156,13 @@ module "caelus" {
   sftp_host               = local.sftp_host
   sftp_port               = local.sftp_port
 
+  volume_exporter_image       = var.volume_exporter_image
+  ceph_dashboard_urls         = var.ceph_dashboard_urls
+  ceph_dashboard_certificates = var.ceph_dashboard_certificates
+  ceph_dashboard_user         = var.ceph_dashboard_credentials[terraform.workspace].user
+  ceph_dashboard_password     = var.ceph_dashboard_credentials[terraform.workspace].password
+  ceph_pool                   = local.ceph_pool
+
   # Every sidecar trusts this; the edge holds the private half. The reconciler
   # injects it into each chart as caelus.sftp.platformPublicKey.
   sftp_platform_public_key = trimspace(data.tls_public_key.sshpiper_upstream.public_key_openssh)

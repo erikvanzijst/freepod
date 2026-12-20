@@ -11,6 +11,8 @@ container `command`, and pins its own exact version in `tf/app`.
 - [`notifier/`](notifier/README.md): delivers the notification outbox,
   `notifier_image`
 - [`ssh-auth/`](ssh-auth/README.md): the SSH auth resolver, `ssh_resolver_image`
+- [`volume-exporter/`](volume-exporter/README.md): persistent volume sizes from Ceph,
+  `volume_exporter_image`
 
 Spec: [daemons-image](../openspec/specs/daemons-image/spec.md)
 

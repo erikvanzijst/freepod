@@ -26,6 +26,7 @@ from app.services.usage.containers import OpenCostSource
 from app.services.usage.databases import DatabaseSizeSource
 from app.services.usage.ledger import Observation
 from app.services.usage.opencost import OpenCostClient
+from app.services.usage.volumes import VolumeSizeSource
 
 logger = logging.getLogger(__name__)
 
@@ -210,7 +211,8 @@ def record_window(
 def default_sources(
     client: OpenCostClient, settings: CaelusSettings
 ) -> list[Source]:
-    """OpenCost always; database and bucket sizes when their namespaces are configured."""
+    """OpenCost always; database, bucket and volume sizes when their namespaces are
+    configured."""
     sources: list[Source] = [
         OpenCostSource(
             client,
@@ -222,6 +224,8 @@ def default_sources(
         sources.append(DatabaseSizeSource.from_settings(settings))
     if settings.usage_bucket_namespace:
         sources.append(BucketSizeSource.from_settings(settings))
+    if settings.usage_volume_namespace:
+        sources.append(VolumeSizeSource.from_settings(settings))
     return sources
 
 

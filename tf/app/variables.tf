@@ -340,6 +340,46 @@ variable "bucket_exporter_image" {
   default     = "ghcr.io/erikvanzijst/freepod/daemons:0.13.0"
 }
 
+variable "volume_exporter_image" {
+  description = "Daemons image (daemons/) that the volume size exporter runs from, pinned to an immutable version"
+  type        = string
+  default     = "ghcr.io/erikvanzijst/freepod/daemons:0.23.0"
+}
+
+variable "ceph_dashboard_urls" {
+  description = "Every Ceph manager's dashboard, as https://<address>:8443, for the volume size exporter (use secrets.auto.tfvars). runbooks/storage/runbook.md, section 31, in the Ansible repo."
+  type        = list(string)
+
+  validation {
+    condition     = length(var.ceph_dashboard_urls) > 0 && alltrue([for u in var.ceph_dashboard_urls : startswith(u, "https://")])
+    error_message = "ceph_dashboard_urls must list at least one https:// address."
+  }
+}
+
+variable "ceph_dashboard_certificates" {
+  description = "PEM of the certificate(s) the Ceph dashboard presents, which the volume size exporter pins (use secrets.auto.tfvars). `ceph config-key get mgr/dashboard/crt` on a storage host."
+  type        = string
+
+  validation {
+    condition     = strcontains(var.ceph_dashboard_certificates, "-----BEGIN CERTIFICATE-----")
+    error_message = "ceph_dashboard_certificates must hold at least one PEM certificate."
+  }
+}
+
+variable "ceph_dashboard_credentials" {
+  description = "The volume size exporter's Ceph dashboard user per Terraform workspace (use secrets.auto.tfvars). The passwords are in the Ansible vault, inventory/group_vars/proxmox_storage/vault.yml."
+  type = map(object({
+    user     = string
+    password = string
+  }))
+  sensitive = true
+
+  validation {
+    condition     = alltrue([for k in ["default", "prod"] : contains(keys(var.ceph_dashboard_credentials), k)])
+    error_message = "ceph_dashboard_credentials must have both a \"default\" (dev) and a \"prod\" key. The dev workspace is named `default`, not `dev`."
+  }
+}
+
 variable "sshpiper_port" {
   description = "Cluster-side SSH port for the SFTP entry point (null = workspace default: 2222 prod, 2223 dev)"
   type        = number
