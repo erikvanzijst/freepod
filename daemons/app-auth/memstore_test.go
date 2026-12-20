@@ -59,6 +59,8 @@ type memClient struct {
 	logout         string // auth.oidc.backchannelLogoutPath
 	pkceOptOut     bool
 	listed         bool
+	// ineligible is a live deployment that is no SSO client.
+	ineligible bool
 }
 
 type memOIDCCode struct {
@@ -198,7 +200,7 @@ func (m *memStore) ssoClient(_ context.Context, id string) (ssoClient, bool, err
 		return ssoClient{}, false, m.clientErr
 	}
 	mc, ok := m.clients[id]
-	if !ok {
+	if !ok || mc.ineligible {
 		return ssoClient{}, false, nil
 	}
 	c, ok := newSSOClient(id, mc.host, json.RawMessage(mc.paths), json.RawMessage(mc.natives), mc.logout, !mc.pkceOptOut)
@@ -217,6 +219,7 @@ func (m *memStore) insertOIDCCode(_ context.Context, h []byte, c oidcCode, keycl
 		c.SID = held.SID
 	}
 	m.signIns[key] = memSignIn{signIn{DeploymentID: c.DeploymentID, Subject: c.Subject, SID: c.SID}, m.now()}
+	c.KeycloakSID = keycloakSID
 	m.oidcCodes[string(h)] = memOIDCCode{rec: c, expires: m.now().Add(codeTTL)}
 	return nil
 }
@@ -273,4 +276,21 @@ func (m *memStore) redeemOIDCCode(_ context.Context, h []byte) (oidcCode, bool, 
 	}
 	delete(m.oidcCodes, string(h))
 	return c.rec, m.now().Before(c.expires), true, nil
+}
+
+func (m *memStore) signInSID(_ context.Context, keycloakSID, dep string) (string, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.signOutErr != nil {
+		return "", false, m.signOutErr
+	}
+	s, ok := m.signIns[[2]string{keycloakSID, dep}]
+	return s.SID, ok, nil
+}
+
+func (m *memStore) deploymentLive(_ context.Context, dep string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, ok := m.clients[dep]
+	return ok, nil
 }

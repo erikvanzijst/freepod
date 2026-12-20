@@ -268,6 +268,8 @@ func TestDiscovery(t *testing.T) {
 		"code_challenge_methods_supported":      `["S256"]`,
 		"backchannel_logout_supported":          `true`,
 		"backchannel_logout_session_supported":  `true`,
+		"grant_types_supported":                 `["authorization_code","refresh_token"]`,
+		"scopes_supported":                      `["openid","email","profile"]`,
 	} {
 		if got, _ := json.Marshal(meta[k]); string(got) != want {
 			t.Errorf("%s = %s, want %s", k, got, want)
@@ -398,7 +400,7 @@ func TestAuthorizationCodeFlow(t *testing.T) {
 		rec, fresh, found, _ := g.st.redeemOIDCCode(context.Background(), sha256Bytes(code))
 		want := oidcCode{DeploymentID: depWiki, RedirectURI: wikiCallback, Subject: "3f2a", Email: "alice@example.com",
 			Name: "Alice", Nonce: "app-nonce", CodeChallenge: pkceChallenge, AuthTime: t0.Add(-time.Hour),
-			SID: g.b.keys.appSID(depWiki, "kc-session-1")}
+			SID: g.b.keys.appSID(depWiki, "kc-session-1"), KeycloakSID: "kc-session-1"}
 		if !found || !fresh || !rec.AuthTime.Equal(want.AuthTime) {
 			t.Fatalf("code %+v found=%v fresh=%v", rec, found, fresh)
 		}
@@ -649,11 +651,9 @@ func TestTokenEndpoint(t *testing.T) {
 		}
 		var raw map[string]any
 		json.Unmarshal(w.Body.Bytes(), &raw)
-		if raw["token_type"] != "Bearer" || raw["expires_in"] != float64(600) || raw["id_token"] == "" || raw["access_token"] == "" {
+		if raw["token_type"] != "Bearer" || raw["expires_in"] != float64(600) || raw["id_token"] == "" || raw["access_token"] == "" ||
+			raw["refresh_token"] == nil || raw["refresh_token"] == "" {
 			t.Fatalf("%v", raw)
-		}
-		if _, ok := raw["refresh_token"]; ok {
-			t.Fatal("issued a refresh token")
 		}
 	})
 
@@ -776,8 +776,10 @@ func TestTokenEndpoint(t *testing.T) {
 
 	t.Run("unsupported grant type", func(t *testing.T) {
 		g := newProviderRig(t)
-		f := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {"x"}, "client_id": {depWiki}, "client_secret": {g.secret(depWiki)}}
-		tokenErrorIs(t, g.tokenRequest(f, ""), http.StatusBadRequest, "unsupported_grant_type")
+		for _, grant := range []string{"client_credentials", "password", ""} {
+			f := url.Values{"grant_type": {grant}, "client_id": {depWiki}, "client_secret": {g.secret(depWiki)}}
+			tokenErrorIs(t, g.tokenRequest(f, ""), http.StatusBadRequest, "unsupported_grant_type")
+		}
 	})
 }
 
@@ -1288,5 +1290,365 @@ func TestSessionIDs(t *testing.T) {
 		if len(g.st.oidcCodes) != codes {
 			t.Fatal("a code was issued")
 		}
+	})
+}
+
+func refreshForm(token string, extra ...string) url.Values {
+	f := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {token}}
+	for i := 0; i+1 < len(extra); i += 2 {
+		f.Set(extra[i], extra[i+1])
+	}
+	return f
+}
+
+// refresh presents token with clientID's own credentials by HTTP Basic, as
+// most clients do.
+func (g *providerRig) refresh(clientID, token string, extra ...string) *httptest.ResponseRecorder {
+	return g.tokenRequest(refreshForm(token, extra...), basicAuth(clientID, g.secret(clientID)))
+}
+
+func (g *providerRig) refreshed(clientID, token string, extra ...string) tokenBody {
+	g.t.Helper()
+	w := g.refresh(clientID, token, extra...)
+	if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" {
+		g.t.Fatalf("refresh: %d %s", w.Code, w.Body)
+	}
+	var tb tokenBody
+	json.Unmarshal(w.Body.Bytes(), &tb)
+	if tb.IDToken == "" || tb.AccessToken == "" || tb.RefreshToken == "" {
+		g.t.Fatalf("refresh answered %s", w.Body)
+	}
+	return tb
+}
+
+// idClaims verifies an ID token against the provider's signing key.
+func (g *providerRig) idClaims(raw string) map[string]any {
+	g.t.Helper()
+	tok, err := jwt.ParseSigned(raw, []jose.SignatureAlgorithm{jose.RS256})
+	if err != nil {
+		g.t.Fatal(err)
+	}
+	var c map[string]any
+	if err := tok.Claims(&g.b.oidc.signer.keys[0].priv.PublicKey, &c); err != nil {
+		g.t.Fatal(err)
+	}
+	return c
+}
+
+func TestRefreshGrant(t *testing.T) {
+	t.Run("successful refresh", func(t *testing.T) {
+		g := newProviderRig(t)
+		tb := g.redeem(depWiki, wikiCallback)
+		w := g.refresh(depWiki, tb.RefreshToken)
+		var raw map[string]any
+		json.Unmarshal(w.Body.Bytes(), &raw)
+		if w.Code != 200 || raw["token_type"] != "Bearer" || raw["expires_in"] != float64(600) || raw["scope"] != "openid email profile" {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+		fresh := g.refreshed(depWiki, tb.RefreshToken)
+		if fresh.RefreshToken == tb.RefreshToken || fresh.AccessToken == tb.AccessToken {
+			t.Fatal("tokens were not replaced")
+		}
+		if u := g.userinfo("Bearer", fresh.AccessToken); u.Code != 200 {
+			t.Fatalf("userinfo: %d", u.Code)
+		}
+		g.clock.t = g.clock.t.Add(accessTokenTTL)
+		if u := g.userinfo("Bearer", fresh.AccessToken); u.Code != http.StatusUnauthorized {
+			t.Fatalf("userinfo after ten minutes: %d", u.Code)
+		}
+	})
+
+	t.Run("with the secret in the form", func(t *testing.T) {
+		g := newProviderRig(t)
+		tb := g.redeem(depWiki, wikiCallback)
+		f := refreshForm(tb.RefreshToken, "client_id", depWiki, "client_secret", g.secret(depWiki))
+		if w := g.tokenRequest(f, ""); w.Code != 200 {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+	})
+
+	t.Run("Basic with client_id in the form", func(t *testing.T) {
+		g := newProviderRig(t)
+		tb := g.redeem(depWiki, wikiCallback)
+		g.refreshed(depWiki, tb.RefreshToken, "client_id", depWiki)
+	})
+
+	t.Run("another client's refresh token", func(t *testing.T) {
+		g := newProviderRig(t)
+		g.redeem(depOther, "https://"+other+"/oidc/callback")
+		tb := g.redeem(depWiki, wikiCallback)
+		tokenErrorIs(t, g.refresh(depOther, tb.RefreshToken), http.StatusBadRequest, "invalid_grant")
+	})
+
+	t.Run("no client authentication", func(t *testing.T) {
+		g := newProviderRig(t)
+		tb := g.redeem(depWiki, wikiCallback)
+		for _, f := range []url.Values{refreshForm(tb.RefreshToken), refreshForm(tb.RefreshToken, "client_id", depWiki)} {
+			tokenErrorIs(t, g.tokenRequest(f, ""), http.StatusUnauthorized, "invalid_client")
+		}
+		f := refreshForm(tb.RefreshToken, "client_id", depWiki, "client_secret", "nope")
+		tokenErrorIs(t, g.tokenRequest(f, ""), http.StatusUnauthorized, "invalid_client")
+	})
+
+	t.Run("scope", func(t *testing.T) {
+		g := newProviderRig(t)
+		tb := g.redeem(depWiki, wikiCallback)
+		tokenErrorIs(t, g.refresh(depWiki, tb.RefreshToken, "scope", "openid admin"), http.StatusBadRequest, "invalid_scope")
+		tokenErrorIs(t, g.refresh(depWiki, tb.RefreshToken, "scope", "openid offline_access"), http.StatusBadRequest, "invalid_scope")
+		for _, scope := range []string{"openid profile email", "openid"} {
+			w := g.refresh(depWiki, tb.RefreshToken, "scope", scope)
+			var raw map[string]any
+			json.Unmarshal(w.Body.Bytes(), &raw)
+			if w.Code != 200 || raw["scope"] != "openid email profile" {
+				t.Fatalf("scope %q: %d %s", scope, w.Code, w.Body)
+			}
+		}
+	})
+
+	t.Run("missing refresh token", func(t *testing.T) {
+		g := newProviderRig(t)
+		tokenErrorIs(t, g.refresh(depWiki, ""), http.StatusBadRequest, "invalid_request")
+	})
+
+	t.Run("tampered token", func(t *testing.T) {
+		g := newProviderRig(t)
+		tb := g.redeem(depWiki, wikiCallback)
+		rg := refreshGrant{ClientID: depWiki, Sub: "3f2a", SID: g.b.keys.appSID(depWiki, "kc-session-1"), KeycloakSID: "kc-session-1", Until: t0.Add(time.Hour).Unix()}
+		otherPurpose, _ := g.b.keys.seal("flow", rg, time.Hour, g.clock.now())
+		otherRing, _ := mustKeyring(t, "k1:"+testKey('z')).seal(refreshPurpose, rg, time.Hour, g.clock.now())
+		altered := []byte(tb.RefreshToken)
+		altered[len(altered)-5] ^= 1
+		for name, tok := range map[string]string{
+			"altered": string(altered), "garbage": "garbage", "access token": tb.AccessToken, "ID token": tb.IDToken,
+			"another purpose": otherPurpose, "another environment's key": otherRing,
+		} {
+			if w := g.refresh(depWiki, tok); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "invalid_grant") {
+				t.Errorf("%s: %d %s", name, w.Code, w.Body)
+			}
+		}
+	})
+
+	t.Run("not an access token", func(t *testing.T) {
+		g := newProviderRig(t)
+		tb := g.redeem(depWiki, wikiCallback)
+		if w := g.userinfo("Bearer", tb.RefreshToken); w.Code != http.StatusUnauthorized {
+			t.Fatalf("userinfo took a refresh token: %d", w.Code)
+		}
+	})
+
+	t.Run("offline access requested", func(t *testing.T) {
+		g := newProviderRig(t)
+		code := g.codeFor(depWiki, wikiCallback, "scope", "openid offline_access")
+		w := g.tokenRequest(redeemForm(depWiki, code, wikiCallback, g.secret(depWiki)), "")
+		var tb tokenBody
+		json.Unmarshal(w.Body.Bytes(), &tb)
+		if w.Code != 200 || tb.RefreshToken == "" {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+		g.st.endSession(context.Background(), "kc-session-1")
+		tokenErrorIs(t, g.refresh(depWiki, tb.RefreshToken), http.StatusBadRequest, "invalid_grant")
+	})
+
+	t.Run("a code without its Keycloak session yields no refresh token", func(t *testing.T) {
+		g := newProviderRig(t)
+		code := randomToken()
+		g.st.oidcCodes[string(sha256Bytes(code))] = memOIDCCode{rec: oidcCode{
+			DeploymentID: depWiki, RedirectURI: wikiCallback, Subject: "3f2a", Email: "alice@example.com", Name: "Alice",
+			CodeChallenge: pkceChallenge, AuthTime: t0, SID: "sid",
+		}, expires: t0.Add(codeTTL)}
+		w := g.tokenRequest(redeemForm(depWiki, code, wikiCallback, g.secret(depWiki)), "")
+		var raw map[string]any
+		json.Unmarshal(w.Body.Bytes(), &raw)
+		if _, ok := raw["refresh_token"]; w.Code != 200 || ok {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+	})
+}
+
+func TestRefreshIDToken(t *testing.T) {
+	t.Run("same sign-in, new times, no nonce", func(t *testing.T) {
+		g := newProviderRig(t)
+		tb := g.redeem(depWiki, wikiCallback)
+		original := g.idClaims(tb.IDToken)
+		if original["nonce"] != "app-nonce" {
+			t.Fatalf("original %v", original)
+		}
+		g.clock.t = g.clock.t.Add(10 * time.Minute)
+		c := g.idClaims(g.refreshed(depWiki, tb.RefreshToken).IDToken)
+		for _, k := range []string{"iss", "sub", "aud", "azp", "sid", "auth_time", "email", "email_verified", "name"} {
+			if c[k] != original[k] {
+				t.Errorf("%s = %v, was %v", k, c[k], original[k])
+			}
+		}
+		if c["iat"] != float64(g.clock.t.Unix()) || c["exp"] != float64(g.clock.t.Add(idTokenTTL).Unix()) {
+			t.Errorf("iat %v exp %v", c["iat"], c["exp"])
+		}
+		if _, ok := c["nonce"]; ok {
+			t.Errorf("refreshed ID token carries a nonce: %v", c)
+		}
+	})
+
+	t.Run("verifies as an ID token for the client", func(t *testing.T) {
+		g := newProviderRig(t)
+		srv := g.serve()
+		tb := g.redeem(depWiki, wikiCallback)
+		ctx := oidc.ClientContext(context.Background(), srv.Client())
+		p, err := oidc.NewProvider(ctx, srv.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v := p.Verifier(&oidc.Config{ClientID: depWiki, Now: g.clock.now})
+		if _, err := v.Verify(ctx, g.refreshed(depWiki, tb.RefreshToken).IDToken); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	t.Run("handle claimed after sign-in", func(t *testing.T) {
+		g := newProviderRig(t)
+		tb := g.redeem(depWiki, wikiCallback)
+		g.st.handles["3f2a"] = "alice"
+		fresh := g.refreshed(depWiki, tb.RefreshToken)
+		if _, ok := g.idClaims(fresh.IDToken)["preferred_username"]; ok {
+			t.Fatal("refreshed ID token carries a handle consented to by no one")
+		}
+		var info map[string]any
+		json.Unmarshal(g.userinfo("Bearer", fresh.AccessToken).Body.Bytes(), &info)
+		if _, ok := info["preferred_username"]; ok {
+			t.Fatalf("userinfo %v", info)
+		}
+	})
+
+	t.Run("handle held at sign-in stays", func(t *testing.T) {
+		g := newProviderRig(t)
+		g.st.handles["3f2a"] = "alice"
+		tb := g.redeem(depWiki, wikiCallback)
+		if c := g.idClaims(g.refreshed(depWiki, tb.RefreshToken).IDToken); c["preferred_username"] != "alice" {
+			t.Fatalf("%v", c)
+		}
+	})
+}
+
+func TestRefreshEndsWithSignIn(t *testing.T) {
+	t.Run("user signs out of Freepod", func(t *testing.T) {
+		g := newProviderRig(t)
+		tb := g.redeem(depWiki, wikiCallback)
+		g.refreshed(depWiki, tb.RefreshToken)
+		g.st.endSession(context.Background(), "kc-session-1")
+		tokenErrorIs(t, g.refresh(depWiki, tb.RefreshToken), http.StatusBadRequest, "invalid_grant")
+	})
+
+	t.Run("other devices keep refreshing", func(t *testing.T) {
+		g := newProviderRig(t)
+		laptop := g.redeem(depWiki, wikiCallback)
+		g.auth.id.KeycloakSID = "kc-phone"
+		phone := g.redeem(depWiki, wikiCallback)
+		g.st.endSession(context.Background(), "kc-session-1")
+		tokenErrorIs(t, g.refresh(depWiki, laptop.RefreshToken), http.StatusBadRequest, "invalid_grant")
+		g.refreshed(depWiki, phone.RefreshToken)
+	})
+
+	t.Run("a sign-in recorded again with another sid", func(t *testing.T) {
+		g := newProviderRig(t)
+		tb := g.redeem(depWiki, wikiCallback)
+		key := [2]string{"kc-session-1", depWiki}
+		s := g.st.signIns[key]
+		s.SID = "another"
+		g.st.signIns[key] = s
+		tokenErrorIs(t, g.refresh(depWiki, tb.RefreshToken), http.StatusBadRequest, "invalid_grant")
+	})
+
+	t.Run("sign-in record unreadable", func(t *testing.T) {
+		g := newProviderRig(t)
+		tb := g.redeem(depWiki, wikiCallback)
+		g.st.signOutErr = errors.New("database down")
+		tokenErrorIs(t, g.refresh(depWiki, tb.RefreshToken), http.StatusServiceUnavailable, "temporarily_unavailable")
+	})
+
+	t.Run("deployment turned SSO off", func(t *testing.T) {
+		g := newProviderRig(t)
+		tb := g.redeem(depWiki, wikiCallback)
+		c := g.st.clients[depWiki]
+		c.ineligible = true
+		g.st.clients[depWiki] = c
+		tokenErrorIs(t, g.refresh(depWiki, tb.RefreshToken), http.StatusBadRequest, "invalid_grant")
+	})
+
+	t.Run("deployment deleted", func(t *testing.T) {
+		g := newProviderRig(t)
+		tb := g.redeem(depWiki, wikiCallback)
+		delete(g.st.clients, depWiki)
+		tokenErrorIs(t, g.refresh(depWiki, tb.RefreshToken), http.StatusUnauthorized, "invalid_client")
+	})
+
+	t.Run("removed while holding a refresh token", func(t *testing.T) {
+		g := listedProvider(t)
+		g.st.list(depWiki, "e-alice", "alice@example.com", "")
+		tb := g.redeem(depWiki, wikiCallback)
+		g.refreshed(depWiki, tb.RefreshToken)
+		g.st.unlist(depWiki, "e-alice")
+		tokenErrorIs(t, g.refresh(depWiki, tb.RefreshToken), http.StatusBadRequest, "invalid_grant")
+		g.st.list(depWiki, "e-alice-2", "alice@example.com", "")
+		tokenErrorIs(t, g.refresh(depWiki, tb.RefreshToken), http.StatusBadRequest, "invalid_grant")
+		g.refreshed(depWiki, g.redeem(depWiki, wikiCallback).RefreshToken)
+	})
+
+	t.Run("the owner of a listed client", func(t *testing.T) {
+		g := listedProvider(t)
+		g.auth.id.Email = "owner@example.com"
+		g.refreshed(depWiki, g.redeem(depWiki, wikiCallback).RefreshToken)
+	})
+}
+
+func TestRefreshLifetime(t *testing.T) {
+	t.Run("idle too long", func(t *testing.T) {
+		g := newProviderRig(t)
+		tb := g.redeem(depWiki, wikiCallback)
+		g.clock.t = g.clock.t.Add(refreshIdleTTL - time.Second)
+		g.refreshed(depWiki, tb.RefreshToken)
+		g.clock.t = g.clock.t.Add(time.Second)
+		tokenErrorIs(t, g.refresh(depWiki, tb.RefreshToken), http.StatusBadRequest, "invalid_grant")
+	})
+
+	t.Run("active use until the maximum lifespan", func(t *testing.T) {
+		g := newProviderRig(t)
+		authTime := g.auth.id.AuthTime
+		rt := g.redeem(depWiki, wikiCallback).RefreshToken
+		for day := 6; day <= 24; day += 6 {
+			g.clock.t = t0.Add(time.Duration(day) * 24 * time.Hour)
+			rt = g.refreshed(depWiki, rt).RefreshToken
+		}
+		g.clock.t = authTime.Add(refreshMaxLifespan - time.Second)
+		rt = g.refreshed(depWiki, rt).RefreshToken
+		g.clock.t = authTime.Add(refreshMaxLifespan)
+		tokenErrorIs(t, g.refresh(depWiki, rt), http.StatusBadRequest, "invalid_grant")
+	})
+
+	t.Run("no refresh token past the maximum lifespan", func(t *testing.T) {
+		g := newProviderRig(t)
+		g.auth.id.AuthTime = t0.Add(-refreshMaxLifespan)
+		if tb := g.redeem(depWiki, wikiCallback); tb.RefreshToken != "" {
+			t.Fatal("issued a refresh token that could never work")
+		}
+	})
+
+	t.Run("an earlier refresh token keeps working", func(t *testing.T) {
+		g := newProviderRig(t)
+		first := g.redeem(depWiki, wikiCallback).RefreshToken
+		second := g.refreshed(depWiki, first).RefreshToken
+		g.refreshed(depWiki, first)
+		g.refreshed(depWiki, second)
+	})
+
+	t.Run("key rotation", func(t *testing.T) {
+		g := newProviderRig(t)
+		rt := g.redeem(depWiki, wikiCallback).RefreshToken
+		g.b.keys = mustKeyring(t, "k2:"+testKey('b')+",k1:"+testKey('a'))
+		fresh := g.refreshed(depWiki, rt).RefreshToken
+		if !strings.HasPrefix(rt, "k1.") || !strings.HasPrefix(fresh, "k2.") {
+			t.Fatalf("sealed with %q, then %q", rt[:3], fresh[:3])
+		}
+		g.b.keys = mustKeyring(t, "k2:"+testKey('b'))
+		g.refreshed(depWiki, fresh)
+		tokenErrorIs(t, g.refresh(depWiki, rt), http.StatusBadRequest, "invalid_grant")
 	})
 }

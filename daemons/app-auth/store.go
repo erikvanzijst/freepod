@@ -58,6 +58,9 @@ type oidcCode struct {
 	// SID is the session ID the ID token gives the app (D3); empty in codes
 	// issued before sign-ins named it.
 	SID string
+	// KeycloakSID is the session the code was issued in; empty in codes
+	// issued before refresh tokens.
+	KeycloakSID string
 }
 
 // signIn is a deployment a Keycloak session signed in to through the
@@ -80,6 +83,14 @@ type endedSession struct {
 const (
 	signInRetention = 720 * time.Hour
 	endedRetention  = 7 * 24 * time.Hour
+)
+
+// A refresh token lives as long as the Keycloak session it came from would:
+// the realm's sso_session_idle_timeout without use, and its
+// sso_session_max_lifespan after auth_time (tf/deps/keycloak-config/realm.tf).
+const (
+	refreshIdleTTL     = 168 * time.Hour
+	refreshMaxLifespan = 720 * time.Hour
 )
 
 // headerApp is a deployment whose serving release enables header
@@ -137,6 +148,11 @@ type store interface {
 	insertOIDCCode(ctx context.Context, codeHash []byte, c oidcCode, keycloakSID string) error
 	// redeemOIDCCode deletes the code whatever happens next, as redeemCode does.
 	redeemOIDCCode(ctx context.Context, codeHash []byte) (c oidcCode, fresh bool, found bool, err error)
+	// signInSID returns the sid of the sign-in keycloakSID made at a
+	// deployment, or ok=false once there is none.
+	signInSID(ctx context.Context, keycloakSID, deploymentID string) (sid string, ok bool, err error)
+	// deploymentLive reports whether the deployment exists and is not deleted.
+	deploymentLive(ctx context.Context, deploymentID string) (bool, error)
 	// handle returns the handle of the platform account bound to subject, or
 	// "" when there is no such account or it holds none.
 	handle(ctx context.Context, subject string) (string, error)
@@ -434,10 +450,10 @@ func (s *pgStore) insertOIDCCode(ctx context.Context, codeHash []byte, c oidcCod
 		}
 		_, err := tx.Exec(ctx, `
 			INSERT INTO app_auth_oidc_code
-			  (code_hash, deployment_id, redirect_uri, subject, email, name, preferred_username, nonce, code_challenge, sid, auth_time, expires_at)
-			VALUES ($1, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11, `+nowUTC+` + make_interval(secs => $12))`,
+			  (code_hash, deployment_id, redirect_uri, subject, email, name, preferred_username, nonce, code_challenge, sid, keycloak_sid, auth_time, expires_at)
+			VALUES ($1, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, `+nowUTC+` + make_interval(secs => $13))`,
 			codeHash, c.DeploymentID, c.RedirectURI, c.Subject, c.Email, c.Name, nullable(c.Handle),
-			nullable(c.Nonce), nullable(c.CodeChallenge), c.SID, c.AuthTime.UTC(), codeTTL.Seconds())
+			nullable(c.Nonce), nullable(c.CodeChallenge), c.SID, nullable(keycloakSID), c.AuthTime.UTC(), codeTTL.Seconds())
 		return err
 	})
 }
@@ -506,9 +522,9 @@ func (s *pgStore) redeemOIDCCode(ctx context.Context, codeHash []byte) (oidcCode
 	err := s.pool.QueryRow(ctx, `
 		DELETE FROM app_auth_oidc_code WHERE code_hash = $1
 		RETURNING deployment_id::text, redirect_uri, subject, email, name, coalesce(preferred_username, ''),
-		          nonce, code_challenge, coalesce(sid, ''), auth_time, expires_at > `+nowUTC,
+		          nonce, code_challenge, coalesce(sid, ''), coalesce(keycloak_sid, ''), auth_time, expires_at > `+nowUTC,
 		codeHash).Scan(&c.DeploymentID, &c.RedirectURI, &c.Subject, &c.Email, &c.Name, &c.Handle,
-		&nonce, &challenge, &c.SID, &c.AuthTime, &fresh)
+		&nonce, &challenge, &c.SID, &c.KeycloakSID, &c.AuthTime, &fresh)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return oidcCode{}, false, false, nil
 	}
@@ -522,4 +538,32 @@ func (s *pgStore) redeemOIDCCode(ctx context.Context, codeHash []byte) (oidcCode
 		c.CodeChallenge = *challenge
 	}
 	return c, fresh, true, nil
+}
+
+func (s *pgStore) signInSID(ctx context.Context, keycloakSID, deploymentID string) (string, bool, error) {
+	if !clientIDPattern.MatchString(deploymentID) {
+		return "", false, nil
+	}
+	var sid string
+	err := s.pool.QueryRow(ctx, `
+		SELECT sid FROM app_auth_sign_in WHERE keycloak_sid = $1 AND deployment_id = $2::uuid`,
+		keycloakSID, deploymentID).Scan(&sid)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return sid, true, nil
+}
+
+func (s *pgStore) deploymentLive(ctx context.Context, deploymentID string) (bool, error) {
+	if !clientIDPattern.MatchString(deploymentID) {
+		return false, nil
+	}
+	var live bool
+	err := s.pool.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM deployment WHERE id = $1::uuid AND status <> 'deleted')`,
+		deploymentID).Scan(&live)
+	return live, err
 }

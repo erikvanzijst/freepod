@@ -105,6 +105,8 @@ class AppAuthOIDCCodeORM(SQLModel, table=True):
     code_challenge: str | None = Field(default=None, sa_column=Column(Text(), nullable=True))
     # The `sid` the ID token carries: the user's session at this client.
     sid: str | None = Field(default=None, sa_column=Column(Text(), nullable=True))
+    # The Keycloak session the code was issued in; its refresh token is bound to it.
+    keycloak_sid: str | None = Field(default=None, sa_column=Column(Text(), nullable=True))
     auth_time: datetime = Field(sa_column=Column(DateTime(), nullable=False))
     expires_at: datetime = Field(sa_column=Column(DateTime(), nullable=False))
 

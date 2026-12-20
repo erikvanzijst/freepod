@@ -45,7 +45,16 @@ list, which the API edits. It has three roles:
   Secret. ID tokens carry a `sid` per Keycloak session and client, and each
   sign-in is recorded against the Keycloak session, so that ending it sends
   the app a logout token for that `sid`. The API sends the logout tokens
-  that end every session of someone an owner removes.
+  that end every session of someone an owner removes. Each code also yields a
+  refresh token, sealed like the access tokens and stored nowhere. A refresh
+  answers new tokens for the same sign-in, and only while its sign-in record
+  exists, the deployment is still a client and, when `listed`, the access list
+  entry that sign-in bound remains. It lasts 168 hours without use (the realm's
+  SSO idle timeout) and never past 720 hours after `auth_time` (its maximum
+  lifespan). Ending the Keycloak session it came from, by signing out of the
+  dashboard or an app, cuts it off at the app's next refresh. Keycloak reports
+  no session that expires idle, so a refresh token in use outlives that, up to
+  the maximum lifespan.
 
 **The platform host** (`APP_AUTH_PLATFORM_URL`'s host: `freepod.eu`,
 `dev.freepod.eu`) is the dashboard and its API, behind the verifier like an app

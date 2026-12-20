@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -16,9 +17,9 @@ import (
 )
 
 // TestOIDCClientEndToEnd drives a stock x/oauth2 + go-oidc relying party
-// through authorize, Keycloak (the stub provider), consent, token and
-// userinfo, with the broker on a real TLS listener so its __Host- cookies
-// travel as they would in a browser.
+// through authorize, Keycloak (the stub provider), consent, token, userinfo,
+// refresh and a Keycloak sign-out, with the broker on a real TLS listener so
+// its __Host- cookies travel as they would in a browser.
 func TestOIDCClientEndToEnd(t *testing.T) {
 	idp := newStubIdP(t)
 	st := newMemStore(time.Now)
@@ -88,8 +89,8 @@ func TestOIDCClientEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if tok.RefreshToken != "" {
-		t.Fatal("issued a refresh token")
+	if tok.RefreshToken == "" {
+		t.Fatal("issued no refresh token")
 	}
 	rawID, _ := tok.Extra("id_token").(string)
 	idt, err := op.Verifier(&oidc.Config{ClientID: depWiki}).Verify(ctx, rawID)
@@ -118,5 +119,38 @@ func TestOIDCClientEndToEnd(t *testing.T) {
 
 	if _, err := app.Exchange(ctx, cb.Query().Get("code"), oauth2.VerifierOption(verifier)); err == nil {
 		t.Fatal("the code redeemed twice")
+	}
+
+	refresh := func() (*oauth2.Token, error) {
+		return app.TokenSource(ctx, &oauth2.Token{RefreshToken: tok.RefreshToken}).Token()
+	}
+	fresh, err := refresh()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawFresh, _ := fresh.Extra("id_token").(string)
+	freshID, err := op.Verifier(&oidc.Config{ClientID: depWiki}).Verify(ctx, rawFresh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if freshID.Subject != "3f2a" || freshID.Nonce != "" || fresh.RefreshToken == "" || fresh.RefreshToken == tok.RefreshToken {
+		t.Fatalf("refreshed %+v", freshID)
+	}
+	if _, err := op.UserInfo(ctx, oauth2.StaticTokenSource(fresh)); err != nil {
+		t.Fatal(err)
+	}
+
+	signOut, err := srv.Client().PostForm(srv.URL+"/backchannel-logout", url.Values{"logout_token": {idp.logoutToken(t, nil, nil)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	signOut.Body.Close()
+	b.signOuts.Wait()
+	if signOut.StatusCode != http.StatusOK {
+		t.Fatalf("back-channel logout: %d", signOut.StatusCode)
+	}
+	var re *oauth2.RetrieveError
+	if _, err := refresh(); !errors.As(err, &re) || re.ErrorCode != "invalid_grant" {
+		t.Fatalf("refresh after sign-out: %v", err)
 	}
 }

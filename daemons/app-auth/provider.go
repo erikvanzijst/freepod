@@ -33,6 +33,8 @@ const (
 	maxRedirectURILen = 2048
 )
 
+var supportedScopes = []string{"openid", "email", "profile"}
+
 var (
 	challengePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
 	// RFC 7636 §4.1.
@@ -72,10 +74,10 @@ func (b *broker) discovery(w http.ResponseWriter, r *http.Request) {
 		"userinfo_endpoint":                     iss + "/oidc/userinfo",
 		"jwks_uri":                              iss + "/oidc/jwks",
 		"end_session_endpoint":                  iss + "/oidc/logout",
-		"scopes_supported":                      []string{"openid", "email", "profile"},
+		"scopes_supported":                      supportedScopes,
 		"response_types_supported":              []string{"code"},
 		"response_modes_supported":              []string{"query"},
-		"grant_types_supported":                 []string{"authorization_code"},
+		"grant_types_supported":                 []string{"authorization_code", "refresh_token"},
 		"subject_types_supported":               []string{"public"},
 		"id_token_signing_alg_values_supported": []string{"RS256"},
 		"token_endpoint_auth_methods_supported": []string{"client_secret_basic", "client_secret_post"},
@@ -480,15 +482,36 @@ func (b *broker) token(w http.ResponseWriter, r *http.Request) {
 		tokenError(w, http.StatusServiceUnavailable, "temporarily_unavailable", "")
 		return
 	}
+	grantType := form.Get("grant_type")
 	if !ok {
+		// RFC 6749 §5.2: a live deployment that is no longer a client still
+		// authenticated; what was revoked is its grant.
+		if grantType == "refresh_token" {
+			live, err := b.store.deploymentLive(ctx, clientID)
+			if err != nil {
+				b.log.Error("looking up deployment", "err", err)
+				tokenError(w, http.StatusServiceUnavailable, "temporarily_unavailable", "")
+				return
+			}
+			if live {
+				tokenError(w, http.StatusBadRequest, "invalid_grant", "")
+				return
+			}
+		}
 		badClient()
 		return
 	}
-
-	if form.Get("grant_type") != "authorization_code" {
+	switch grantType {
+	case "authorization_code":
+		b.redeemCode(ctx, w, form, client)
+	case "refresh_token":
+		b.refresh(ctx, w, form, client)
+	default:
 		tokenError(w, http.StatusBadRequest, "unsupported_grant_type", "")
-		return
 	}
+}
+
+func (b *broker) redeemCode(ctx context.Context, w http.ResponseWriter, form url.Values, client ssoClient) {
 	code := form.Get("code")
 	if code == "" {
 		tokenError(w, http.StatusBadRequest, "invalid_request", "code is required")
@@ -504,17 +527,8 @@ func (b *broker) token(w http.ResponseWriter, r *http.Request) {
 		tokenError(w, http.StatusBadRequest, "invalid_grant", "")
 		return
 	}
-	if client.Listed {
-		ok, err := admitted(ctx, b.store, client.ID, identity{Sub: rec.Subject, Email: rec.Email}, false)
-		if err != nil {
-			b.log.Error("reading the access list", "err", err)
-			tokenError(w, http.StatusServiceUnavailable, "temporarily_unavailable", "")
-			return
-		}
-		if !ok {
-			tokenError(w, http.StatusBadRequest, "invalid_grant", "")
-			return
-		}
+	if !b.tokenAdmits(ctx, w, client, rec.Subject, rec.Email, false) {
+		return
 	}
 	verifier := form.Get("code_verifier")
 	if rec.CodeChallenge == "" {
@@ -534,25 +548,114 @@ func (b *broker) token(w http.ResponseWriter, r *http.Request) {
 	}
 
 	now := b.now()
+	var rg *refreshGrant
+	if until := rec.AuthTime.Add(refreshMaxLifespan); rec.KeycloakSID != "" && now.Before(until) {
+		rg = &refreshGrant{
+			ClientID: client.ID, Sub: rec.Subject, Email: rec.Email, Name: rec.Name, Handle: rec.Handle,
+			SID: rec.SID, KeycloakSID: rec.KeycloakSID, AuthTime: rec.AuthTime.Unix(), Until: until.Unix(),
+		}
+	}
+	b.issueTokens(w, rec, rg, now)
+}
+
+// refresh serves the refresh grant (OIDC Core §12): the sign-in the token
+// continues must still be recorded, admitted and within its lifespan.
+func (b *broker) refresh(ctx context.Context, w http.ResponseWriter, form url.Values, client ssoClient) {
+	for _, sc := range strings.Fields(form.Get("scope")) {
+		if !slices.Contains(supportedScopes, sc) {
+			tokenError(w, http.StatusBadRequest, "invalid_scope", "")
+			return
+		}
+	}
+	tok := form.Get("refresh_token")
+	if tok == "" {
+		tokenError(w, http.StatusBadRequest, "invalid_request", "refresh_token is required")
+		return
+	}
+	now := b.now()
+	var g refreshGrant
+	if b.keys.open(refreshPurpose, tok, &g, now) != nil || g.ClientID != client.ID {
+		tokenError(w, http.StatusBadRequest, "invalid_grant", "")
+		return
+	}
+	sid, ok, err := b.store.signInSID(ctx, g.KeycloakSID, client.ID)
+	if err != nil {
+		b.log.Error("reading the sign-in", "err", err)
+		tokenError(w, http.StatusServiceUnavailable, "temporarily_unavailable", "")
+		return
+	}
+	if !ok || sid != g.SID {
+		tokenError(w, http.StatusBadRequest, "invalid_grant", "")
+		return
+	}
+	if !b.tokenAdmits(ctx, w, client, g.Sub, g.Email, true) {
+		return
+	}
+	if now.Unix() >= g.Until {
+		tokenError(w, http.StatusBadRequest, "invalid_grant", "")
+		return
+	}
+	b.issueTokens(w, oidcCode{
+		DeploymentID: client.ID, Subject: g.Sub, Email: g.Email, Name: g.Name, Handle: g.Handle,
+		SID: g.SID, AuthTime: time.Unix(g.AuthTime, 0),
+	}, &g, now)
+}
+
+// tokenAdmits applies a listed client's access list at the token endpoint.
+// With bound, an unbound entry admits nobody: issuing the code bound the
+// holder's, so an unbound one is someone added back, who signs in again.
+func (b *broker) tokenAdmits(ctx context.Context, w http.ResponseWriter, client ssoClient, sub, email string, bound bool) bool {
+	if !client.Listed {
+		return true
+	}
+	l, err := b.store.accessList(ctx, client.ID)
+	if err != nil {
+		b.log.Error("reading the access list", "err", err)
+		tokenError(w, http.StatusServiceUnavailable, "temporarily_unavailable", "")
+		return false
+	}
+	ok, entry := l.admit(sub, email)
+	if bound && entry != "" {
+		ok = false
+	}
+	if !ok {
+		tokenError(w, http.StatusBadRequest, "invalid_grant", "")
+	}
+	return ok
+}
+
+// issueTokens answers with an ID token for rec, an access token, and a refresh
+// token for rg when there is one.
+func (b *broker) issueTokens(w http.ResponseWriter, rec oidcCode, rg *refreshGrant, now time.Time) {
 	idToken, err := b.oidc.signer.idToken(b.loginURL, rec, now)
 	if err != nil {
 		b.log.Error("signing ID token", "err", err)
 		tokenError(w, http.StatusInternalServerError, "server_error", "")
 		return
 	}
-	access, err := b.keys.seal(accessPurpose, accessGrant{ClientID: client.ID, Sub: rec.Subject, Email: rec.Email, Name: rec.Name, Handle: rec.Handle}, accessTokenTTL, now)
+	access, err := b.keys.seal(accessPurpose, accessGrant{ClientID: rec.DeploymentID, Sub: rec.Subject, Email: rec.Email, Name: rec.Name, Handle: rec.Handle}, accessTokenTTL, now)
 	if err != nil {
 		b.log.Error("sealing access token", "err", err)
 		tokenError(w, http.StatusInternalServerError, "server_error", "")
 		return
 	}
-	tokenResponse(w, http.StatusOK, map[string]any{
+	body := map[string]any{
 		"access_token": access,
 		"token_type":   "Bearer",
 		"expires_in":   int(accessTokenTTL.Seconds()),
 		"id_token":     idToken,
-		"scope":        "openid email profile",
-	})
+		"scope":        strings.Join(supportedScopes, " "),
+	}
+	if rg != nil {
+		refresh, err := b.keys.seal(refreshPurpose, *rg, refreshIdleTTL, now)
+		if err != nil {
+			b.log.Error("sealing refresh token", "err", err)
+			tokenError(w, http.StatusInternalServerError, "server_error", "")
+			return
+		}
+		body["refresh_token"] = refresh
+	}
+	tokenResponse(w, http.StatusOK, body)
 }
 
 func (b *broker) userinfo(w http.ResponseWriter, r *http.Request) {

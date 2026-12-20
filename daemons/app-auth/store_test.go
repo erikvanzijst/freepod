@@ -724,7 +724,7 @@ func TestOIDCCodes(t *testing.T) {
 	dep := f.deploymentOf(f.otherProductID, "codes-"+f.unique+"-alice.freepod.app", "provisioned", ssoOn, declaresSSO)
 	authTime := time.Date(2026, 10, 26, 9, 30, 0, 0, time.FixedZone("CET", 3600))
 	rec := oidcCode{DeploymentID: dep, RedirectURI: "https://x/cb", Subject: "3f2a", Email: "a@x", Name: "A", Handle: "alice",
-		Nonce: "n", CodeChallenge: "c", AuthTime: authTime, SID: "app-sid"}
+		Nonce: "n", CodeChallenge: "c", AuthTime: authTime, SID: "app-sid", KeycloakSID: "kc-" + f.unique}
 
 	code := randomToken()
 	if err := st.insertOIDCCode(ctx, sha256Bytes(code), rec, "kc-"+f.unique); err != nil {
@@ -1063,4 +1063,40 @@ func TestInvitationAcceptedNoticeIsQueued(t *testing.T) {
 			t.Fatalf("subject %q, notices %+v", sub, notices())
 		}
 	})
+}
+
+func TestRefreshLookups(t *testing.T) {
+	f := newFixture(t)
+	st := f.store(rolePool(t))
+	ctx := context.Background()
+	dep := f.deploymentOf(f.otherProductID, "rl-"+f.unique+"-alice.freepod.app", "provisioned", ssoOn, declaresSSO)
+	kc := "kc-r-" + f.unique
+	t.Cleanup(func() { f.admin.Exec(ctx, `DELETE FROM app_auth_ended_session WHERE keycloak_sid = $1`, kc) })
+
+	if _, ok, err := st.signInSID(ctx, kc, dep); err != nil || ok {
+		t.Fatalf("absent sign-in: ok=%v err=%v", ok, err)
+	}
+	rec := oidcCode{DeploymentID: dep, RedirectURI: "https://x/cb", Subject: "3f2a", Email: "a@x", Name: "A", AuthTime: time.Now(), SID: "sid-r"}
+	if err := st.insertOIDCCode(ctx, sha256Bytes(randomToken()), rec, kc); err != nil {
+		t.Fatal(err)
+	}
+	if sid, ok, err := st.signInSID(ctx, kc, dep); err != nil || !ok || sid != "sid-r" {
+		t.Fatalf("present sign-in: %q ok=%v err=%v", sid, ok, err)
+	}
+	if _, ok, _ := st.signInSID(ctx, kc, f.deployment("rl2-"+f.unique+"-alice.freepod.app", "provisioned", ssoOn)); ok {
+		t.Fatal("another deployment's sign-in found")
+	}
+	if _, err := st.endSession(ctx, kc); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := st.signInSID(ctx, kc, dep); err != nil || ok {
+		t.Fatalf("ended sign-in: ok=%v err=%v", ok, err)
+	}
+
+	gone := f.deployment("rl-gone-"+f.unique+"-alice.freepod.app", "deleted", ssoOn)
+	for id, want := range map[string]bool{dep: true, gone: false, "0b7f8d2e-4c1a-4e5b-9a3d-6f2e1c0b9aff": false, "not-a-uuid": false} {
+		if live, err := st.deploymentLive(ctx, id); err != nil || live != want {
+			t.Errorf("deploymentLive(%s) = %v, %v; want %v", id, live, err, want)
+		}
+	}
 }

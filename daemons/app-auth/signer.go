@@ -172,3 +172,19 @@ type accessGrant struct {
 }
 
 const accessPurpose = "oidc-access"
+
+// refreshGrant is a refresh token's content: the sign-in it continues, and
+// the absolute expiry no refresh moves.
+type refreshGrant struct {
+	ClientID    string `json:"cid"`
+	Sub         string `json:"sub"`
+	Email       string `json:"email"`
+	Name        string `json:"name"`
+	Handle      string `json:"h,omitempty"`
+	SID         string `json:"sid"`
+	KeycloakSID string `json:"ksid"`
+	AuthTime    int64  `json:"at"`
+	Until       int64  `json:"until"`
+}
+
+const refreshPurpose = "oidc-refresh"
