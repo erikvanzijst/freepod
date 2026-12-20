@@ -10,7 +10,7 @@ images and nothing else.
 
 Spec: [volume-size-exporter](../../openspec/specs/volume-size-exporter/spec.md),
 [volume-storage-usage](../../openspec/specs/volume-storage-usage/spec.md) ·
-Rationale: [meter-volume-storage](../../openspec/changes/meter-volume-storage/design.md)
+Rationale: [meter-volume-storage](../../openspec/changes/archive/2026-12-20-meter-volume-storage/design.md)
 
 ## How it reads the pool
 

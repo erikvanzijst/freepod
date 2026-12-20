@@ -113,7 +113,7 @@
   next settled window, every dev tenant volume, stopped deployments' included, has a
   `volume_byte_hours` sample equal to the Prometheus average, no platform volume has
   one, and Settings → Usage shows Disk.
-- [ ] 7.2 Prod: the same as 7.1 on the `prod` workspace after merge, with the same
+- [x] 7.2 Prod: the same as 7.1 on the `prod` workspace after merge, with the same
   verification against the `freepod` pool, run read-only in the API pod.
 
 ## Workflow follow-up
