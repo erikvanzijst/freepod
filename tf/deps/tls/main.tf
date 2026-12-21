@@ -47,11 +47,9 @@ resource "kubernetes_manifest" "wildcard" {
 # secret without a namespace because a store's references resolve in its own
 # (D2) -- which is why the wildcard's secret had to move here too.
 #
-# `spec.certificates` is deliberately absent. Nothing writes it any more, and
-# declaring it, even as an empty list, would clear the entries it still holds,
-# which serve the retired per-account hostnames' redirects. computed_fields
-# keeps the planner from reading them as drift; the two defaults are repeated
-# because setting the attribute replaces them.
+# `spec.certificates` is declared empty: the wildcard is the only certificate
+# Traefik serves. The two computed_fields defaults are repeated because setting
+# the attribute replaces them.
 resource "kubernetes_manifest" "store" {
   manifest = {
     apiVersion = "traefik.io/v1alpha1"
@@ -64,13 +62,13 @@ resource "kubernetes_manifest" "store" {
       defaultCertificate = {
         secretName = local.wildcard_secret_name
       }
+      certificates = []
     }
   }
 
   computed_fields = [
     "metadata.annotations",
     "metadata.labels",
-    "spec.certificates",
   ]
 
   depends_on = [kubernetes_manifest.wildcard]
