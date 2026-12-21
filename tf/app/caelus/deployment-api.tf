@@ -190,6 +190,34 @@ resource "kubernetes_deployment" "api" {
               memory = "224Mi"
             }
           }
+
+          # Holds the old pod in service until Uvicorn answers. The docs page
+          # touches no database, so a database outage never unreadies the API.
+          # The Host header gets the probe past the parking-page host guard.
+          readiness_probe {
+            http_get {
+              path = "/api/docs"
+              port = 8000
+              http_header {
+                name  = "Host"
+                value = var.domain
+              }
+            }
+            period_seconds    = 1
+            timeout_seconds   = 2
+            success_threshold = 1
+            failure_threshold = 3
+          }
+
+          # Keeps a stopping pod serving while Traefik drops it from its endpoints;
+          # Uvicorn stops at SIGTERM, which would otherwise race that update.
+          lifecycle {
+            pre_stop {
+              exec {
+                command = ["sleep", "5"]
+              }
+            }
+          }
         }
         volume {
           name = "static-data"
