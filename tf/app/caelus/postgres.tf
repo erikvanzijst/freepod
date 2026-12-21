@@ -65,7 +65,7 @@ resource "kubernetes_deployment" "postgres" {
 
           resources {
             requests = {
-              memory = "128Mi"
+              memory = "256Mi"
               cpu    = "100m"
             }
             limits = {

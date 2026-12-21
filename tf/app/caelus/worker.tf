@@ -490,6 +490,13 @@ resource "kubernetes_deployment" "worker" {
               name = kubernetes_secret.deployment_credential_keys.metadata[0].name
             }
           }
+
+          resources {
+            requests = {
+              cpu    = "20m"
+              memory = "384Mi"
+            }
+          }
         }
         volume {
           name = "tenant-db-bootstrap"

@@ -85,7 +85,8 @@ resource "kubernetes_deployment" "keycloak" {
           # pods start at once, without throttling it afterwards.
           resources {
             requests = {
-              cpu = "100m"
+              cpu    = "100m"
+              memory = "1Gi"
             }
           }
 

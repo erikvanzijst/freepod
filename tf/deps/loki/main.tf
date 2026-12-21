@@ -41,6 +41,9 @@ resource "helm_release" "loki" {
       deploymentMode = "Monolithic"
       singleBinary = {
         replicas = 1
+        resources = {
+          requests = { cpu = "50m", memory = "768Mi" }
+        }
         # The chart's claim template is replaced by a Terraform-managed claim: with
         # persistence off, the `storage` volume is whatever dataVolumeParameters names.
         persistence = {
@@ -131,6 +134,33 @@ resource "helm_release" "loki" {
         deploymentStrategy = {
           type = "Recreate"
         }
+        resources = {
+          requests = { cpu = "5m", memory = "16Mi" }
+        }
+        metrics = {
+          resources = {
+            requests = { cpu = "1m", memory = "16Mi" }
+          }
+        }
+      }
+
+      # The rules sidecar beside Loki.
+      sidecar = {
+        resources = {
+          requests = { cpu = "1m", memory = "96Mi" }
+        }
+      }
+
+      lokiCanary = {
+        resources = {
+          requests = { cpu = "5m", memory = "32Mi" }
+        }
+      }
+
+      memcachedExporter = {
+        resources = {
+          requests = { cpu = "5m", memory = "16Mi" }
+        }
       }
 
       # Zero out replica counts of other deployment modes:
@@ -195,6 +225,9 @@ resource "helm_release" "alloy" {
         }
         enableReporting = false
         storagePath     = "/var/lib/alloy"
+        resources = {
+          requests = { cpu = "100m", memory = "352Mi" }
+        }
         securityContext = {
           allowPrivilegeEscalation = false
           readOnlyRootFilesystem   = true

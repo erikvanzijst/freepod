@@ -22,6 +22,17 @@ resource "helm_release" "opencost" {
       }
 
       opencost = {
+        exporter = {
+          resources = {
+            requests = { cpu = "10m", memory = "192Mi" }
+          }
+        }
+        ui = {
+          resources = {
+            requests = { cpu = "1m", memory = "16Mi" }
+          }
+        }
+
         prometheus = {
           internal = {
             enabled     = true

@@ -113,6 +113,10 @@ resource "helm_release" "grafana" {
         port = 80
       }
 
+      resources = {
+        requests = { cpu = "20m", memory = "640Mi" }
+      }
+
       persistence = {
         enabled       = true
         existingClaim = kubernetes_persistent_volume_claim.grafana_data.metadata[0].name

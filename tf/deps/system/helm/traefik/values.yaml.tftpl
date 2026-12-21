@@ -96,6 +96,11 @@ service:
     externalIPs:
       - "${floating_ipv4}"
 
+resources:
+  requests:
+    cpu: 10m
+    memory: 224Mi
+
 # Local only answers on a node running a Traefik pod, so the pods stay on the edge nodes.
 nodeSelector:
   caelus.dev/edge: "true"

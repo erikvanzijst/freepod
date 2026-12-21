@@ -39,7 +39,7 @@ resource "helm_release" "desec_webhook" {
       tag = var.desec_webhook_image
     }
     resources = {
-      requests = { cpu = "10m", memory = "32Mi" }
+      requests = { cpu = "10m", memory = "64Mi" }
       limits   = { memory = "128Mi" }
     }
   })]
