@@ -1,3 +1,14 @@
+- version: "1.0.8"
+  notes: |-
+    An update that makes conversations faster to search and resume, and gives you more control over scheduled jobs, webhooks and hooks.
+
+    - You can now share projects across agents
+    - Scheduled jobs can opt into staggered start times
+    - Webhooks can queue distinct events for a single run
+    - Shell hooks can wake idle sessions
+    - You can preview custom accent colors during setup
+    - Session search, streaming and resuming compressed chats got faster
+
 - version: "1.0.7"
   notes: |-
     Hermes Agent arrives on Freepod: a personal AI agent that remembers you, learns new skills and keeps working while you're away.

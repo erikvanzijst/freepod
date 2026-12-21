@@ -112,6 +112,14 @@ What a version upgrade has to review beyond the tag in
   (`vX.Y.Z`). Releases come about weekly. Docker Hub also carries `latest`,
   `stable`, `main`, `canary`, `rc.N-vX.Y.Z` and per-architecture tags; only plain
   `vX.Y.Z` is a release.
+- **Versioning history:** upstream released CalVer tags (`v2026.3.12`
+  through `v2026.9.24`, March–September 2026), then moved to semver with
+  `v0.21.6` in October 2026 and `v1.0.0` in December 2026. The old
+  `v2026.x` tags are still in the registry and still match
+  `upstream.match`, and they order above every `v1.x` tag when versions
+  compare as integer tuples. Choose an upgrade target by release date, not
+  by the largest tuple: the CalVer series predates the semver line, so the
+  tuple maximum can be a downgrade.
 - **Reference deployment:** upstream ships no Helm chart. The image's runtime
   is defined by `Dockerfile` (runtime stage: `VOLUME /opt/data`,
   `HERMES_HOME=/opt/data`, the `ENTRYPOINT`), and by `docker/entrypoint-dispatch.sh`,
