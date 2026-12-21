@@ -31,6 +31,9 @@ resource "helm_release" "prometheus" {
     yamlencode({
       alertmanager = {
         enabled = true
+        resources = {
+          requests = { cpu = "5m", memory = "48Mi" }
+        }
         # The subchart renders only a claim template, so the class goes there.
         persistence = {
           enabled      = true
@@ -75,11 +78,23 @@ resource "helm_release" "prometheus" {
         enabled = false
       }
 
+      configmapReload = {
+        prometheus = {
+          resources = {
+            requests = { cpu = "1m", memory = "32Mi" }
+          }
+        }
+      }
+
       kube-state-metrics = {
         # Scraped by the static `prometheus-kube-state-metrics` job only. The
         # annotation would add a second copy of every series to
         # kubernetes-service-endpoints, where OpenCost's kube_* copies live too.
         prometheusScrape = false
+
+        resources = {
+          requests = { cpu = "10m", memory = "64Mi" }
+        }
 
         # KSM emits no `*_labels` metric at all unless the keys are allowlisted
         # (opt-in since KSM 2.0). The reconciler sets these; see
@@ -91,6 +106,9 @@ resource "helm_release" "prometheus" {
 
       prometheus-node-exporter = {
         enabled = true
+        resources = {
+          requests = { cpu = "10m", memory = "48Mi" }
+        }
         # https://github.com/rfmoz/grafana-dashboards?tab=readme-ov-file#node-exporter-full
         extraArgs = ["--collector.systemd", "--collector.processes"]
 
@@ -114,6 +132,11 @@ resource "helm_release" "prometheus" {
         # `kubectl -n monitoring port-forward svc/prometheus-server 9090:80`.
         service = {
           type = "ClusterIP"
+        }
+
+        # Idles near 1.2Gi and holds ~2.4Gi for hours every few days.
+        resources = {
+          requests = { cpu = "60m", memory = "2560Mi" }
         }
 
         retention = "10d"

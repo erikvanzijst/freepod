@@ -115,7 +115,7 @@ resource "helm_release" "velero" {
       }
 
       resources = {
-        requests = { cpu = "50m", memory = "128Mi" }
+        requests = { cpu = "50m", memory = "384Mi" }
       }
 
       # Platform state is rebuilt by Terraform and the reconciler. Only claims
@@ -141,7 +141,7 @@ resource "helm_release" "velero" {
         extraArgs   = ["--node-agent-configmap=${kubernetes_config_map_v1.node_agent.metadata[0].name}"]
         tolerations = [{ operator = "Exists" }]
         resources = {
-          requests = { cpu = "20m", memory = "64Mi" }
+          requests = { cpu = "20m", memory = "128Mi" }
         }
       }
     })
