@@ -62,7 +62,7 @@ resource "kubernetes_deployment" "db_worker" {
 
           resources {
             requests = {
-              memory = "128Mi"
+              memory = "160Mi"
               cpu    = "10m"
             }
             limits = {

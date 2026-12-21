@@ -79,6 +79,13 @@ resource "kubernetes_deployment" "build_worker" {
               name = kubernetes_secret.registry_signing.metadata[0].name
             }
           }
+
+          resources {
+            requests = {
+              cpu    = "25m"
+              memory = "192Mi"
+            }
+          }
         }
       }
     }

@@ -57,6 +57,13 @@ resource "kubernetes_deployment" "postgres" {
             container_port = 5432
           }
 
+          resources {
+            requests = {
+              cpu    = "5m"
+              memory = "64Mi"
+            }
+          }
+
           volume_mount {
             name       = "postgres-storage"
             mount_path = "/var/lib/postgresql/data"

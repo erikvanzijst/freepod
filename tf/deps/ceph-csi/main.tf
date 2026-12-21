@@ -16,12 +16,20 @@ resource "helm_release" "ceph_csi_rbd" {
       # including the tainted tenant pool.
       nodeplugin = {
         tolerations = [{ operator = "Exists" }]
+        # `plugin` also sizes the provisioner's plugin, controller and liveness
+        # containers.
+        plugin    = { resources = { requests = { cpu = "2m", memory = "96Mi" } } }
+        registrar = { resources = { requests = { cpu = "1m", memory = "32Mi" } } }
       }
 
       # The chart's required anti-affinity places one replica per node, and
       # only one node is untainted.
       provisioner = {
         replicaCount = 1
+        provisioner  = { resources = { requests = { cpu = "5m", memory = "80Mi" } } }
+        attacher     = { resources = { requests = { cpu = "1m", memory = "48Mi" } } }
+        resizer      = { resources = { requests = { cpu = "5m", memory = "64Mi" } } }
+        snapshotter  = { resources = { requests = { cpu = "1m", memory = "48Mi" } } }
       }
 
       # Classes and their credentials are declared below, one per pool.
@@ -81,7 +89,10 @@ resource "helm_release" "snapshot_controller" {
   namespace = var.namespace
   chart     = "https://github.com/piraeusdatastore/helm-charts/releases/download/snapshot-controller-5.4.0/snapshot-controller-5.4.0.tgz"
 
-  values = [yamlencode({ keepCRDs = true })]
+  values = [yamlencode({
+    keepCRDs   = true
+    controller = { resources = { requests = { cpu = "2m", memory = "64Mi" } } }
+  })]
 }
 
 resource "kubernetes_secret_v1" "snapshotter" {

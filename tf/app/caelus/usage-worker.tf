@@ -80,7 +80,7 @@ resource "kubernetes_deployment" "usage_worker" {
 
           resources {
             requests = {
-              memory = "128Mi"
+              memory = "160Mi"
               cpu    = "10m"
             }
             limits = {

@@ -184,16 +184,12 @@ resource "kubernetes_deployment" "api" {
             mount_path = "/var/static"
           }
 
-          # resources {
-          #   requests = {
-          #     memory = "128Mi"
-          #     cpu    = "100m"
-          #   }
-          #   limits = {
-          #     memory = "256Mi"
-          #     cpu    = "200m"
-          #   }
-          # }
+          resources {
+            requests = {
+              cpu    = "20m"
+              memory = "224Mi"
+            }
+          }
         }
         volume {
           name = "static-data"
