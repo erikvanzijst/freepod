@@ -27,7 +27,7 @@ mattermost:
   resources:
     requests:
       cpu: 5m
-      memory: 128Mi
+      memory: 384Mi
     limits:
       memory: 4Gi
 

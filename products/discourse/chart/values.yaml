@@ -47,11 +47,11 @@ web:
   workers: 1
   sidekiqs: 1
 
-# Measured idle: ~900Mi working set and ~10m, one worker and one Sidekiq.
+# Measured idle: ~1.0-1.1Gi working set and ~10m, one worker and one Sidekiq.
 resources:
   requests:
     cpu: 10m
-    memory: 896Mi
+    memory: 1152Mi
   limits:
     memory: 4Gi
 
@@ -98,7 +98,7 @@ postgres:
   resources:
     requests:
       cpu: 10m
-      memory: 136Mi
+      memory: 256Mi
     limits:
       memory: 2Gi
 

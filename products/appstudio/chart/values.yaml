@@ -62,7 +62,7 @@ persistence:
 resources:
   requests:
     cpu: 50m
-    memory: 384Mi
+    memory: 576Mi
     ephemeral-storage: "0"
   limits:
     memory: 6Gi
