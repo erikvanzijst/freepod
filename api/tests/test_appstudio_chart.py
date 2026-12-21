@@ -291,8 +291,8 @@ def test_a_sandboxed_agent_also_reserves_the_sandbox():
 
     plain, sandboxed = agent_resources(), agent_resources(runtimeClassName="gvisor")
 
-    assert plain["requests"] == {"cpu": "50m", "memory": "768Mi", "ephemeral-storage": "0"}
-    assert sandboxed["requests"] == {"cpu": "60m", "memory": "848Mi", "ephemeral-storage": "0"}
+    assert plain["requests"] == {"cpu": "50m", "memory": "576Mi", "ephemeral-storage": "0"}
+    assert sandboxed["requests"] == {"cpu": "60m", "memory": "656Mi", "ephemeral-storage": "0"}
     assert (plain["limits"]["memory"], sandboxed["limits"]["memory"]) == ("6Gi", "6224Mi")
 
 
