@@ -1,3 +1,13 @@
+- version: "1.38.0"
+  notes: |-
+    A security release that adds passkey sign-in and Bitwarden's newer account encryption.
+
+    - Fixes two security issues in the admin panel and account recovery; updating is strongly advised
+    - You can sign in with a passkey instead of your email and master password
+    - New accounts use Bitwarden's newer V2 encryption; accounts upgraded to V2 can only log in with Bitwarden apps from 2026.10.1 or newer
+    - A Send can be limited to specific people, who verify with a code sent by email
+    - With the organization data ownership policy on, members get their own My Items collection to move personal items into
+    - The "Reset password" organization policy now also requires the "Single organization" policy first, matching Bitwarden
 - version: "1.37.5"
   notes: |-
     A security release that also keeps the bundled web vault current.
