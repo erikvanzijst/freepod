@@ -15,9 +15,9 @@ resource "kubernetes_secret" "cloudflare_api_token" {
   depends_on = [helm_release.cert_manager]
 }
 
-# DNS-01 issuer for the platform's wildcards: freepod.eu through Cloudflare, and
-# freepod.app through the deSEC webhook (desec.tf). DNS-01 avoids per-app HTTP-01
-# round-trips and keeps both domains off the HTTP-01 rate-limit path.
+# DNS-01 issuer for the platform's wildcards: freepod.eu and freepod.app, both
+# hosted on deSEC, through the deSEC webhook (desec.tf). DNS-01 avoids per-app
+# HTTP-01 round-trips and keeps both domains off the HTTP-01 rate-limit path.
 resource "kubernetes_manifest" "letsencrypt_dns" {
   manifest = yamldecode(<<-EOF
     apiVersion: cert-manager.io/v1
@@ -32,14 +32,6 @@ resource "kubernetes_manifest" "letsencrypt_dns" {
           name: letsencrypt-dns-account-key
         solvers:
           - dns01:
-              cloudflare:
-                apiTokenSecretRef:
-                  name: ${kubernetes_secret.cloudflare_api_token.metadata[0].name}
-                  key: api-token
-            selector:
-              dnsZones:
-                - freepod.eu
-          - dns01:
               webhook:
                 groupName: ${local.desec_webhook_group}
                 solverName: desec
@@ -49,6 +41,7 @@ resource "kubernetes_manifest" "letsencrypt_dns" {
                     key: token
             selector:
               dnsZones:
+                - freepod.eu
                 - freepod.app
   EOF
   )
@@ -70,14 +63,6 @@ resource "kubernetes_manifest" "letsencrypt_dns_staging" {
           name: letsencrypt-dns-staging-account-key
         solvers:
           - dns01:
-              cloudflare:
-                apiTokenSecretRef:
-                  name: ${kubernetes_secret.cloudflare_api_token.metadata[0].name}
-                  key: api-token
-            selector:
-              dnsZones:
-                - freepod.eu
-          - dns01:
               webhook:
                 groupName: ${local.desec_webhook_group}
                 solverName: desec
@@ -87,6 +72,7 @@ resource "kubernetes_manifest" "letsencrypt_dns_staging" {
                     key: token
             selector:
               dnsZones:
+                - freepod.eu
                 - freepod.app
   EOF
   )

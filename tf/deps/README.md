@@ -90,8 +90,8 @@ smtp_password = "<scaleway-api-secret-key>"
 mx_account       = "someone@freepod.eu"
 mx_password_hash = "bcrypt:$2a$10$..."
 
-# TLS: DNS-01 issuance through Cloudflare (freepod.eu) and deSEC (freepod.app,
-# a token whose policies allow TXT RRsets in that zone only)
+# TLS: DNS-01 issuance through deSEC for freepod.eu and freepod.app (a token
+# whose policies allow TXT RRsets in those two zones only)
 cloudflare_api_token = "replace-with-actual-token"
 desec_api_token      = "replace-with-actual-token"
 letsencrypt_email    = "ops@example.com"

@@ -1,13 +1,13 @@
-# DNS-01 for freepod.app, whose zone is at deSEC. cert-manager has no deSEC
-# solver of its own, so pr0ton11/cert-manager-desec-webhook answers the
-# challenges as an aggregated API that the controller calls.
+# DNS-01 for freepod.eu and freepod.app, whose zones are at deSEC. cert-manager
+# has no deSEC solver of its own, so pr0ton11/cert-manager-desec-webhook answers
+# the challenges as an aggregated API that the controller calls.
 
 locals {
   desec_webhook_group = "acme.freepod.eu"
 }
 
-# The token's deSEC policies allow writing TXT RRsets in freepod.app and
-# nothing else: no other record type, and no other zone.
+# The token's deSEC policies allow writing TXT RRsets in freepod.eu and
+# freepod.app and nothing else: no other record type, and no other zone.
 resource "kubernetes_secret" "desec_api_token" {
   metadata {
     name      = "desec-token"
