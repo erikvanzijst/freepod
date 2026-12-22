@@ -589,7 +589,7 @@
     },
     {
       "type": "row",
-      "title": "Cluster totals (whole node; the last two are tenants only)",
+      "title": "Ceph storage (add disks at 80%)",
       "collapsed": false,
       "panels": [],
       "gridPos": {
@@ -597,6 +597,682 @@
         "w": 24,
         "x": 0,
         "y": 8
+      }
+    },
+    {
+      "type": "table",
+      "title": "Ceph storage, by environment",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 24,
+        "x": 0,
+        "y": 9
+      },
+      "description": "All sizes are what can be stored, one third of the raw disk space, because Ceph keeps three copies. All disks: the physical cluster. The other rows are one environment's pool each, with its quota as the capacity: at 100% every write in that environment fails, even while the disks have room. Volume sizes: what the volumes could grow to; over 100% is overcommitment, not a problem in itself.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "decimals": 1
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Used %"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 0.7
+                    },
+                    {
+                      "color": "red",
+                      "value": 0.8
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Environment"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 150
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Capacity"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Used"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Left until 80%"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Growth, 7 days"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "80% in, at that rate"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              },
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "noValue",
+                "value": "not growing"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Volume sizes"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Volume sizes, % of capacity"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 210
+              },
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "(label_replace(max(ceph_cluster_total_used_bytes) / 3, \"name\", \"All disks\", \"\", \"\") or sum by (name) (max by (pool_id) (ceph_pool_stored) * on (pool_id) group_left (name) max by (pool_id, name) (ceph_pool_metadata{application=\"Block\"}))) / (label_replace(max(ceph_cluster_total_bytes) / 3, \"name\", \"All disks\", \"\", \"\") or sum by (name) ((max by (pool_id) (ceph_pool_quota_bytes) > 0) * on (pool_id) group_left (name) max by (pool_id, name) (ceph_pool_metadata{application=\"Block\"})))",
+          "refId": "A",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "(label_replace(max(ceph_cluster_total_bytes) / 3, \"name\", \"All disks\", \"\", \"\") or sum by (name) ((max by (pool_id) (ceph_pool_quota_bytes) > 0) * on (pool_id) group_left (name) max by (pool_id, name) (ceph_pool_metadata{application=\"Block\"})))",
+          "refId": "B",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "(label_replace(max(ceph_cluster_total_used_bytes) / 3, \"name\", \"All disks\", \"\", \"\") or sum by (name) (max by (pool_id) (ceph_pool_stored) * on (pool_id) group_left (name) max by (pool_id, name) (ceph_pool_metadata{application=\"Block\"})))",
+          "refId": "C",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "0.8 * (label_replace(max(ceph_cluster_total_bytes) / 3, \"name\", \"All disks\", \"\", \"\") or sum by (name) ((max by (pool_id) (ceph_pool_quota_bytes) > 0) * on (pool_id) group_left (name) max by (pool_id, name) (ceph_pool_metadata{application=\"Block\"}))) - (label_replace(max(ceph_cluster_total_used_bytes) / 3, \"name\", \"All disks\", \"\", \"\") or sum by (name) (max by (pool_id) (ceph_pool_stored) * on (pool_id) group_left (name) max by (pool_id, name) (ceph_pool_metadata{application=\"Block\"})))",
+          "refId": "D",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "(label_replace(deriv(max(ceph_cluster_total_used_bytes)[7d:1h]) / 3 * 604800, \"name\", \"All disks\", \"\", \"\") or sum by (name) (deriv(max by (pool_id) (ceph_pool_stored)[7d:1h]) * 604800 * on (pool_id) group_left (name) max by (pool_id, name) (ceph_pool_metadata{application=\"Block\"})))",
+          "refId": "E",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "(0.8 * (label_replace(max(ceph_cluster_total_bytes) / 3, \"name\", \"All disks\", \"\", \"\") or sum by (name) ((max by (pool_id) (ceph_pool_quota_bytes) > 0) * on (pool_id) group_left (name) max by (pool_id, name) (ceph_pool_metadata{application=\"Block\"}))) - (label_replace(max(ceph_cluster_total_used_bytes) / 3, \"name\", \"All disks\", \"\", \"\") or sum by (name) (max by (pool_id) (ceph_pool_stored) * on (pool_id) group_left (name) max by (pool_id, name) (ceph_pool_metadata{application=\"Block\"})))) / ((label_replace(deriv(max(ceph_cluster_total_used_bytes)[7d:1h]) / 3 * 604800, \"name\", \"All disks\", \"\", \"\") or sum by (name) (deriv(max by (pool_id) (ceph_pool_stored)[7d:1h]) * 604800 * on (pool_id) group_left (name) max by (pool_id, name) (ceph_pool_metadata{application=\"Block\"}))) > 0) * 604800",
+          "refId": "F",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "(label_replace(sum(max by (persistentvolume) (kube_persistentvolume_capacity_bytes{job=\"prometheus-kube-state-metrics\"}) * on (persistentvolume) group_left (storageclass) max by (persistentvolume, storageclass) (kube_persistentvolume_info{job=\"prometheus-kube-state-metrics\",storageclass=~\"ceph-.+\"})), \"name\", \"All disks\", \"\", \"\") or sum by (name) (label_replace(max by (persistentvolume) (kube_persistentvolume_capacity_bytes{job=\"prometheus-kube-state-metrics\"}) * on (persistentvolume) group_left (storageclass) max by (persistentvolume, storageclass) (kube_persistentvolume_info{job=\"prometheus-kube-state-metrics\",storageclass=~\"ceph-.+\"}), \"name\", \"$1\", \"storageclass\", \"ceph-(.+)\")))",
+          "refId": "G",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "(label_replace(sum(max by (persistentvolume) (kube_persistentvolume_capacity_bytes{job=\"prometheus-kube-state-metrics\"}) * on (persistentvolume) group_left (storageclass) max by (persistentvolume, storageclass) (kube_persistentvolume_info{job=\"prometheus-kube-state-metrics\",storageclass=~\"ceph-.+\"})), \"name\", \"All disks\", \"\", \"\") or sum by (name) (label_replace(max by (persistentvolume) (kube_persistentvolume_capacity_bytes{job=\"prometheus-kube-state-metrics\"}) * on (persistentvolume) group_left (storageclass) max by (persistentvolume, storageclass) (kube_persistentvolume_info{job=\"prometheus-kube-state-metrics\",storageclass=~\"ceph-.+\"}), \"name\", \"$1\", \"storageclass\", \"ceph-(.+)\"))) / (label_replace(max(ceph_cluster_total_bytes) / 3, \"name\", \"All disks\", \"\", \"\") or sum by (name) ((max by (pool_id) (ceph_pool_quota_bytes) > 0) * on (pool_id) group_left (name) max by (pool_id, name) (ceph_pool_metadata{application=\"Block\"})))",
+          "refId": "H",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "name": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3,
+              "Value #D": 4,
+              "Value #E": 5,
+              "Value #F": 6,
+              "Value #G": 7,
+              "Value #H": 8
+            },
+            "renameByName": {
+              "name": "Environment",
+              "Value #A": "Used %",
+              "Value #B": "Capacity",
+              "Value #C": "Used",
+              "Value #D": "Left until 80%",
+              "Value #E": "Growth, 7 days",
+              "Value #F": "80% in, at that rate",
+              "Value #G": "Volume sizes",
+              "Value #H": "Volume sizes, % of capacity"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Storage used, % of capacity",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 11,
+        "w": 8,
+        "x": 0,
+        "y": 15
+      },
+      "interval": "15m",
+      "maxDataPoints": 200,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 0,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0.8
+              }
+            ]
+          },
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "(label_replace(max(ceph_cluster_total_used_bytes) / 3, \"name\", \"All disks\", \"\", \"\") or sum by (name) (max by (pool_id) (ceph_pool_stored) * on (pool_id) group_left (name) max by (pool_id, name) (ceph_pool_metadata{application=\"Block\"}))) / (label_replace(max(ceph_cluster_total_bytes) / 3, \"name\", \"All disks\", \"\", \"\") or sum by (name) ((max by (pool_id) (ceph_pool_quota_bytes) > 0) * on (pool_id) group_left (name) max by (pool_id, name) (ceph_pool_metadata{application=\"Block\"})))",
+          "refId": "A",
+          "range": true,
+          "instant": false,
+          "format": "time_series",
+          "legendFormat": "{{name}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Volume sizes vs capacity vs used",
+      "description": "Volume sizes above the capacity line are overcommitted. The gap between them and used is space tenants have but don't use.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 11,
+        "w": 8,
+        "x": 8,
+        "y": 15
+      },
+      "interval": "15m",
+      "maxDataPoints": 200,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "decimals": 1,
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "capacity"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum(max by (persistentvolume) (kube_persistentvolume_capacity_bytes{job=\"prometheus-kube-state-metrics\"}) * on (persistentvolume) group_left (storageclass) max by (persistentvolume, storageclass) (kube_persistentvolume_info{job=\"prometheus-kube-state-metrics\",storageclass=~\"ceph-.+\"}))",
+          "refId": "A",
+          "range": true,
+          "instant": false,
+          "format": "time_series",
+          "legendFormat": "all volume sizes"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum(max by (persistentvolume) (kube_persistentvolume_capacity_bytes{job=\"prometheus-kube-state-metrics\"}) * on (persistentvolume) group_left (storageclass) max by (persistentvolume, storageclass) (kube_persistentvolume_info{job=\"prometheus-kube-state-metrics\",storageclass=~\"ceph-.+\"}) and on (persistentvolume) (max by (persistentvolume, claim_namespace) (kube_persistentvolume_claim_ref{job=\"prometheus-kube-state-metrics\"}) and on (claim_namespace) group by (claim_namespace) (label_replace(kube_namespace_labels{job=\"prometheus-kube-state-metrics\",label_caelus_dev_tenant=\"true\"}, \"claim_namespace\", \"$1\", \"namespace\", \"(.+)\"))))",
+          "refId": "B",
+          "range": true,
+          "instant": false,
+          "format": "time_series",
+          "legendFormat": "deployments' volume sizes"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "max(ceph_cluster_total_bytes) / 3",
+          "refId": "C",
+          "range": true,
+          "instant": false,
+          "format": "time_series",
+          "legendFormat": "capacity"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "max(ceph_cluster_total_used_bytes) / 3",
+          "refId": "D",
+          "range": true,
+          "instant": false,
+          "format": "time_series",
+          "legendFormat": "used"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "What uses the storage",
+      "description": "Space allocated to each volume, as metered for usage. Ceph allocates whole blocks, so the total runs somewhat above what the pools report as used. Databases and buckets are nearly all tenant data too.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 11,
+        "w": 8,
+        "x": 16,
+        "y": 15
+      },
+      "interval": "15m",
+      "maxDataPoints": 200,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "decimals": 1,
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 25,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum(max by (claim_namespace, claim, pv) (caelus_volume_bytes) and on (claim_namespace) group by (claim_namespace) (label_replace(kube_namespace_labels{job=\"prometheus-kube-state-metrics\",label_caelus_dev_tenant=\"true\"}, \"claim_namespace\", \"$1\", \"namespace\", \"(.+)\")))",
+          "refId": "A",
+          "range": true,
+          "instant": false,
+          "format": "time_series",
+          "legendFormat": "deployments' volumes"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum(max by (claim_namespace, claim, pv) (caelus_volume_bytes{claim_namespace=~\"caelus-garage.*\"}))",
+          "refId": "B",
+          "range": true,
+          "instant": false,
+          "format": "time_series",
+          "legendFormat": "buckets"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum(max by (claim_namespace, claim, pv) (caelus_volume_bytes{claim=\"caelus-tenant-db-data\"}))",
+          "refId": "C",
+          "range": true,
+          "instant": false,
+          "format": "time_series",
+          "legendFormat": "tenant databases"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum(max by (claim_namespace, claim, pv) (caelus_volume_bytes{claim_namespace=~\"caelus-registry.*\"}))",
+          "refId": "D",
+          "range": true,
+          "instant": false,
+          "format": "time_series",
+          "legendFormat": "app images"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum(max by (claim_namespace, claim, pv) (caelus_volume_bytes{claim_namespace=\"monitoring\"}))",
+          "refId": "E",
+          "range": true,
+          "instant": false,
+          "format": "time_series",
+          "legendFormat": "monitoring"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum(max by (claim_namespace, claim, pv) (caelus_volume_bytes{claim_namespace!~\"caelus-garage.*|caelus-registry.*|monitoring\",claim!=\"caelus-tenant-db-data\"}) unless on (claim_namespace) group by (claim_namespace) (label_replace(kube_namespace_labels{job=\"prometheus-kube-state-metrics\",label_caelus_dev_tenant=\"true\"}, \"claim_namespace\", \"$1\", \"namespace\", \"(.+)\")))",
+          "refId": "F",
+          "range": true,
+          "instant": false,
+          "format": "time_series",
+          "legendFormat": "other platform"
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "title": "Cluster totals (whole node; the last two are tenants only)",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 26
       }
     },
     {
@@ -610,7 +1286,7 @@
         "h": 4,
         "w": 3,
         "x": 0,
-        "y": 9
+        "y": 27
       },
       "fieldConfig": {
         "defaults": {
@@ -661,7 +1337,7 @@
         "h": 4,
         "w": 3,
         "x": 3,
-        "y": 9
+        "y": 27
       },
       "fieldConfig": {
         "defaults": {
@@ -712,7 +1388,7 @@
         "h": 4,
         "w": 3,
         "x": 6,
-        "y": 9
+        "y": 27
       },
       "fieldConfig": {
         "defaults": {
@@ -763,7 +1439,7 @@
         "h": 4,
         "w": 3,
         "x": 9,
-        "y": 9
+        "y": 27
       },
       "fieldConfig": {
         "defaults": {
@@ -814,7 +1490,7 @@
         "h": 4,
         "w": 3,
         "x": 12,
-        "y": 9
+        "y": 27
       },
       "fieldConfig": {
         "defaults": {
@@ -865,7 +1541,7 @@
         "h": 4,
         "w": 3,
         "x": 15,
-        "y": 9
+        "y": 27
       },
       "fieldConfig": {
         "defaults": {
@@ -916,7 +1592,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 13
+        "y": 31
       },
       "fieldConfig": {
         "defaults": {
@@ -1003,7 +1679,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 13
+        "y": 31
       },
       "fieldConfig": {
         "defaults": {
@@ -1088,7 +1764,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 21
+        "y": 39
       }
     },
     {
@@ -1103,7 +1779,7 @@
         "h": 14,
         "w": 24,
         "x": 0,
-        "y": 22
+        "y": 40
       },
       "targets": [
         {
@@ -1404,7 +2080,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 36
+        "y": 54
       }
     },
     {
@@ -1418,7 +2094,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 37
+        "y": 55
       },
       "fieldConfig": {
         "defaults": {
@@ -1505,7 +2181,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 37
+        "y": 55
       },
       "fieldConfig": {
         "defaults": {
@@ -1603,7 +2279,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 45
+        "y": 63
       }
     },
     {
@@ -1617,7 +2293,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 46
+        "y": 64
       },
       "fieldConfig": {
         "defaults": {
@@ -1679,7 +2355,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 46
+        "y": 64
       },
       "fieldConfig": {
         "defaults": {
@@ -1738,7 +2414,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 54
+        "y": 72
       }
     },
     {
@@ -1753,7 +2429,7 @@
         "h": 12,
         "w": 24,
         "x": 0,
-        "y": 55
+        "y": 73
       },
       "targets": [
         {
@@ -1911,7 +2587,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 67
+        "y": 85
       }
     },
     {
@@ -2343,7 +3019,7 @@
         "h": 14,
         "w": 24,
         "x": 0,
-        "y": 68
+        "y": 86
       }
     },
     {
@@ -2357,7 +3033,7 @@
         "h": 4,
         "w": 3,
         "x": 18,
-        "y": 9
+        "y": 27
       },
       "fieldConfig": {
         "defaults": {
@@ -2408,7 +3084,7 @@
         "h": 4,
         "w": 3,
         "x": 21,
-        "y": 9
+        "y": 27
       },
       "fieldConfig": {
         "defaults": {
