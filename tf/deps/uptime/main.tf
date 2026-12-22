@@ -27,8 +27,8 @@ resource "kubernetes_secret" "ping_urls" {
       error_message = "Every probe needs a ping URL."
     }
     precondition {
-      condition     = alltrue([for probe in values(var.probes) : !(probe.ipv6 && probe.node_pool != null)])
-      error_message = "An ipv6 probe runs on var.ipv6_node_selector and takes no node_pool."
+      condition     = alltrue([for probe in values(var.probes) : !probe.ipv6 || probe.node_pool == "system"])
+      error_message = "An ipv6 probe runs on the system pool."
     }
   }
 }
@@ -69,17 +69,20 @@ resource "kubernetes_cron_job_v1" "probe" {
             enable_service_links            = false
             host_network                    = each.value.ipv6
             dns_policy                      = each.value.ipv6 ? "ClusterFirstWithHostNet" : "ClusterFirst"
-            node_selector = (
-              each.value.ipv6 ? var.ipv6_node_selector :
-              each.value.node_pool == null ? null : { "caelus.dev/node-pool" = each.value.node_pool }
-            )
+            node_selector                   = { "caelus.dev/node-pool" = each.value.node_pool }
+
+            toleration {
+              key      = "caelus.dev/node-pool"
+              operator = "Equal"
+              value    = each.value.node_pool
+              effect   = "NoSchedule"
+            }
 
             dynamic "toleration" {
-              for_each = each.value.node_pool == null ? [] : [each.value.node_pool]
+              for_each = each.value.node_pool == "system" ? [1] : []
               content {
-                key      = "caelus.dev/node-pool"
-                operator = "Equal"
-                value    = toleration.value
+                key      = "caelus.dev/staging"
+                operator = "Exists"
                 effect   = "NoSchedule"
               }
             }
