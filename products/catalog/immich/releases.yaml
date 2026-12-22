@@ -1,3 +1,13 @@
+- version: "4.0.1"
+  notes: |-
+    A maintenance update that mostly makes photos behave.
+
+    - Photos and videos process more correctly, especially HDR photos, large
+      JPEGs and phone photos with unusual color profiles
+    - Plugins that have updates available can upgrade themselves again
+    - Files that were temporarily unavailable in external libraries can come
+      back online again
+    - The Android app now honors the backup delay you chose
 - version: "4.0.0"
   notes: |-
     The big winter release: passkeys, HDR photos, and cloud backup.
