@@ -1,3 +1,10 @@
+- version: "18.0.3"
+  notes: |-
+    A maintenance release with eight security fixes and a couple of bug
+    fixes.
+
+    - The AI result pane's buttons stay on screen while an error banner shows
+    - The login page stays usable in a narrow browser window
 - version: "18.0.2"
   notes: |-
     A maintenance release with four security fixes and a batch of bug fixes.
