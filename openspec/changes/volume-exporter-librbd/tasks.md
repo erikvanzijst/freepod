@@ -63,7 +63,7 @@
 - [ ] 3.3 Once CI has published the image, apply dev. Verify that refreshes succeed, that
   the volume count matches the one before, and that the next hour's `volume_byte_hours`
   are recorded.
-- [ ] 3.4 On dev, evict the exporter from its node (cordon it, delete the pod, uncordon).
+- [x] 3.4 On dev, evict the exporter from its node (cordon it, delete the pod, uncordon).
   Verify that it starts on another system node, that Prometheus scrapes it there, and that
   the volume count is the same.
 - [ ] 3.5 Apply prod, with the checks of task 3.3.

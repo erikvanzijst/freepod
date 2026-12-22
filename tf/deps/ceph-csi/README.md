@@ -24,30 +24,9 @@ forever. k3s's own units stop with `KillMode=process`, which leaves the
 containers and their mounts in place. Rationale:
 [design D7](../../../openspec/changes/archive/2026-11-11-deployment-storage-class/design.md).
 
-Install on every node:
-
-```sh
-sudo tee /etc/systemd/system/release-kubelet-volumes.service >/dev/null <<'EOF'
-[Unit]
-Description=Stop k3s pods and unmount their volumes before the network stops
-Wants=network-online.target
-After=network-online.target
-Before=k3s.service k3s-agent.service
-
-[Service]
-Type=oneshot
-RemainAfterExit=yes
-ExecStart=/bin/true
-ExecStop=-/bin/sh -c 'pkill -9 -f /usr/local/bin/[c]ontainerd-shim-runsc-v1; pkill -9 runsc; for i in $$(seq 30); do pgrep runsc >/dev/null || break; sleep 1; done'
-ExecStop=/usr/local/bin/k3s-killall.sh
-TimeoutStopSec=180
-
-[Install]
-WantedBy=multi-user.target
-EOF
-sudo systemctl daemon-reload
-sudo systemctl enable --now release-kubelet-volumes.service
-```
+Every node therefore runs `release-kubelet-volumes.service`, installed by the
+Ansible repository's `k3s` role. When it stops, it kills the pods, unmounts their
+volumes and unmaps the RBD devices.
 
 Units stop in the reverse of their start order, so this one stops after k3s
 and before the network. k3s stops with `KillMode=process`, leaving its
