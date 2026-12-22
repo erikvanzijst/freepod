@@ -134,9 +134,12 @@ resource "helm_release" "prometheus" {
           type = "ClusterIP"
         }
 
-        # Idles near 1.2Gi and holds ~2.4Gi for hours every few days.
+        # The request covers the server's own (anonymous) memory. The limit caps
+        # the page cache of its memory-mapped blocks, which would otherwise grow to
+        # fill the node, and sets GOMEMLIMIT through auto-gomemlimit (90%).
         resources = {
-          requests = { cpu = "60m", memory = "2560Mi" }
+          requests = { cpu = "60m", memory = "1500Mi" }
+          limits   = { memory = "2Gi" }
         }
 
         retention = "10d"
