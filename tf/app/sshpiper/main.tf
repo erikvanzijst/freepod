@@ -125,8 +125,15 @@ resource "kubernetes_deployment" "sshpiper" {
       spec {
         automount_service_account_token = false
 
+        # Any of the three system nodes; if one fails, Kubernetes moves the pod to another.
         node_selector = {
-          "caelus.dev/edge" = "true"
+          "caelus.dev/node-pool" = "system"
+        }
+
+        toleration {
+          key      = "caelus.dev/staging"
+          operator = "Exists"
+          effect   = "NoSchedule"
         }
 
         service_account_name = kubernetes_service_account.sshpiper.metadata[0].name
