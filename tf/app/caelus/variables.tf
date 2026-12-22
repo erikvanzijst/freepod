@@ -279,23 +279,18 @@ variable "volume_exporter_image" {
   type        = string
 }
 
-variable "ceph_dashboard_urls" {
-  description = "Every Ceph manager's dashboard address, which the volume size exporter tries in turn"
+variable "ceph_monitors" {
+  description = "Every Ceph monitor's address, for the volume size exporter"
   type        = list(string)
 }
 
-variable "ceph_dashboard_certificates" {
-  description = "PEM of the certificate(s) the Ceph dashboard presents; the volume size exporter accepts no other"
+variable "ceph_volume_exporter_user" {
+  description = "This environment's read-only Ceph login for the volume size exporter, without \"client.\""
   type        = string
 }
 
-variable "ceph_dashboard_user" {
-  description = "This environment's Ceph dashboard user, whose role reads RBD images and nothing else"
-  type        = string
-}
-
-variable "ceph_dashboard_password" {
-  description = "Password of ceph_dashboard_user"
+variable "ceph_volume_exporter_key" {
+  description = "Key of ceph_volume_exporter_user"
   type        = string
   sensitive   = true
 }

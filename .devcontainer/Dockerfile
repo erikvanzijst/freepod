@@ -72,6 +72,19 @@ RUN apt-get update -y && \
       docker-buildx-plugin \
       docker-compose-plugin && \
     rm -rf /var/lib/apt/lists/*
+# Ceph's client libraries, which daemons/volume-exporter compiles against. Keep in
+# sync with daemons/Dockerfile; what to do at a Ceph upgrade is in
+# daemons/volume-exporter/README.md.
+ARG CEPH_VERSION=20.2.5-pve1
+ARG PROXMOX_KEY_SHA256=136673be77aba35dcce385b28737689ad64fd785a797e57897589aed08db6e45
+RUN curl -fsSLo /etc/apt/keyrings/proxmox.gpg https://enterprise.proxmox.com/debian/proxmox-archive-keyring-trixie.gpg && \
+    echo "${PROXMOX_KEY_SHA256}  /etc/apt/keyrings/proxmox.gpg" | sha256sum -c - && \
+    echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/proxmox.gpg] http://download.proxmox.com/debian/ceph-tentacle trixie no-subscription" > /etc/apt/sources.list.d/ceph.list && \
+    apt-get update -y && \
+    apt-get install -y --no-install-recommends \
+      "librados-dev=${CEPH_VERSION}" \
+      "librbd-dev=${CEPH_VERSION}" && \
+    rm -rf /var/lib/apt/lists/*
 RUN usermod -aG docker vscode
 RUN npm i -g @openai/codex
 RUN npm i -g @qwen-code/qwen-code@latest

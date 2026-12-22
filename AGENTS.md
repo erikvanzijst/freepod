@@ -84,9 +84,9 @@ This repository is a monorepo with:
   records each window's average as a `bucket` subject attributed through the
   name, confirmed against `deployment` (`app/services/usage/buckets.py`).
   Persistent volumes are a fourth: `daemons/volume-exporter/`, in each
-  environment's `caelus` namespace, lists that environment's Ceph pool through
-  the Ceph dashboard's REST API and publishes every claimed volume's allocated
-  bytes as `caelus_volume_bytes`, mounted or not; the sampler records each
+  environment's `caelus` namespace, reads that environment's Ceph pool
+  read-only through `librbd` and publishes every claimed volume's allocated bytes
+  as `caelus_volume_bytes`, mounted or not; the sampler records each
   window's average as a `pv` subject attributed through the claim's namespace,
   confirmed against `deployment` (`app/services/usage/volumes.py`). No storage
   source consults power state, so a stopped deployment keeps paying for its

@@ -1,7 +1,7 @@
 """Persistent volume sizes, read from Prometheus, as a usage source.
 
 The volume size exporter in each environment's namespace (`daemons/volume-exporter/`)
-lists that environment's Ceph pool through the Ceph dashboard and publishes
+reads that environment's Ceph pool and publishes
 `caelus_volume_bytes{pv, claim, claim_namespace}` for every claimed volume, mounted or
 not and zeros included, and `caelus_volume_exporter_volumes` once a listing has
 succeeded. A window's byte-hours are a volume's average over the window times the

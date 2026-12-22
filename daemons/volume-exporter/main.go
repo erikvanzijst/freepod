@@ -1,5 +1,5 @@
-// volume-exporter lists one Ceph pool's RBD images through the Ceph dashboard's
-// REST API at a fixed interval, and publishes each claimed volume's allocated
+// volume-exporter reads one Ceph pool's RBD images at a fixed interval,
+// read-only, and publishes each claimed volume's allocated
 // bytes to Prometheus, whether or not anything mounts it.
 //
 // Spec: openspec/specs/volume-size-exporter/spec.md
@@ -18,14 +18,14 @@ import (
 )
 
 type Exporter struct {
-	dashboard *dashboardClient
-	state     *State
-	log       *slog.Logger
+	list  func(context.Context) (Listing, error)
+	state *State
+	log   *slog.Logger
 }
 
 // Refresh lists the pool once. A failure leaves the last listing published.
 func (e *Exporter) Refresh(ctx context.Context, now time.Time) {
-	l, err := e.dashboard.List(ctx)
+	l, err := e.list(ctx)
 	if err != nil {
 		e.state.Failed()
 		e.log.Warn("pool not listed", "err", err)
@@ -71,12 +71,16 @@ func run(log *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	e := &Exporter{dashboard: newDashboardClient(cfg), state: NewState(), log: log}
+	e := &Exporter{
+		list:  func(ctx context.Context) (Listing, error) { return listPool(ctx, cfg, openCephPool) },
+		state: NewState(),
+		log:   log,
+	}
 
 	server := &http.Server{Addr: cfg.Listen, Handler: routes(e.state), ReadHeaderTimeout: 10 * time.Second}
 	serverErr := make(chan error, 1)
 	go func() { serverErr <- server.ListenAndServe() }()
-	log.Info("volume-exporter started", "pool", cfg.Pool, "managers", len(cfg.DashboardURLs),
+	log.Info("volume-exporter started", "pool", cfg.Pool, "monitors", len(cfg.Monitors),
 		"refresh", cfg.RefreshInterval, "listen", cfg.Listen)
 
 	go func() {

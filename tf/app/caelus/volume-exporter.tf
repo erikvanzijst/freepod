@@ -1,11 +1,7 @@
 # The volume size exporter (daemons/volume-exporter): every claimed volume's
-# allocated bytes in this environment's Ceph pool, listed through the Ceph
-# dashboard's REST API at a fixed interval and published for Prometheus, where
-# the usage sampler reads it. Its dashboard user's role reads RBD images and
-# nothing else; it holds no Ceph key and no Kubernetes or database access.
-#
-# Not on the tenant node: no toleration for its taint, and its VM firewall
-# doesn't reach the dashboard's port anyway.
+# allocated bytes in this environment's Ceph pool, read at a fixed interval and
+# published for Prometheus, where the usage sampler reads it. Its Ceph login can
+# only read that pool; it holds no Kubernetes or database access.
 #
 # Spec: openspec/specs/volume-size-exporter/spec.md
 
@@ -18,8 +14,7 @@ resource "kubernetes_secret" "volume_exporter" {
   type = "Opaque"
 
   data = {
-    CEPH_DASHBOARD_PASSWORD     = var.ceph_dashboard_password
-    CEPH_DASHBOARD_CERTIFICATES = var.ceph_dashboard_certificates
+    CEPH_KEY = var.ceph_volume_exporter_key
   }
 }
 
@@ -33,7 +28,7 @@ resource "kubernetes_deployment" "volume_exporter" {
   spec {
     replicas = 1
 
-    # One exporter at a time: the load on the Ceph manager is one listing per
+    # One exporter at a time: the load on the storage cluster is one listing per
     # interval, not two.
     strategy {
       type = "Recreate"
@@ -47,13 +42,24 @@ resource "kubernetes_deployment" "volume_exporter" {
       metadata {
         labels = { app = "volume-exporter" }
         annotations = {
-          # A changed password or certificate restarts the exporter.
+          # A changed key restarts the exporter.
           "checksum/secret" = sha256(jsonencode(kubernetes_secret.volume_exporter.data))
         }
       }
 
       spec {
         automount_service_account_token = false
+
+        # Any of the three system nodes; if one fails, Kubernetes moves it to another.
+        node_selector = {
+          "caelus.dev/node-pool" = "system"
+        }
+
+        toleration {
+          key      = "caelus.dev/staging"
+          operator = "Exists"
+          effect   = "NoSchedule"
+        }
 
         security_context {
           run_as_non_root = true
@@ -74,33 +80,30 @@ resource "kubernetes_deployment" "volume_exporter" {
           }
 
           env {
-            name  = "CEPH_DASHBOARD_URLS"
-            value = join(",", var.ceph_dashboard_urls)
+            name  = "CEPH_MONITORS"
+            value = join(",", var.ceph_monitors)
           }
 
           env {
-            name  = "CEPH_DASHBOARD_USER"
-            value = var.ceph_dashboard_user
+            name  = "CEPH_USER"
+            value = var.ceph_volume_exporter_user
           }
 
           env {
-            name = "CEPH_DASHBOARD_PASSWORD"
+            name = "CEPH_KEY"
             value_from {
               secret_key_ref {
                 name = kubernetes_secret.volume_exporter.metadata[0].name
-                key  = "CEPH_DASHBOARD_PASSWORD"
+                key  = "CEPH_KEY"
               }
             }
           }
 
+          # Ceph starts dozens of threads per refresh. With glibc's default of
+          # arenas per core, memory settles at 88 MB instead of 55.
           env {
-            name = "CEPH_DASHBOARD_CERTIFICATES"
-            value_from {
-              secret_key_ref {
-                name = kubernetes_secret.volume_exporter.metadata[0].name
-                key  = "CEPH_DASHBOARD_CERTIFICATES"
-              }
-            }
+            name  = "MALLOC_ARENA_MAX"
+            value = "2"
           }
 
           env {
@@ -124,15 +127,15 @@ resource "kubernetes_deployment" "volume_exporter" {
             }
           }
 
-          # Idle between listings, every 5 minutes; a listing holds one JSON
-          # response of a few hundred KB.
+          # 55 MB resident, most of it Ceph's libraries, and steady over 380
+          # refreshes; idle between them.
           resources {
             requests = {
               cpu    = "5m"
-              memory = "16Mi"
+              memory = "64Mi"
             }
             limits = {
-              memory = "64Mi"
+              memory = "128Mi"
             }
           }
         }

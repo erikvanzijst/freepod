@@ -1,9 +1,9 @@
 package main
 
 import (
-	"encoding/json"
+	"context"
+	"errors"
 	"fmt"
-	"io"
 )
 
 // The image metadata ceph-csi writes when it provisions a volume.
@@ -25,7 +25,7 @@ type Volume struct {
 
 // Listing is one successful read of the pool.
 type Listing struct {
-	// Claimed volumes the dashboard measured.
+	// Claimed volumes with a measured size.
 	Volumes []Volume
 	// Claimed volumes it couldn't: their images lack fast-diff.
 	Unmeasured int
@@ -45,45 +45,66 @@ func (l Listing) Totals() (used, capacity int64) {
 	return used, capacity
 }
 
-// parseImages reads GET /api/block/image (API 2.0): one entry per pool, each
-// with its images. Only pool's images count, should the dashboard answer with
-// others. An image is claimed when its metadata names its PersistentVolume,
-// claim and namespace; its size is disk_usage, which leaves out snapshots and
-// is null when the image lacks fast-diff.
-func parseImages(r io.Reader, pool string) (Listing, error) {
-	var pools []struct {
-		PoolName string `json:"pool_name"`
-		Value    []struct {
-			Name      string            `json:"name"`
-			PoolName  string            `json:"pool_name"`
-			Size      int64             `json:"size"`
-			DiskUsage *int64            `json:"disk_usage"`
-			Metadata  map[string]string `json:"metadata"`
-		} `json:"value"`
+// image is what one image's read returns.
+type image struct {
+	Metadata map[string]string
+	// Provisioned size.
+	Capacity int64
+	// Allocated bytes, without snapshots. Only if Measured: an image without
+	// fast-diff isn't.
+	Bytes    int64
+	Measured bool
+}
+
+// pool is one connection to the environment's pool.
+type pool interface {
+	Names() ([]string, error)
+	// Read returns errGone for an image that no longer exists.
+	Read(name string) (image, error)
+	Close()
+}
+
+var errGone = errors.New("image no longer exists")
+
+// listPool reads every image once, over a connection of its own. It stops at the
+// first error: a listing is the whole pool or nothing. Calls into Ceph can't be
+// interrupted, so ctx and the deadline are checked between images.
+func listPool(ctx context.Context, cfg Config, open func(Config) (pool, error)) (Listing, error) {
+	// The last call may take a whole opTimeout to give up.
+	ctx, cancel := context.WithTimeout(ctx, cfg.RequestTimeout-cfg.opTimeout())
+	defer cancel()
+
+	p, err := open(cfg)
+	if err != nil {
+		return Listing{}, err
 	}
-	if err := json.NewDecoder(r).Decode(&pools); err != nil {
+	defer p.Close()
+	names, err := p.Names()
+	if err != nil {
 		return Listing{}, fmt.Errorf("image list: %w", err)
 	}
 	var l Listing
-	for _, p := range pools {
-		if p.PoolName != pool {
+	for i, name := range names {
+		if err := ctx.Err(); err != nil {
+			return Listing{}, fmt.Errorf("%d of %d images read: %w", i, len(names), err)
+		}
+		img, err := p.Read(name)
+		if errors.Is(err, errGone) {
 			continue
 		}
-		for _, img := range p.Value {
-			if img.PoolName != pool {
-				continue
-			}
-			pv, claim, ns := img.Metadata[metaPV], img.Metadata[metaClaim], img.Metadata[metaClaimNamespace]
-			switch {
-			case pv == "" || claim == "" || ns == "":
-				l.Unclaimed++
-			case img.DiskUsage == nil:
-				l.Unmeasured++
-			default:
-				l.Volumes = append(l.Volumes, Volume{
-					PV: pv, Claim: claim, ClaimNamespace: ns, Bytes: *img.DiskUsage, Capacity: img.Size,
-				})
-			}
+		if err != nil {
+			return Listing{}, fmt.Errorf("image %s: %w", name, err)
+		}
+		pv, claim, ns := img.Metadata[metaPV], img.Metadata[metaClaim], img.Metadata[metaClaimNamespace]
+		switch {
+		case pv == "" || claim == "" || ns == "":
+			l.Unclaimed++
+		case !img.Measured:
+			l.Unmeasured++
+		default:
+			l.Volumes = append(l.Volumes, Volume{
+				PV: pv, Claim: claim, ClaimNamespace: ns, Bytes: img.Bytes, Capacity: img.Capacity,
+			})
 		}
 	}
 	return l, nil

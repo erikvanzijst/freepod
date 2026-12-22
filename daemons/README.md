@@ -16,6 +16,11 @@ container `command`, and pins its own exact version in `tf/app`.
 
 Spec: [daemons-image](../openspec/specs/daemons-image/spec.md)
 
+All are static but `volume-exporter`, which loads Ceph's client libraries, so the
+image also carries those and the package records an image scan needs to report on
+them. **Upgrading the storage cluster's Ceph means moving these libraries too:**
+[volume-exporter, Upgrading Ceph](volume-exporter/README.md#upgrading-ceph).
+
 ## Adding a daemon
 
 Add a directory with its own `go.mod` and a `main` package at its root, and add
@@ -25,6 +30,8 @@ binary to `.dockerignore`.
 ## Testing
 
 Each module builds and tests against its own `go.mod`; `go.work` is for editors.
+`volume-exporter` also needs Ceph's development packages, which the dev container
+has.
 
 ```sh
 cd daemons/<name> && GOWORK=off go vet ./... && GOWORK=off go test ./...

@@ -1,64 +1,57 @@
 package main
 
 import (
-	"crypto/x509"
-	"encoding/pem"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"strings"
 	"time"
 )
 
 type Config struct {
-	// Every Ceph manager's dashboard. Only the active one answers the API; the
-	// exporter finds it by trying each.
-	DashboardURLs []string
-	// A dashboard user whose role reads RBD images and nothing else.
-	User     string
-	Password string
-	// DER of each certificate the dashboard may present. The leaf must equal one
-	// of them; there is no chain or hostname check.
-	Certificates [][]byte
+	// Every monitor's address; any one that answers leads to the whole cluster.
+	Monitors []string
+	// A Ceph login that can read Pool and nothing else, without "client.".
+	User string
+	Key  string
 	// The environment's RBD pool, the one its tenant StorageClass provisions into.
 	Pool string
 
-	// How often the pool is listed. This alone sets the load on the manager.
+	// How often the pool is read. This alone sets the load on the storage cluster.
 	RefreshInterval time.Duration
-	// The longest one manager may take to log in and list the pool.
+	// The longest one refresh may take.
 	RequestTimeout time.Duration
 
 	Listen string
 }
 
+// opTimeout is how long one call to the storage cluster may go unanswered.
+func (c Config) opTimeout() time.Duration { return c.RequestTimeout / 4 }
+
 func loadConfig(getenv func(string) string) (Config, error) {
 	c := Config{
-		User:     getenv("CEPH_DASHBOARD_USER"),
-		Password: getenv("CEPH_DASHBOARD_PASSWORD"),
+		Monitors: splitList(getenv("CEPH_MONITORS")),
+		User:     getenv("CEPH_USER"),
+		Key:      getenv("CEPH_KEY"),
 		Pool:     getenv("CEPH_POOL"),
 		Listen:   orDefault(getenv("LISTEN_ADDR"), ":9100"),
 	}
 	var errs []error
 	for _, v := range []struct{ name, value string }{
-		{"CEPH_DASHBOARD_URLS", getenv("CEPH_DASHBOARD_URLS")},
-		{"CEPH_DASHBOARD_USER", c.User},
-		{"CEPH_DASHBOARD_PASSWORD", c.Password},
-		{"CEPH_DASHBOARD_CERTIFICATES", getenv("CEPH_DASHBOARD_CERTIFICATES")},
+		{"CEPH_MONITORS", strings.Join(c.Monitors, ",")},
+		{"CEPH_USER", c.User},
+		{"CEPH_KEY", c.Key},
 		{"CEPH_POOL", c.Pool},
 	} {
 		if v.value == "" {
 			errs = append(errs, fmt.Errorf("%s is required", v.name))
 		}
 	}
+	if strings.HasPrefix(c.User, "client.") {
+		errs = append(errs, errors.New(`CEPH_USER is the login's name without "client."`))
+	}
 
 	var err error
-	if c.DashboardURLs, err = parseURLs(getenv("CEPH_DASHBOARD_URLS")); err != nil {
-		errs = append(errs, fmt.Errorf("CEPH_DASHBOARD_URLS: %w", err))
-	}
-	if c.Certificates, err = parseCertificates(getenv("CEPH_DASHBOARD_CERTIFICATES")); err != nil {
-		errs = append(errs, fmt.Errorf("CEPH_DASHBOARD_CERTIFICATES: %w", err))
-	}
 	if c.RefreshInterval, err = parseDuration(getenv("REFRESH_INTERVAL"), 5*time.Minute); err != nil {
 		errs = append(errs, fmt.Errorf("REFRESH_INTERVAL: %w", err))
 	} else if c.RefreshInterval <= 0 {
@@ -66,58 +59,22 @@ func loadConfig(getenv func(string) string) (Config, error) {
 	}
 	if c.RequestTimeout, err = parseDuration(getenv("REQUEST_TIMEOUT"), 2*time.Minute); err != nil {
 		errs = append(errs, fmt.Errorf("REQUEST_TIMEOUT: %w", err))
-	} else if c.RequestTimeout <= 0 {
-		errs = append(errs, errors.New("REQUEST_TIMEOUT must be positive"))
+	} else if c.RequestTimeout < 4*time.Second {
+		errs = append(errs, errors.New("REQUEST_TIMEOUT must be at least 4s"))
 	}
 	return c, errors.Join(errs...)
 }
 
 func loadConfigFromEnv() (Config, error) { return loadConfig(os.Getenv) }
 
-// parseURLs reads a comma-separated list of https base URLs, trailing slashes
-// dropped. An empty list is reported by the required check.
-func parseURLs(value string) ([]string, error) {
-	var urls []string
-	for _, raw := range strings.Split(value, ",") {
-		raw = strings.TrimSpace(raw)
-		if raw == "" {
-			continue
+func splitList(value string) []string {
+	var items []string
+	for _, item := range strings.Split(value, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			items = append(items, item)
 		}
-		u, err := url.Parse(raw)
-		if err != nil {
-			return nil, err
-		}
-		if u.Scheme != "https" || u.Host == "" {
-			return nil, fmt.Errorf("%q: want https://host:port", raw)
-		}
-		urls = append(urls, strings.TrimRight(raw, "/"))
 	}
-	return urls, nil
-}
-
-// parseCertificates reads one or more PEM certificates. Anything else in the
-// value is an error, so a pasted key or a truncated block is caught at start.
-func parseCertificates(value string) ([][]byte, error) {
-	var certs [][]byte
-	rest := []byte(value)
-	for {
-		var block *pem.Block
-		block, rest = pem.Decode(rest)
-		if block == nil {
-			break
-		}
-		if block.Type != "CERTIFICATE" {
-			return nil, fmt.Errorf("a %s block, want CERTIFICATE", block.Type)
-		}
-		if _, err := x509.ParseCertificate(block.Bytes); err != nil {
-			return nil, err
-		}
-		certs = append(certs, block.Bytes)
-	}
-	if strings.TrimSpace(string(rest)) != "" {
-		return nil, errors.New("text that is not a PEM certificate")
-	}
-	return certs, nil
+	return items
 }
 
 func orDefault(value, fallback string) string {

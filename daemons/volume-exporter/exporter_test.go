@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -14,13 +15,22 @@ import (
 
 var t0 = time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
 
-func newExporter(t *testing.T, managers ...*fakeManager) *Exporter {
-	t.Helper()
-	return &Exporter{
-		dashboard: newClient(t, pinOf(managers[0]), managers...),
-		state:     NewState(),
-		log:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+var recorded = Listing{Volumes: []Volume{
+	{PV: "pvc-a", Claim: "mysql-data", ClaimNamespace: "app-a", Bytes: 335544320, Capacity: 5 << 30},
+	{PV: "pvc-b", Claim: "data", ClaimNamespace: "app-b", Bytes: 209715200, Capacity: 10 << 30},
+	{PV: "pvc-c", Claim: "data", ClaimNamespace: "app-c", Bytes: 104857600, Capacity: 10 << 30},
+}}
+
+var errDown = errors.New("connect: timed out")
+
+// newExporter lists what the returned function was last given.
+func newExporter(l Listing, err error) (*Exporter, func(Listing, error)) {
+	e := &Exporter{
+		list:  func(context.Context) (Listing, error) { return l, err },
+		state: NewState(),
+		log:   slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}
+	return e, func(next Listing, nextErr error) { l, err = next, nextErr }
 }
 
 func scrape(t *testing.T, state *State) string {
@@ -42,10 +52,10 @@ func mustContain(t *testing.T, body string, wants ...string) {
 	}
 }
 
-const recordedVolume = `caelus_volume_bytes{pv="pvc-0b2b102b-d4a2-a86f-c951-e2f919ee3e94",claim="mysql-data",claim_namespace="app-a-x7k2q9"} 335544320`
+const recordedVolume = `caelus_volume_bytes{pv="pvc-a",claim="mysql-data",claim_namespace="app-a"} 335544320`
 
 func TestPublishesTheListing(t *testing.T) {
-	e := newExporter(t, newManager(t, "active", nil))
+	e, _ := newExporter(recorded, nil)
 	e.Refresh(context.Background(), t0)
 	mustContain(t, scrape(t, e.state),
 		recordedVolume+"\n",
@@ -58,9 +68,7 @@ func TestPublishesTheListing(t *testing.T) {
 }
 
 func TestNothingButErrorsBeforeTheFirstListing(t *testing.T) {
-	down := newManager(t, "active", nil)
-	down.srv.Close()
-	e := newExporter(t, down)
+	e, _ := newExporter(Listing{}, errDown)
 	e.Refresh(context.Background(), t0)
 	body := scrape(t, e.state)
 	for _, absent := range []string{
@@ -88,12 +96,11 @@ func TestAnEmptyPoolPublishesZero(t *testing.T) {
 }
 
 func TestAFailedRefreshKeepsTheLastListing(t *testing.T) {
-	active := newManager(t, "active", nil)
-	e := newExporter(t, active)
+	e, next := newExporter(recorded, nil)
 	e.Refresh(context.Background(), t0)
 
-	// Twenty minutes without a manager.
-	active.srv.Close()
+	// Twenty minutes without the storage cluster.
+	next(Listing{}, errDown)
 	for i := 1; i <= 4; i++ {
 		e.Refresh(context.Background(), t0.Add(time.Duration(i)*5*time.Minute))
 	}
@@ -103,6 +110,10 @@ func TestAFailedRefreshKeepsTheLastListing(t *testing.T) {
 		"caelus_volume_exporter_last_success_timestamp_seconds 1797681600.000\n",
 		"caelus_volume_exporter_refresh_errors_total 4\n",
 	)
+
+	next(recorded, nil)
+	e.Refresh(context.Background(), t0.Add(25*time.Minute))
+	mustContain(t, scrape(t, e.state), "caelus_volume_exporter_last_success_timestamp_seconds 1797683100.000\n")
 }
 
 func TestADeletedVolumeDisappears(t *testing.T) {
@@ -129,15 +140,16 @@ func TestUnmeasuredAndUnclaimedAreCounted(t *testing.T) {
 	)
 }
 
-func TestScrapesDoNotReachTheDashboard(t *testing.T) {
-	active := newManager(t, "active", nil)
-	e := newExporter(t, active)
+func TestScrapesDoNotReachTheStorageCluster(t *testing.T) {
+	e, _ := newExporter(recorded, nil)
+	list, lists := e.list, 0
+	e.list = func(ctx context.Context) (Listing, error) { lists++; return list(ctx) }
 	e.Refresh(context.Background(), t0)
 	for i := 0; i < 10; i++ {
 		scrape(t, e.state)
 	}
-	if requests, _, lists, _ := active.counts(); lists != 1 || requests != 2 {
-		t.Fatalf("%d requests, %d listings for one refresh and ten scrapes", requests, lists)
+	if lists != 1 {
+		t.Fatalf("%d listings for one refresh and ten scrapes", lists)
 	}
 }
 
@@ -157,7 +169,7 @@ func TestHealthz(t *testing.T) {
 
 func TestEachRefreshLogsOneSummaryLine(t *testing.T) {
 	var out bytes.Buffer
-	e := newExporter(t, newManager(t, "active", nil))
+	e, _ := newExporter(recorded, nil)
 	e.log = slog.New(slog.NewTextHandler(&out, nil))
 	e.Refresh(context.Background(), t0)
 
@@ -165,7 +177,7 @@ func TestEachRefreshLogsOneSummaryLine(t *testing.T) {
 	if len(lines) != 1 {
 		t.Fatalf("%d lines:\n%s", len(lines), out.String())
 	}
-	// The recorded listing: 0.6 GiB used of 5 + 10 + 10 GiB.
+	// 0.6 GiB used of 5 + 10 + 10 GiB.
 	mustContain(t, lines[0], `msg="pool listed" volumes=3 used=0.6GiB capacity=25.0GiB in_use=2.4% unmeasured=0 unclaimed=0`)
 }
 

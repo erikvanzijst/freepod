@@ -6,8 +6,8 @@ import (
 	"strings"
 )
 
-// metricsHandler publishes the state in Prometheus's text format (design D4).
-// It only reads the state: scrapes never reach the dashboard. Zeros are
+// metricsHandler publishes the state in Prometheus's text format .
+// It only reads the state: scrapes never reach the storage cluster. Zeros are
 // published; the usage source drops them.
 func metricsHandler(state *State) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -31,7 +31,7 @@ func metricsHandler(state *State) http.Handler {
 				"Claimed volumes in the pool, measured or not; published once a listing has succeeded since start.",
 				snap.Listing.Claimed())
 			gauge("caelus_volume_exporter_unmeasured_volumes",
-				"Claimed volumes whose allocated bytes the dashboard can't compute (no fast-diff).",
+				"Claimed volumes whose allocated bytes can't be computed (no fast-diff).",
 				snap.Listing.Unmeasured)
 			gauge("caelus_volume_exporter_unclaimed_images",
 				"Images in the pool without claim metadata, which are not published.",
@@ -41,7 +41,7 @@ func metricsHandler(state *State) http.Handler {
 				fmt.Sprintf("%.3f", float64(snap.LastSuccess.UnixMilli())/1000))
 		}
 
-		b.WriteString("# HELP caelus_volume_exporter_refresh_errors_total Refreshes in which no manager listed the pool.\n")
+		b.WriteString("# HELP caelus_volume_exporter_refresh_errors_total Refreshes that failed to read the whole pool.\n")
 		b.WriteString("# TYPE caelus_volume_exporter_refresh_errors_total counter\n")
 		fmt.Fprintf(&b, "caelus_volume_exporter_refresh_errors_total %d\n", snap.Errors)
 
