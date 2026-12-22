@@ -1,6 +1,9 @@
 # DNS-01 for freepod.eu and freepod.app, whose zones are at deSEC. cert-manager
 # has no deSEC solver of its own, so pr0ton11/cert-manager-desec-webhook answers
 # the challenges as an aggregated API that the controller calls.
+#
+# A certificate for a new name takes about six minutes: deSEC's name servers can
+# disagree for the first one, and cert-manager waits until its own check passes.
 
 locals {
   desec_webhook_group = "acme.freepod.eu"
@@ -38,6 +41,8 @@ resource "helm_release" "desec_webhook" {
     image = {
       tag = var.desec_webhook_image
     }
+    nodeSelector = local.node_selector
+    tolerations  = local.tolerations
     resources = {
       requests = { cpu = "10m", memory = "64Mi" }
       limits   = { memory = "128Mi" }
