@@ -230,7 +230,7 @@
   "panels": [
     {
       "type": "row",
-      "title": "Cluster totals (whole node; the last two are tenants only)",
+      "title": "RAM sold per node (add a node at 80%)",
       "collapsed": false,
       "panels": [],
       "gridPos": {
@@ -238,6 +238,365 @@
         "w": 24,
         "x": 0,
         "y": 0
+      }
+    },
+    {
+      "type": "table",
+      "title": "RAM sold, by node",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Sold: memory requests of the tenant pods on the node. Sellable: what the node can allocate to pods, minus the requests of platform pods on it. Overhead: the rest of the node's RAM (system reservation and platform pods, running builds included). Only nodes that run tenant pods or belong to the tenant pool are listed. Stopped deployments reserve nothing.",
+      "gridPos": {
+        "h": 7,
+        "w": 15,
+        "x": 0,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "decimals": 1
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Sold %"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 0.7
+                    },
+                    {
+                      "color": "red",
+                      "value": 0.8
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Node"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 210
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "RAM"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Overhead"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Sellable"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Sold"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Left until 80%"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 125
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Sold %",
+            "desc": true
+          }
+        ]
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "max by (node) (kube_node_status_capacity{job=\"prometheus-kube-state-metrics\",resource=\"memory\"}) and on (node) (sum by (node) ((sum by (namespace, pod, node) (kube_pod_container_resource_requests{job=\"prometheus-kube-state-metrics\",resource=\"memory\",node!=\"\"}) * on (namespace, pod) group_left () max by (namespace, pod) (kube_pod_status_phase{job=\"prometheus-kube-state-metrics\",phase=~\"Pending|Running\"} == 1)) and on (namespace) group by (namespace) (kube_namespace_labels{job=\"prometheus-kube-state-metrics\",label_caelus_dev_tenant=\"true\"})) or 0 * max by (node) (kube_node_spec_taint{job=\"prometheus-kube-state-metrics\",key=\"caelus.dev/node-pool\",value=\"tenant\"}))",
+          "refId": "A",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "(max by (node) (kube_node_status_capacity{job=\"prometheus-kube-state-metrics\",resource=\"memory\"}) - (max by (node) (kube_node_status_allocatable{job=\"prometheus-kube-state-metrics\",resource=\"memory\"}) - sum by (node) ((sum by (namespace, pod, node) (kube_pod_container_resource_requests{job=\"prometheus-kube-state-metrics\",resource=\"memory\",node!=\"\"}) * on (namespace, pod) group_left () max by (namespace, pod) (kube_pod_status_phase{job=\"prometheus-kube-state-metrics\",phase=~\"Pending|Running\"} == 1)) unless on (namespace) group by (namespace) (kube_namespace_labels{job=\"prometheus-kube-state-metrics\",label_caelus_dev_tenant=\"true\"})))) and on (node) (sum by (node) ((sum by (namespace, pod, node) (kube_pod_container_resource_requests{job=\"prometheus-kube-state-metrics\",resource=\"memory\",node!=\"\"}) * on (namespace, pod) group_left () max by (namespace, pod) (kube_pod_status_phase{job=\"prometheus-kube-state-metrics\",phase=~\"Pending|Running\"} == 1)) and on (namespace) group by (namespace) (kube_namespace_labels{job=\"prometheus-kube-state-metrics\",label_caelus_dev_tenant=\"true\"})) or 0 * max by (node) (kube_node_spec_taint{job=\"prometheus-kube-state-metrics\",key=\"caelus.dev/node-pool\",value=\"tenant\"}))",
+          "refId": "B",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "(max by (node) (kube_node_status_allocatable{job=\"prometheus-kube-state-metrics\",resource=\"memory\"}) - sum by (node) ((sum by (namespace, pod, node) (kube_pod_container_resource_requests{job=\"prometheus-kube-state-metrics\",resource=\"memory\",node!=\"\"}) * on (namespace, pod) group_left () max by (namespace, pod) (kube_pod_status_phase{job=\"prometheus-kube-state-metrics\",phase=~\"Pending|Running\"} == 1)) unless on (namespace) group by (namespace) (kube_namespace_labels{job=\"prometheus-kube-state-metrics\",label_caelus_dev_tenant=\"true\"}))) and on (node) (sum by (node) ((sum by (namespace, pod, node) (kube_pod_container_resource_requests{job=\"prometheus-kube-state-metrics\",resource=\"memory\",node!=\"\"}) * on (namespace, pod) group_left () max by (namespace, pod) (kube_pod_status_phase{job=\"prometheus-kube-state-metrics\",phase=~\"Pending|Running\"} == 1)) and on (namespace) group by (namespace) (kube_namespace_labels{job=\"prometheus-kube-state-metrics\",label_caelus_dev_tenant=\"true\"})) or 0 * max by (node) (kube_node_spec_taint{job=\"prometheus-kube-state-metrics\",key=\"caelus.dev/node-pool\",value=\"tenant\"}))",
+          "refId": "C",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "(sum by (node) ((sum by (namespace, pod, node) (kube_pod_container_resource_requests{job=\"prometheus-kube-state-metrics\",resource=\"memory\",node!=\"\"}) * on (namespace, pod) group_left () max by (namespace, pod) (kube_pod_status_phase{job=\"prometheus-kube-state-metrics\",phase=~\"Pending|Running\"} == 1)) and on (namespace) group by (namespace) (kube_namespace_labels{job=\"prometheus-kube-state-metrics\",label_caelus_dev_tenant=\"true\"})) or 0 * max by (node) (kube_node_spec_taint{job=\"prometheus-kube-state-metrics\",key=\"caelus.dev/node-pool\",value=\"tenant\"}))",
+          "refId": "D",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "0.8 * (max by (node) (kube_node_status_allocatable{job=\"prometheus-kube-state-metrics\",resource=\"memory\"}) - sum by (node) ((sum by (namespace, pod, node) (kube_pod_container_resource_requests{job=\"prometheus-kube-state-metrics\",resource=\"memory\",node!=\"\"}) * on (namespace, pod) group_left () max by (namespace, pod) (kube_pod_status_phase{job=\"prometheus-kube-state-metrics\",phase=~\"Pending|Running\"} == 1)) unless on (namespace) group by (namespace) (kube_namespace_labels{job=\"prometheus-kube-state-metrics\",label_caelus_dev_tenant=\"true\"}))) - (sum by (node) ((sum by (namespace, pod, node) (kube_pod_container_resource_requests{job=\"prometheus-kube-state-metrics\",resource=\"memory\",node!=\"\"}) * on (namespace, pod) group_left () max by (namespace, pod) (kube_pod_status_phase{job=\"prometheus-kube-state-metrics\",phase=~\"Pending|Running\"} == 1)) and on (namespace) group by (namespace) (kube_namespace_labels{job=\"prometheus-kube-state-metrics\",label_caelus_dev_tenant=\"true\"})) or 0 * max by (node) (kube_node_spec_taint{job=\"prometheus-kube-state-metrics\",key=\"caelus.dev/node-pool\",value=\"tenant\"}))",
+          "refId": "E",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "(sum by (node) ((sum by (namespace, pod, node) (kube_pod_container_resource_requests{job=\"prometheus-kube-state-metrics\",resource=\"memory\",node!=\"\"}) * on (namespace, pod) group_left () max by (namespace, pod) (kube_pod_status_phase{job=\"prometheus-kube-state-metrics\",phase=~\"Pending|Running\"} == 1)) and on (namespace) group by (namespace) (kube_namespace_labels{job=\"prometheus-kube-state-metrics\",label_caelus_dev_tenant=\"true\"})) or 0 * max by (node) (kube_node_spec_taint{job=\"prometheus-kube-state-metrics\",key=\"caelus.dev/node-pool\",value=\"tenant\"})) / (max by (node) (kube_node_status_allocatable{job=\"prometheus-kube-state-metrics\",resource=\"memory\"}) - sum by (node) ((sum by (namespace, pod, node) (kube_pod_container_resource_requests{job=\"prometheus-kube-state-metrics\",resource=\"memory\",node!=\"\"}) * on (namespace, pod) group_left () max by (namespace, pod) (kube_pod_status_phase{job=\"prometheus-kube-state-metrics\",phase=~\"Pending|Running\"} == 1)) unless on (namespace) group by (namespace) (kube_namespace_labels{job=\"prometheus-kube-state-metrics\",label_caelus_dev_tenant=\"true\"})))",
+          "refId": "F",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "node": 0,
+              "Value #F": 1,
+              "Value #A": 2,
+              "Value #B": 3,
+              "Value #C": 4,
+              "Value #D": 5,
+              "Value #E": 6
+            },
+            "renameByName": {
+              "node": "Node",
+              "Value #A": "RAM",
+              "Value #B": "Overhead",
+              "Value #C": "Sellable",
+              "Value #D": "Sold",
+              "Value #E": "Left until 80%",
+              "Value #F": "Sold %"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "RAM sold, % of sellable",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 9,
+        "x": 15,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 0,
+          "min": 0,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0.8
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "(sum by (node) ((sum by (namespace, pod, node) (kube_pod_container_resource_requests{job=\"prometheus-kube-state-metrics\",resource=\"memory\",node!=\"\"}) * on (namespace, pod) group_left () max by (namespace, pod) (kube_pod_status_phase{job=\"prometheus-kube-state-metrics\",phase=~\"Pending|Running\"} == 1)) and on (namespace) group by (namespace) (kube_namespace_labels{job=\"prometheus-kube-state-metrics\",label_caelus_dev_tenant=\"true\"})) or 0 * max by (node) (kube_node_spec_taint{job=\"prometheus-kube-state-metrics\",key=\"caelus.dev/node-pool\",value=\"tenant\"})) / (max by (node) (kube_node_status_allocatable{job=\"prometheus-kube-state-metrics\",resource=\"memory\"}) - sum by (node) ((sum by (namespace, pod, node) (kube_pod_container_resource_requests{job=\"prometheus-kube-state-metrics\",resource=\"memory\",node!=\"\"}) * on (namespace, pod) group_left () max by (namespace, pod) (kube_pod_status_phase{job=\"prometheus-kube-state-metrics\",phase=~\"Pending|Running\"} == 1)) unless on (namespace) group by (namespace) (kube_namespace_labels{job=\"prometheus-kube-state-metrics\",label_caelus_dev_tenant=\"true\"})))",
+          "refId": "A",
+          "range": true,
+          "instant": false,
+          "format": "time_series",
+          "legendFormat": "{{node}}"
+        }
+      ],
+      "interval": "15m",
+      "maxDataPoints": 200
+    },
+    {
+      "type": "row",
+      "title": "Cluster totals (whole node; the last two are tenants only)",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 8
       }
     },
     {
@@ -251,7 +610,7 @@
         "h": 4,
         "w": 3,
         "x": 0,
-        "y": 1
+        "y": 9
       },
       "fieldConfig": {
         "defaults": {
@@ -302,7 +661,7 @@
         "h": 4,
         "w": 3,
         "x": 3,
-        "y": 1
+        "y": 9
       },
       "fieldConfig": {
         "defaults": {
@@ -353,7 +712,7 @@
         "h": 4,
         "w": 3,
         "x": 6,
-        "y": 1
+        "y": 9
       },
       "fieldConfig": {
         "defaults": {
@@ -404,7 +763,7 @@
         "h": 4,
         "w": 3,
         "x": 9,
-        "y": 1
+        "y": 9
       },
       "fieldConfig": {
         "defaults": {
@@ -455,7 +814,7 @@
         "h": 4,
         "w": 3,
         "x": 12,
-        "y": 1
+        "y": 9
       },
       "fieldConfig": {
         "defaults": {
@@ -506,7 +865,7 @@
         "h": 4,
         "w": 3,
         "x": 15,
-        "y": 1
+        "y": 9
       },
       "fieldConfig": {
         "defaults": {
@@ -557,7 +916,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 5
+        "y": 13
       },
       "fieldConfig": {
         "defaults": {
@@ -644,7 +1003,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 5
+        "y": 13
       },
       "fieldConfig": {
         "defaults": {
@@ -729,7 +1088,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 13
+        "y": 21
       }
     },
     {
@@ -744,7 +1103,7 @@
         "h": 14,
         "w": 24,
         "x": 0,
-        "y": 14
+        "y": 22
       },
       "targets": [
         {
@@ -1045,7 +1404,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 28
+        "y": 36
       }
     },
     {
@@ -1059,7 +1418,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 29
+        "y": 37
       },
       "fieldConfig": {
         "defaults": {
@@ -1146,7 +1505,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 29
+        "y": 37
       },
       "fieldConfig": {
         "defaults": {
@@ -1244,7 +1603,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 37
+        "y": 45
       }
     },
     {
@@ -1258,7 +1617,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 38
+        "y": 46
       },
       "fieldConfig": {
         "defaults": {
@@ -1320,7 +1679,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 38
+        "y": 46
       },
       "fieldConfig": {
         "defaults": {
@@ -1379,7 +1738,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 46
+        "y": 54
       }
     },
     {
@@ -1394,7 +1753,7 @@
         "h": 12,
         "w": 24,
         "x": 0,
-        "y": 47
+        "y": 55
       },
       "targets": [
         {
@@ -1552,7 +1911,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 59
+        "y": 67
       }
     },
     {
@@ -1984,7 +2343,7 @@
         "h": 14,
         "w": 24,
         "x": 0,
-        "y": 60
+        "y": 68
       }
     },
     {
@@ -1998,7 +2357,7 @@
         "h": 4,
         "w": 3,
         "x": 18,
-        "y": 1
+        "y": 9
       },
       "fieldConfig": {
         "defaults": {
@@ -2049,7 +2408,7 @@
         "h": 4,
         "w": 3,
         "x": 21,
-        "y": 1
+        "y": 9
       },
       "fieldConfig": {
         "defaults": {
