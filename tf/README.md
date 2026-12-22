@@ -47,7 +47,7 @@ is selected will happily apply to the other environment. Run
 
 ## TLS
 
-Three things put a certificate in front of a request, and which one serves a
+Two things put a certificate in front of a request, and which one serves a
 given connection is decided by server name during the handshake, before
 routing:
 
@@ -56,8 +56,6 @@ routing:
   `freepod.app` and `dev.freepod.app` with their wildcards (`*.freepod.app`
   covers `dev.freepod.app` itself). It serves Freepod's
   own hosts and every tenant hostname, `<app>-<handle>.<tenant domain>`.
-- **The store's membership list** — certificates for retired per-account
-  names, kept only so their redirects complete a handshake. Nothing writes it.
 - **A route's own TLS secret** — custom domains, issued over HTTP-01 in the
   tenant's own namespace.
 
@@ -67,11 +65,11 @@ own. **Both are cluster singletons shared by dev and prod** — `tf/deps` has no
 workspaces and the ingress controller honors one store — so a change to either
 is never dev-only, whatever else is being rolled out per environment.
 
-Terraform owns the store's default certificate and leaves the membership list
-out entirely, since declaring it would clear what it still holds.
+Terraform owns the store and declares its membership list empty, so the
+platform certificate is the only one it serves.
 
-The certificate's DNS-01 order spans two DNS providers: Cloudflare for
-`freepod.eu` and deSEC for `freepod.app`, selected per zone by the issuer in
+The certificate's DNS-01 order spans two zones, `freepod.eu` and
+`freepod.app`, both at deSEC and solved by the issuer in
 `tf/deps/certmanager`. `dev.freepod.app` and `*.dev.freepod.app` carry their
 own records at deSEC rather than relying on `*.freepod.app`, because the
 challenge record beneath `dev.freepod.app` would otherwise hide the wildcard.
@@ -130,7 +128,7 @@ Each project has its own `secrets.auto.tfvars` (gitignored):
   `registry_signing_private_keys`, `registry_jwks` and
   `registry_pull_hmac_keys` — see § Tenant registry keys
 - `tf/deps/secrets.auto.tfvars`: `keycloak_admin_password`, `smtp_*`,
-  `cloudflare_*`, `desec_api_token`, `grafana_admin_password`
+  `desec_api_token`, `grafana_admin_password`
 
 `app_auth_client_ids` and `app_auth_client_secrets` are **maps keyed
 by workspace name**, not scalars — Terraform auto-loads `*.auto.tfvars` for

@@ -63,22 +63,10 @@ variable "mx_password_hash" {
 
 # --- TLS / cert-manager (app-tls-termination) ---
 
-variable "cloudflare_api_token" {
-  description = "Cloudflare API token with edit rights on the freepod.eu DNS zone (DNS-01 wildcard issuance). Use secrets.auto.tfvars."
-  type        = string
-  sensitive   = true
-}
-
 variable "desec_api_token" {
-  description = "deSEC API token for the freepod.app zone (DNS-01 issuance). Its token policies allow writing TXT RRsets in freepod.app and nothing else. Use secrets.auto.tfvars."
+  description = "deSEC API token for the freepod.eu and freepod.app zones (DNS-01 issuance). Its token policies allow writing TXT RRsets in those two zones and nothing else. Use secrets.auto.tfvars."
   type        = string
   sensitive   = true
-}
-
-variable "cloudflare_email" {
-  description = "Cloudflare account email. Declared for parity with the homelab tfvars; the DNS-01 token solver does not use it."
-  type        = string
-  default     = ""
 }
 
 variable "letsencrypt_email" {

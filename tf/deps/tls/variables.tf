@@ -11,7 +11,7 @@ variable "cluster_issuer" {
 }
 
 variable "wildcard_dns_names" {
-  description = "Names the platform certificate covers, across the freepod.eu (Cloudflare) and freepod.app (deSEC) zones; the DNS-01 issuer picks the solver per zone. Changing this set issues a new certificate against the weekly allowance."
+  description = "Names the platform certificate covers, across the freepod.eu and freepod.app zones, both solved through deSEC. Changing this set issues a new certificate against the weekly allowance."
   type        = list(string)
   default = [
     "freepod.eu",

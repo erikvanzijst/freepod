@@ -1,20 +1,3 @@
-# Cloudflare API token used by the DNS-01 solver. Lives in the cert-manager
-# namespace (created by the helm_release).
-resource "kubernetes_secret" "cloudflare_api_token" {
-  metadata {
-    name      = "cloudflare-api-token-secret"
-    namespace = "cert-manager"
-  }
-
-  data = {
-    api-token = var.cloudflare_api_token
-  }
-
-  type = "Opaque"
-
-  depends_on = [helm_release.cert_manager]
-}
-
 # DNS-01 issuer for the platform's wildcards: freepod.eu and freepod.app, both
 # hosted on deSEC, through the deSEC webhook (desec.tf). DNS-01 avoids per-app
 # HTTP-01 round-trips and keeps both domains off the HTTP-01 rate-limit path.

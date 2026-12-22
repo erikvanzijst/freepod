@@ -1,6 +1,6 @@
 # freepod.dev (and www.freepod.dev) is a vanity domain that permanently
-# redirects to the developer landing page. Its DNS is on deSEC rather than Cloudflare, so the DNS-01 issuer
-# behind the platform wildcard cannot cover it; HTTP-01 works because :80 already
+# redirects to the developer landing page. Its zone is not one the DNS-01 issuer
+# behind the platform wildcard solves for; HTTP-01 works because :80 already
 # reaches this Traefik (the solver out-ranks redirect_https.tf's catch-all).
 resource "kubernetes_manifest" "freepod_dev_certificate" {
   manifest = {

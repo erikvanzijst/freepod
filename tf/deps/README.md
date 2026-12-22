@@ -51,12 +51,11 @@ independent state and does not use Terraform workspaces.
   `TLSStore/default` Traefik serves from, plus `TLSOption/default`: TLS 1.2+
   with only AEAD (GCM, ChaCha20) ECDHE suites. One certificate covers `freepod.eu`
   and the tenant domains `freepod.app` and `dev.freepod.app`, with their
-  wildcards, issued over DNS-01 through Cloudflare and deSEC respectively. The store is platform-owned rather
+  wildcards, issued over DNS-01 through deSEC. The store is platform-owned rather
   than rendered by the Traefik release, and Traefik is pinned to this namespace
   with `providers.kubernetesCRD.defaultTLSResourcesNamespace` — a `default` store
   anywhere else is then ignored instead of making Traefik honour none of them.
-  Terraform owns the default certificate and nothing writes the membership
-  list. Spec:
+  Terraform owns the store and declares its membership list empty. Spec:
   [platform-tls-store](../../openspec/specs/platform-tls-store/spec.md),
   [freepod-tls-termination](../../openspec/specs/freepod-tls-termination/spec.md)
   · Rationale:
@@ -92,9 +91,8 @@ mx_password_hash = "bcrypt:$2a$10$..."
 
 # TLS: DNS-01 issuance through deSEC for freepod.eu and freepod.app (a token
 # whose policies allow TXT RRsets in those two zones only)
-cloudflare_api_token = "replace-with-actual-token"
-desec_api_token      = "replace-with-actual-token"
-letsencrypt_email    = "ops@example.com"
+desec_api_token   = "replace-with-actual-token"
+letsencrypt_email = "ops@example.com"
 
 # Monitoring stack
 grafana_admin_password = "replace-with-actual-password" # break-glass local admin

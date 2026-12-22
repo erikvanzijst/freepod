@@ -1,11 +1,5 @@
-variable "cloudflare_api_token" {
-  description = "Cloudflare API token with edit rights on the freepod.eu DNS zone (DNS-01 wildcard issuance)."
-  type        = string
-  sensitive   = true
-}
-
 variable "desec_api_token" {
-  description = "deSEC API token with write access to TXT RRsets in the freepod.app zone only (DNS-01 issuance)."
+  description = "deSEC API token with write access to TXT RRsets in the freepod.eu and freepod.app zones only (DNS-01 issuance)."
   type        = string
   sensitive   = true
 }
