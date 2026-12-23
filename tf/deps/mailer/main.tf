@@ -5,13 +5,23 @@ resource "kubernetes_config_map" "smtp_config" {
   }
 
   data = {
-    RELAY_HOST     = var.smtp_host
-    RELAY_PORT     = var.smtp_port
-    RELAY_USER     = var.smtp_username
-    RELAY_PASSWORD = var.smtp_password
+    RELAY_HOST = var.smtp_host
+    RELAY_PORT = var.smtp_port
+    RELAY_USER = var.smtp_username
     # Longer than the 4d queue ttl, so delay warnings are never sent:
     # Scaleway TEM refuses the null sender they use.
     OPENSMTPD_BOUNCE_WARN = "5d"
+  }
+}
+
+resource "kubernetes_secret" "relay_password" {
+  metadata {
+    name      = "smtp-relay-password"
+    namespace = var.namespace
+  }
+
+  data = {
+    RELAY_PASSWORD = var.smtp_password
   }
 }
 
@@ -40,9 +50,19 @@ resource "kubernetes_deployment" "smtp" {
       }
 
       spec {
+        node_selector = {
+          "caelus.dev/node-pool" = "system"
+        }
+
+        toleration {
+          key      = "caelus.dev/staging"
+          operator = "Exists"
+          effect   = "NoSchedule"
+        }
+
         container {
           name  = "smtp"
-          image = "wodby/opensmtpd:latest"
+          image = "wodby/opensmtpd:7.8@sha256:3e45bb12a89e6fd2fc68219eca59da3114e223002c809d883317c7be328dfbc6"
 
           port {
             container_port = 25
@@ -52,6 +72,18 @@ resource "kubernetes_deployment" "smtp" {
             config_map_ref {
               name = kubernetes_config_map.smtp_config.metadata[0].name
             }
+          }
+          env_from {
+            secret_ref {
+              name = kubernetes_secret.relay_password.metadata[0].name
+            }
+          }
+
+          readiness_probe {
+            tcp_socket {
+              port = 25
+            }
+            period_seconds = 30
           }
         }
       }
