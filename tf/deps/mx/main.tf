@@ -98,6 +98,16 @@ resource "kubernetes_stateful_set" "mx" {
       }
 
       spec {
+        node_selector = {
+          "caelus.dev/node-pool" = "system"
+        }
+
+        toleration {
+          key      = "caelus.dev/staging"
+          operator = "Exists"
+          effect   = "NoSchedule"
+        }
+
         security_context {
           run_as_user     = 1000
           run_as_group    = 1000
