@@ -146,6 +146,16 @@ resource "kubernetes_deployment" "registry" {
       }
 
       spec {
+        node_selector = {
+          "caelus.dev/node-pool" = "system"
+        }
+
+        toleration {
+          key      = "caelus.dev/staging"
+          operator = "Exists"
+          effect   = "NoSchedule"
+        }
+
         automount_service_account_token = false
 
         # The Service is named `registry`, so its links would inject
@@ -229,7 +239,7 @@ resource "kubernetes_deployment" "registry" {
           resources {
             requests = {
               cpu    = "50m"
-              memory = "64Mi"
+              memory = "50Mi"
             }
             limits = {
               memory = "512Mi"
@@ -399,6 +409,16 @@ resource "kubernetes_cron_job_v1" "restart" {
           spec {
             service_account_name = kubernetes_service_account.restart.metadata[0].name
             restart_policy       = "Never"
+
+            node_selector = {
+              "caelus.dev/node-pool" = "system"
+            }
+
+            toleration {
+              key      = "caelus.dev/staging"
+              operator = "Exists"
+              effect   = "NoSchedule"
+            }
 
             security_context {
               run_as_non_root = true
