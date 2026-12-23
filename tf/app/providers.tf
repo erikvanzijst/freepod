@@ -15,8 +15,8 @@ terraform {
       version = "~> 4.0"
     }
     # Generates the tenant cluster's three passwords (tf/app/caelus/tenant-db.tf).
-    # They live only in Terraform state, which is gitignored -- restoring an
-    # environment from a lost state file means resetting them by hand against
+    # They live only in the encrypted state -- restoring an environment from
+    # lost state means resetting them by hand against
     # the surviving PGDATA.
     random = {
       source  = "hashicorp/random"

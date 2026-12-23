@@ -3,4 +3,6 @@
 *.tfstate
 *.tfstate.backup
 *.tfstate.*.backup
-.terraform.lock.hcl
+
+# Credentials for the state bucket (backend.tf)
+state-credentials

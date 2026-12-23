@@ -27,7 +27,7 @@ output "api_endpoint" {
 # injects into every SFTP chart. Exposed for operators comparing what a sidecar
 # trusts against what the edge holds:
 #
-#   terraform output -raw sshpiper_upstream_public_key
+#   tofu output -raw sshpiper_upstream_public_key
 output "sshpiper_upstream_public_key" {
   description = "Public half of the SSH edge's upstream key, trusted by every SFTP sidecar"
   value       = trimspace(data.tls_public_key.sshpiper_upstream.public_key_openssh)

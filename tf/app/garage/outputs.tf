@@ -19,7 +19,7 @@ data "kubernetes_secret" "garage_keys" {
 # The whole `data` map of a kubernetes_secret data source is sensitive-marked,
 # and that marking propagates to anything derived from it — so without this,
 # every consumer would have to declare the key ID sensitive too, and
-# `terraform output` / `terraform plan` would show `(sensitive value)` where the
+# `tofu output` / `tofu plan` would show `(sensitive value)` where the
 # operator most needs to read it. The ID is not secret by any measure — it travels in the clear in the
 # `X-Amz-Credential` parameter of every presigned URL this store hands out.
 #

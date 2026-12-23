@@ -19,6 +19,43 @@ when switching between dev and prod workspaces. Separating them into their
 own Terraform root module (`deps/`) ensures they have independent state and
 lifecycle from the workspace-multiplexed app resources.
 
+## State
+
+Run these modules with [OpenTofu](https://opentofu.org) (`tofu`), not Terraform:
+state is encrypted client-side, which Terraform cannot read.
+
+State lives in a private, versioned S3 bucket, configured in each module's
+`backend.tf`, and is locked during every operation. The bucket is hosted outside
+the cluster so that the state survives losing it. It needs these
+gitignored settings:
+
+- `tf/state-credentials`, an AWS-format credentials file with a key scoped to the
+  state bucket:
+
+  ```ini
+  [default]
+  aws_access_key_id = ...
+  aws_secret_access_key = ...
+  ```
+
+- `state_bucket` in each module's `secrets.auto.tfvars`, the same value in both:
+
+  ```hcl
+  state_bucket = {
+    name     = "..."
+    region   = "..."
+    endpoint = "https://..."
+  }
+  ```
+
+- `state_passphrase` in each module's `secrets.auto.tfvars`, the same value in
+  both. It decrypts the state, which is unrecoverable without it.
+
+The rest of `secrets.auto.tfvars` and the kubeconfig are needed as well. None of
+these are in git.
+
+To roll back a bad state, restore an earlier version of the object in the bucket.
+
 ## Deploy Order
 
 Shared dependencies must exist before the app:
@@ -26,24 +63,24 @@ Shared dependencies must exist before the app:
 ```bash
 # 1. Deploy shared dependencies (one-time, no workspaces)
 cd tf/deps
-terraform init
-terraform apply
+tofu init
+tofu apply
 
 # 2. Deploy the app (dev)
 cd tf/app
-terraform init
-terraform workspace select default
-terraform apply
+tofu init
+tofu workspace select default
+tofu apply
 
 # 3. Deploy the app (prod)
-terraform workspace select prod || terraform workspace new prod
-terraform apply
+tofu workspace select prod || tofu workspace new prod
+tofu apply
 ```
 
 `tf/app` is workspace-scoped and the selection is **sticky**: it survives
-between sessions, so a `terraform apply` run without checking which workspace
+between sessions, so a `tofu apply` run without checking which workspace
 is selected will happily apply to the other environment. Run
-`terraform workspace show` before planning, every time.
+`tofu workspace show` before planning, every time.
 
 ## TLS
 
@@ -141,7 +178,7 @@ app_auth_client_ids = {
 }
 ```
 
-Read the secrets with `terraform output -raw freepod_apps_dev_client_secret`
+Read the secrets with `tofu output -raw freepod_apps_dev_client_secret`
 (and `…_prod_…`) in `tf/deps`. Grafana's OIDC client ID and secret need no tfvar at
 all: `tf/deps` wires them straight from the Terraform-managed client.
 
@@ -251,7 +288,7 @@ data.
 The `freepod` realm and its clients, client scopes and groups are declared in
 `tf/deps/keycloak-config/` using the `keycloak/keycloak` provider. **Edits
 made in the Keycloak admin console to any managed attribute are reverted on
-the next `terraform apply` in `tf/deps`.** Change realm settings, client
+the next `tofu apply` in `tf/deps`.** Change realm settings, client
 settings, scopes and group *definitions* in code.
 
 Two things are deliberately **not** Terraform-managed and are safe to change

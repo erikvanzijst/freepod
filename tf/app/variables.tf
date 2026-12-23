@@ -110,7 +110,7 @@ variable "app_auth_client_ids" {
 }
 
 variable "app_auth_client_secrets" {
-  description = "Keycloak client secret of the app-authentication broker per Terraform workspace. Read with `terraform output -raw freepod_apps_{dev,prod}_client_secret` in tf/deps."
+  description = "Keycloak client secret of the app-authentication broker per Terraform workspace. Read with `tofu output -raw freepod_apps_{dev,prod}_client_secret` in tf/deps."
   type        = map(string)
   sensitive   = true
 

@@ -426,6 +426,9 @@ The Terraform infrastructure is split into two independent root modules:
 Both deploy to the same k3s cluster. Deploy `tf/deps/` first, then
 `tf/app/`. Each has its own `secrets.auto.tfvars` (gitignored).
 
+Use `tofu` (OpenTofu), never `terraform`: state is encrypted and stored remotely.
+It needs gitignored credentials; see "State" in `tf/README.md`.
+
 For details, see `tf/README.md`, `tf/app/README.md`, `tf/deps/README.md`.
 
 ## Conventions

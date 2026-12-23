@@ -80,7 +80,7 @@ tracks `:master`, dev tracks `:latest`. Override `api_image` / `ui_image` via
 `-var` (or a `-var-file`) only to pin a specific tag, e.g. a SHA for rollback:
 
 ```bash
-terraform apply -var 'api_image=ghcr.io/erikvanzijst/freepod/api:<sha>'
+tofu apply -var 'api_image=ghcr.io/erikvanzijst/freepod/api:<sha>'
 ```
 
 **Every image these manifests reference must be a public GHCR package.**
@@ -99,7 +99,7 @@ like the rest, so the visibility rule above applies to it too. Set it to bump
 the builder without waiting for an API release:
 
 ```bash
-terraform apply -var 'builder_image=ghcr.io/erikvanzijst/freepod/builder:0.2.0'
+tofu apply -var 'builder_image=ghcr.io/erikvanzijst/freepod/builder:0.2.0'
 ```
 
 Note that the API image also carries the product catalog (`products/catalog/`),
@@ -215,24 +215,24 @@ Traefik replaces or deletes the client's copies. See
 
 ```bash
 cd tf/app
-terraform init
-terraform apply
+tofu init
+tofu apply
 ```
 
 ### Prod
 
 ```bash
 cd tf/app
-terraform init
-terraform workspace select prod || terraform workspace new prod
-terraform apply
+tofu init
+tofu workspace select prod || tofu workspace new prod
+tofu apply
 ```
 
 ## Verify
 
 ```bash
-terraform workspace show
-terraform output
+tofu workspace show
+tofu output
 kubectl get ns caelus-dev caelus
 kubectl -n <namespace> get pods,svc,pvc,ingress
 ```
@@ -399,7 +399,7 @@ The module also holds this environment's upstream keypair, the credential the
 edge presents to every tenant sidecar. Set it per workspace in
 `secrets.auto.tfvars` as `sshpiper_upstream_private_keys`; the public half is
 derived at the root and reaches charts through the reconciler. Read it back
-with `terraform output -raw sshpiper_upstream_public_key`.
+with `tofu output -raw sshpiper_upstream_public_key`.
 
 Spec: [sftp-edge-routing](../../openspec/specs/sftp-edge-routing/spec.md) ·
 Rationale: [ssh-grpc-auth-plugin](../../openspec/changes/archive/2026-08-30-ssh-grpc-auth-plugin/design.md),
