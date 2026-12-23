@@ -105,7 +105,7 @@ The pooler allowance is part of the single fleet-wide policy and is therefore pr
 - **THEN** the connection is allowed
 
 ### Requirement: Egress denies all internal networks and cloud metadata
-The public-internet egress allowance MUST exclude every internal address range: the private ranges `10.0.0.0/8`, `172.16.0.0/12`, and `192.168.0.0/16`, and the link-local range `169.254.0.0/16`. As a result, a deployment MUST NOT be able to reach other deployments' pods or services, the cluster service network (including the Kubernetes API server), the cluster node, the LAN, or the cloud metadata endpoint, except via the explicit DNS, mailer, database pooler, and intra-namespace allowances.
+The public-internet egress allowance MUST exclude every internal address range: the private ranges `10.0.0.0/8`, `172.16.0.0/12`, and `192.168.0.0/16`, the link-local range `169.254.0.0/16`, and the shared address space `100.64.0.0/10` (RFC 6598). As a result, a deployment MUST NOT be able to reach other deployments' pods or services, the cluster service network (including the Kubernetes API server), the cluster node, the LAN, or the cloud metadata endpoint, except via the explicit DNS, mailer, database pooler, and intra-namespace allowances.
 
 The tenant PostgreSQL server itself is not among the allowances. A deployment MUST NOT be able to reach it directly, which is what makes the pooler the only path to a database.
 
@@ -119,6 +119,10 @@ The tenant PostgreSQL server itself is not among the allowances. A deployment MU
 
 #### Scenario: Node, LAN, and metadata endpoint are unreachable
 - **WHEN** a pod in the deployment namespace connects to the cluster node IP, another LAN host, or the link-local metadata endpoint `169.254.169.254`
+- **THEN** the connection is denied
+
+#### Scenario: The shared address space is unreachable
+- **WHEN** a pod in the deployment namespace connects to an address in `100.64.0.0/10`
 - **THEN** the connection is denied
 
 #### Scenario: The tenant PostgreSQL server is unreachable directly

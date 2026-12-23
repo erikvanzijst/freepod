@@ -51,7 +51,8 @@ resource "kubernetes_service_account" "builder" {
 #   - every tenant workload (pod CIDR 10.42.0.0/16),
 #   - both environments' `caelus` namespaces, including the other one's,
 #   - the node and the rest of the LAN,
-#   - cloud/link-local metadata endpoints (169.254.0.0/16).
+#   - cloud/link-local metadata endpoints (169.254.0.0/16);
+#   - the shared address space (100.64.0.0/10, RFC 6598).
 #
 # Only the internal registry then needs a hole punched through it.
 resource "kubernetes_network_policy" "builds" {
@@ -161,6 +162,7 @@ resource "kubernetes_network_policy" "builds" {
             "172.16.0.0/12",
             "192.168.0.0/16",
             "169.254.0.0/16",
+            "100.64.0.0/10",
           ]
         }
       }

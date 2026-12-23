@@ -124,5 +124,5 @@ variable "kube_api_cidrs" {
 variable "egress_except_cidrs" {
   description = "Internal ranges the Document Server may never reach"
   type        = list(string)
-  default     = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16"]
+  default     = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "100.64.0.0/10"]
 }

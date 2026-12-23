@@ -118,6 +118,7 @@ class CaelusSettings(BaseSettings):
         "172.16.0.0/12",
         "192.168.0.0/16",
         "169.254.0.0/16",
+        "100.64.0.0/10",  # shared address space (RFC 6598)
     ]
     sshpiper_namespace: str = "sshpiper"
     sshpiper_pod_label: str = "sshpiper"

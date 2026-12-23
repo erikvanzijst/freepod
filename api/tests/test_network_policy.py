@@ -169,13 +169,19 @@ def test_unconfigured_pooler_yields_a_rule_that_matches_nothing() -> None:
     }
 
 
-def test_internet_egress_excludes_all_private_ranges_and_metadata() -> None:
+def test_internet_egress_excludes_every_internal_range_and_metadata() -> None:
     egress = _policy()["spec"]["egress"]
     internet = next(r for r in egress if r["to"][0].get("ipBlock", {}).get("cidr") == "0.0.0.0/0")
     excluded = set(internet["to"][0]["ipBlock"]["except"])
     # LAN, node, other tenants/services (10/8 covers the k3s pod+service CIDRs), and
     # link-local/cloud-metadata (169.254/16 — credential-theft vector) are all denied.
-    assert {"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16"} <= excluded
+    assert {
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+        "169.254.0.0/16",
+        "100.64.0.0/10",
+    } <= excluded
     assert "ports" not in internet  # all ports to the public internet
 
 
