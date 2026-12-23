@@ -1,3 +1,15 @@
+- version: "2026.7.8"
+  notes: |-
+    The latest maintenance release for the extended support line, with an
+    unusually large security batch.
+
+    - Includes 14 security fixes
+    - Closes a SQL injection hole in bookmark search and one in the assign
+      plugin
+    - Closes a way an admin of one forum on a shared server could run
+      scripts in another forum's origin
+    - Invite redemption and passwordless email activation no longer trust
+      unverified email addresses
 - version: "2026.7.7-1"
   notes: |-
     You can now sign in to your forum with your Freepod account.

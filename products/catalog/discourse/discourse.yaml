@@ -91,7 +91,7 @@ template:
   chart_version: 0.3.3
   system_values:
     image:
-      tag: 2026.7.7@sha256:370e9ba7cdaf9ee73bdbe65275979a82dd203a6dda1930b8b6a609a8e267091d
+      tag: 2026.7.8@sha256:5abb3473b20904d2656815dd4f6cc22804bfbb283dd6cc38a385647e5a6ee320
     smtp:
       host: smtp.mailer.svc.cluster.local
       port: 25
