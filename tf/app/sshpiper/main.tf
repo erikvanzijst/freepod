@@ -289,8 +289,8 @@ resource "kubernetes_deployment" "sshpiper" {
   }
 }
 
-# klipper ServiceLB binds var.ssh_port directly on the node (validated in the
-# spike; no NodePort-range change needed).
+# kube-proxy accepts var.external_ips on every node; keepalived decides which
+# node holds the address.
 resource "kubernetes_service" "sshpiper" {
   metadata {
     name      = "sshpiper"
@@ -298,7 +298,7 @@ resource "kubernetes_service" "sshpiper" {
   }
 
   spec {
-    type         = "LoadBalancer"
+    type         = "ClusterIP"
     external_ips = var.external_ips
 
     selector = {

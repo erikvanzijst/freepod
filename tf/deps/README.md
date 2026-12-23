@@ -242,8 +242,10 @@ on a pod that runs on a single node. Nothing binds the floating addresses:
 
 - Traefik's and sshpiper's Services list the IPv4 address under `externalIPs`, so
   kube-proxy on every node routes it. Traefik's `externalTrafficPolicy: Local`
-  keeps the client's source address, as on the LoadBalancer IP; through ServiceLB's
-  host port the source would be masqueraded and the PROXY header ignored.
+  keeps the client's source address. The Services are of type `ClusterIP`: nothing
+  needs a load balancer to assign an address. Kubernetes has deprecated `externalIPs`
+  and plans to turn it off by default in 1.40 at the earliest, and to remove it in
+  1.43 at the earliest: replace it before a k3s upgrade gets there.
 - The IPv6 relay binds `[::]`, and k3s listens on every address.
 
 Replies to the router and beyond leave with the virtual MAC: routed by source

@@ -7,7 +7,7 @@ Terminate TLS on freepod Traefik itself — default wildcard cert store, PROXY-p
 
 ### Requirement: Client IP is preserved to applications
 IPv4 clients SHALL connect to freepod Traefik directly, and the Traefik Service SHALL set
-`externalTrafficPolicy: Local` so klipper/kube-proxy does not SNAT the source to the node CNI
+`externalTrafficPolicy: Local` so kube-proxy does not SNAT the source to the node CNI
 gateway before Traefik sees it. IPv6 clients arrive through the IPv6 relays, which carry the
 client address by PROXY protocol: the `web` and `websecure` entrypoints SHALL trust **PROXY
 protocol** only from the relays' source addresses (`proxyProtocol.trustedIPs`), and the blanket
@@ -92,7 +92,7 @@ The Helm release's `values.yaml` SHALL reproduce the existing TLS-termination co
 behavioral change: the `*.freepod.eu` wildcard as the default certificate store, PROXY-protocol trust
 scoped to the IPv6 relays' source addresses on `web` and `websecure` (no blanket
 `forwardedheaders.insecure`), a
-`LoadBalancer` Service with `externalTrafficPolicy: Local` owning the node's `:80/:443`, `websecure`
+`ClusterIP` Service with the floating address as external IP and `externalTrafficPolicy: Local`, `websecure`
 as the default entrypoint, the `kubernetesIngressNginx` provider and `allowExternalNameServices`, the
 `traefik` IngressClass as default, and no entrypoint-level HTTP→HTTPS redirect.
 

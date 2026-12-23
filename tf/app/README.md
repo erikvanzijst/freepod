@@ -392,8 +392,8 @@ Each workspace deploys an sshpiperd instance (`sshpiper` module) that
 terminates all tenant SFTP traffic for its environment. It runs the gRPC
 plugin — selected by the `grpc` argument, not by `PLUGIN` — against the SSH
 auth resolver in the same pod, which answers both the route and the
-authentication decision per connection. klipper ServiceLB binds the
-cluster-side port directly on the node.
+authentication decision per connection. kube-proxy accepts the
+cluster-side port on the floating address, an external IP of the Service.
 
 The module also holds this environment's upstream keypair, the credential the
 edge presents to every tenant sidecar. Set it per workspace in

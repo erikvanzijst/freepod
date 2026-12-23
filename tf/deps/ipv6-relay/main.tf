@@ -1,4 +1,4 @@
-# klipper's hostPorts are IPv4-only, so the node's IPv6 ports are relayed from the host network.
+# The cluster is IPv4-only, so the node's IPv6 ports are relayed from the host network.
 # Web traffic dials the Traefik pods directly: through a Service or hostPort the node's own
 # connections are masqueraded to 10.42.0.1, too broad to trust for PROXY protocol.
 

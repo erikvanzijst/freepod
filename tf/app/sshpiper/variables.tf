@@ -4,7 +4,7 @@ variable "namespace" {
 }
 
 variable "ssh_port" {
-  description = "Cluster-side SSH port bound on the node via klipper ServiceLB (2222 prod, 2223 dev)"
+  description = "Cluster-side SSH port, served on var.external_ips (2222 prod, 2223 dev)"
   type        = number
 }
 

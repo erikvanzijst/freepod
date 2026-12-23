@@ -1,8 +1,8 @@
 # Traefik for freepod — self-managed Helm release (chart 42.4.1 = Traefik app v3.7.19),
 # replacing the k3s-bundled Traefik (disabled via /etc/rancher/k3s/config.yaml).
 #
-# Clients reach Traefik directly on the floating address, so the Service is a klipper
-# LoadBalancer with externalTrafficPolicy: Local. Local is required for the real client IP: with
+# Clients reach Traefik directly on the floating address, an external IP of the Service,
+# with externalTrafficPolicy: Local. Local is required for the real client IP: with
 # the default Cluster policy, kube-proxy SNATs the source to the CNI gateway (10.42.0.1) before
 # Traefik sees it.
 
@@ -86,13 +86,12 @@ ports:
     exposedPort: 993
     protocol: TCP
 
-# klipper LoadBalancer owning the node's host ports; Local preserves the client's source IP.
+# kube-proxy accepts the external IP on every node; keepalived decides which node holds it.
+# Local preserves the client's source IP.
 service:
   spec:
-    type: LoadBalancer
+    type: ClusterIP
     externalTrafficPolicy: Local
-    # kube-proxy keeps the source of an external IP, like the LoadBalancer IP's; svclb's
-    # host port would masquerade it.
     externalIPs:
       - "${floating_ipv4}"
 
