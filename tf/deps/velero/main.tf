@@ -141,7 +141,7 @@ resource "helm_release" "velero" {
         extraArgs   = ["--node-agent-configmap=${kubernetes_config_map_v1.node_agent.metadata[0].name}"]
         tolerations = [{ operator = "Exists" }]
         resources = {
-          requests = { cpu = "20m", memory = "128Mi" }
+          requests = { cpu = "20m", memory = "80Mi" }
         }
       }
     })

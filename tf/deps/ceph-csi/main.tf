@@ -18,8 +18,8 @@ resource "helm_release" "ceph_csi_rbd" {
         tolerations = [{ operator = "Exists" }]
         # `plugin` also sizes the provisioner's plugin, controller and liveness
         # containers.
-        plugin    = { resources = { requests = { cpu = "2m", memory = "96Mi" } } }
-        registrar = { resources = { requests = { cpu = "1m", memory = "32Mi" } } }
+        plugin    = { resources = { requests = { cpu = "2m", memory = "64Mi" } } }
+        registrar = { resources = { requests = { cpu = "1m", memory = "16Mi" } } }
       }
 
       # The chart's required anti-affinity places one replica per node, and

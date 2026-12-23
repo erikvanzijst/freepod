@@ -107,7 +107,7 @@ resource "helm_release" "prometheus" {
       prometheus-node-exporter = {
         enabled = true
         resources = {
-          requests = { cpu = "10m", memory = "48Mi" }
+          requests = { cpu = "10m", memory = "24Mi" }
         }
         # https://github.com/rfmoz/grafana-dashboards?tab=readme-ov-file#node-exporter-full
         extraArgs = ["--collector.systemd", "--collector.processes"]

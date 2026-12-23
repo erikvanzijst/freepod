@@ -226,7 +226,7 @@ resource "helm_release" "alloy" {
         enableReporting = false
         storagePath     = "/var/lib/alloy"
         resources = {
-          requests = { cpu = "100m", memory = "352Mi" }
+          requests = { cpu = "100m", memory = "160Mi" }
         }
         securityContext = {
           allowPrivilegeEscalation = false
@@ -247,6 +247,11 @@ resource "helm_release" "alloy" {
               mountPath = "/var/lib/alloy"
             },
           ]
+        }
+      }
+      configReloader = {
+        resources = {
+          requests = { memory = "16Mi" }
         }
       }
       controller = {
