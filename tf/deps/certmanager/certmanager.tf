@@ -2,7 +2,7 @@
 locals {
   node_selector = { "caelus.dev/node-pool" = "system" }
   tolerations = [{
-    key      = "caelus.dev/staging"
+    key      = "node-role.kubernetes.io/control-plane"
     operator = "Exists"
     effect   = "NoSchedule"
   }]

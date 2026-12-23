@@ -105,7 +105,7 @@ resource "kubernetes_daemonset" "relay" {
         enable_service_links            = false
 
         toleration {
-          key      = "caelus.dev/staging"
+          key      = "node-role.kubernetes.io/control-plane"
           operator = "Exists"
           effect   = "NoSchedule"
         }

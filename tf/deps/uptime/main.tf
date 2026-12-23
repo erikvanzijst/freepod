@@ -81,7 +81,7 @@ resource "kubernetes_cron_job_v1" "probe" {
             dynamic "toleration" {
               for_each = each.value.node_pool == "system" ? [1] : []
               content {
-                key      = "caelus.dev/staging"
+                key      = "node-role.kubernetes.io/control-plane"
                 operator = "Exists"
                 effect   = "NoSchedule"
               }

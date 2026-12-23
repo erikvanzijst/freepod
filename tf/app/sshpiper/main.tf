@@ -131,7 +131,7 @@ resource "kubernetes_deployment" "sshpiper" {
         }
 
         toleration {
-          key      = "caelus.dev/staging"
+          key      = "node-role.kubernetes.io/control-plane"
           operator = "Exists"
           effect   = "NoSchedule"
         }

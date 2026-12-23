@@ -151,7 +151,7 @@ resource "kubernetes_deployment" "registry" {
         }
 
         toleration {
-          key      = "caelus.dev/staging"
+          key      = "node-role.kubernetes.io/control-plane"
           operator = "Exists"
           effect   = "NoSchedule"
         }
@@ -415,7 +415,7 @@ resource "kubernetes_cron_job_v1" "restart" {
             }
 
             toleration {
-              key      = "caelus.dev/staging"
+              key      = "node-role.kubernetes.io/control-plane"
               operator = "Exists"
               effect   = "NoSchedule"
             }

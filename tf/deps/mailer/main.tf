@@ -55,7 +55,7 @@ resource "kubernetes_deployment" "smtp" {
         }
 
         toleration {
-          key      = "caelus.dev/staging"
+          key      = "node-role.kubernetes.io/control-plane"
           operator = "Exists"
           effect   = "NoSchedule"
         }

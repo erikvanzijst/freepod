@@ -104,7 +104,7 @@ resources:
 nodeSelector:
   caelus.dev/edge: "true"
 tolerations:
-  - key: caelus.dev/staging
+  - key: node-role.kubernetes.io/control-plane
     operator: Exists
     effect: NoSchedule
 
