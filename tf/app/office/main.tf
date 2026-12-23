@@ -366,30 +366,6 @@ resource "kubernetes_network_policy" "office" {
 
     egress {
       to {
-        ip_block {
-          cidr = "${var.kube_api_service_ip}/32"
-        }
-      }
-      dynamic "to" {
-        for_each = var.kube_api_cidrs
-        content {
-          ip_block {
-            cidr = to.value
-          }
-        }
-      }
-      ports {
-        port     = "443"
-        protocol = "TCP"
-      }
-      ports {
-        port     = "6443"
-        protocol = "TCP"
-      }
-    }
-
-    egress {
-      to {
         namespace_selector {
           match_labels = {
             "kubernetes.io/metadata.name" = var.garage_namespace
@@ -413,6 +389,52 @@ resource "kubernetes_network_policy" "office" {
           cidr   = "0.0.0.0/0"
           except = var.egress_except_cidrs
         }
+      }
+    }
+  }
+}
+
+# Only the pods with a tenants sidecar reach the Kubernetes API.
+resource "kubernetes_network_policy" "kube_api" {
+  metadata {
+    name      = "office-kube-api"
+    namespace = var.namespace
+  }
+
+  spec {
+    pod_selector {
+      match_expressions {
+        key      = "app"
+        operator = "In"
+        values   = ["office-docservice", "office-converter"]
+      }
+    }
+    policy_types = ["Egress"]
+
+    egress {
+      to {
+        ip_block {
+          cidr = "${var.kube_api_service_ip}/32"
+        }
+      }
+      ports {
+        port     = "443"
+        protocol = "TCP"
+      }
+    }
+
+    egress {
+      dynamic "to" {
+        for_each = var.kube_api_cidrs
+        content {
+          ip_block {
+            cidr = to.value
+          }
+        }
+      }
+      ports {
+        port     = "6443"
+        protocol = "TCP"
       }
     }
   }
