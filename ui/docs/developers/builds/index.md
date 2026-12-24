@@ -77,9 +77,9 @@ The project directory, minus:
 
 | | Limit |
 | --- | --- |
-| Upload size, compressed | 100 MB |
+| Upload size, compressed | 200 MiB |
 | Build duration | 1 hour |
-| Build resources | 2 vCPU, 6 GiB memory |
+| Build resources | 6 vCPU, 8 GiB memory |
 | Architecture | `linux/amd64` |
 
 A build may wait in a queue before it starts.

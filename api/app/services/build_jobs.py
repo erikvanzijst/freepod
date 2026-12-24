@@ -69,9 +69,9 @@ SEED_CPU_REQUEST = "100m"
 # tenant traffic under contention. ephemeral-storage must cover both emptyDirs,
 # since they count against it.
 CPU_REQUEST = "500m"
-CPU_LIMIT = "4"
+CPU_LIMIT = "6"
 MEMORY_REQUEST = "1Gi"
-MEMORY_LIMIT = "6Gi"
+MEMORY_LIMIT = "8Gi"
 EPHEMERAL_STORAGE_LIMIT = "8Gi"
 
 # The gVisor sandbox's own CPU and memory. A sandboxed build's container adds them

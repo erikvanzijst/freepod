@@ -970,7 +970,7 @@ def test_a_sandboxed_build_also_reserves_the_sandbox(settings):
 
     assert (plain["requests"]["cpu"], plain["requests"]["memory"]) == ("500m", "1Gi")
     assert (sandboxed["requests"]["cpu"], sandboxed["requests"]["memory"]) == ("510m", "1104Mi")
-    assert (sandboxed["limits"]["cpu"], sandboxed["limits"]["memory"]) == ("4010m", "6224Mi")
+    assert (sandboxed["limits"]["cpu"], sandboxed["limits"]["memory"]) == ("6010m", "8272Mi")
     assert sandboxed["limits"]["ephemeral-storage"] == plain["limits"]["ephemeral-storage"]
 
 

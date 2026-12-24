@@ -47,8 +47,8 @@ container includes it. A workload on the default runtime SHALL NOT add it.
 #### Scenario: A sandboxed build
 
 - **WHEN** builds run under the `gvisor` RuntimeClass
-- **THEN** the build container requests 510m and 1104Mi, is limited to 4010m and
-  6224Mi, and its usage is floored at those requests
+- **THEN** the build container requests 510m and 1104Mi, is limited to 6010m and
+  8272Mi, and its usage is floored at those requests
 
 ### Requirement: Sandboxed pods run only on gVisor nodes
 

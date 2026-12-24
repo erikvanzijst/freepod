@@ -81,8 +81,8 @@ def _build(
 def test_the_request_constants_are_the_jobs():
     assert (build_jobs.CPU_REQUEST, CPU_REQUEST_CORES) == ("500m", Decimal("0.5"))
     assert (build_jobs.MEMORY_REQUEST, MEMORY_REQUEST_BYTES) == ("1Gi", GIB)
-    assert build_usage.CPU_LIMIT_CORES == 4
-    assert build_usage.MEMORY_LIMIT_BYTES == 6 * GIB
+    assert build_usage.CPU_LIMIT_CORES == 6
+    assert build_usage.MEMORY_LIMIT_BYTES == 8 * GIB
 
 
 def test_a_sandboxed_build_is_floored_at_its_requests_plus_the_sandbox():
@@ -95,7 +95,7 @@ def test_a_sandboxed_build_is_floored_at_its_requests_plus_the_sandbox():
     cpu, memory = CPU_REQUEST_CORES + Decimal("0.01"), MEMORY_REQUEST_BYTES + 80 * 2**20
     assert window.quantities["cpu_request_cores_avg"] == cpu
     assert window.quantities["ram_request_bytes_avg"] == memory
-    assert window.quantities["cpu_limit_cores_avg"] == 4 + Decimal("0.01")
+    assert window.quantities["cpu_limit_cores_avg"] == 6 + Decimal("0.01")
     assert window.quantities["cpu_core_hours"] == cpu * _hours(120)
     assert window.quantities["ram_byte_hours"] == memory * _hours(120)
 
@@ -195,9 +195,9 @@ def test_usage_and_allowances_are_recorded_side_by_side():
     assert window.quantities["cpu_usage_cores_avg"] == Decimal("0.5")
     assert window.quantities["ram_usage_bytes_avg"] == Decimal(2**29)
     assert window.quantities["cpu_request_cores_avg"] == Decimal("0.5")
-    assert window.quantities["cpu_limit_cores_avg"] == 4
+    assert window.quantities["cpu_limit_cores_avg"] == 6
     assert window.quantities["ram_request_bytes_avg"] == GIB
-    assert window.quantities["ram_limit_bytes_avg"] == 6 * GIB
+    assert window.quantities["ram_limit_bytes_avg"] == 8 * GIB
 
 
 def test_averages_are_over_the_run_in_every_window():
