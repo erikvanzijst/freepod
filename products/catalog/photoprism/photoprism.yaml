@@ -99,7 +99,7 @@ template:
     image:
       # Keep this quoted: unquoted it parses as an integer and the chart's
       # values schema rejects it.
-      tag: "261029"
+      tag: "261223"
     admin:
       username: admin
     # `enabled` is the tenant's choice, held from creation; a deployment that
