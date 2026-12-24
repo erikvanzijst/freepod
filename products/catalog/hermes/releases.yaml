@@ -1,3 +1,14 @@
+- version: "1.1.0"
+  notes: |-
+    Chats open and reply faster, and you get more say over suggested jobs, plugins and connected apps.
+
+    - Long chats open in under a second, and switching chats and typing no longer wait on the interface
+    - Suggested jobs show an approve or deny card before they are created, and plugins update themselves with safe updates daily by default
+    - You can ask Hermes to add or manage MCP servers from a chat, with an approval card before anything runs or connects
+    - Reply to a specific message, and the composer suggests your next prompt and autocompletes past ones
+    - Safer with untrusted folders and pages: previews stay inside their folder and password fields stay out of what the agent sees
+    - One slow chat app no longer keeps the others offline, and a stopped turn stays stopped after a restart
+
 - version: "1.0.8"
   notes: |-
     An update that makes conversations faster to search and resume, and gives you more control over scheduled jobs, webhooks and hooks.
