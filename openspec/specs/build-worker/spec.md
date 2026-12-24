@@ -141,6 +141,9 @@ explaining the eviction in the tenant's terms: the limit the build outgrew, or t
 platform stopped it. The line SHALL NOT carry the node's thresholds, capacity, or other
 workloads' names.
 
+When a failed Job's build container was killed at its memory limit, the worker SHALL end
+the build's log with one line saying the build ran out of memory and naming the limit.
+
 #### Scenario: Successful Job yields a succeeded build
 
 - **WHEN** a running build's Job has completed successfully and reports an image reference
@@ -177,6 +180,12 @@ workloads' names.
 - **WHEN** a running build's pod is evicted, or refused admission, because its node ran short of a resource
 - **THEN** the build is recorded as `failed`
 - **AND** its log ends with a line saying the platform stopped the build and to start it again, without naming the node's thresholds or other workloads
+
+#### Scenario: A build that outgrows its memory says so
+
+- **WHEN** a running build's container is killed at its memory limit
+- **THEN** the build is recorded as `failed`
+- **AND** its log ends with a line naming the limit and saying to use less memory
 
 #### Scenario: A gate failure takes precedence over an eviction
 

@@ -448,6 +448,8 @@ class BuildJobClient(Protocol):
 
     def read_eviction(self, build_id: str) -> str | None: ...
 
+    def read_oom_kill(self, build_id: str) -> bool: ...
+
     def build_pool_node(self, pool: str) -> str | None: ...
 
     def ensure_pvc(self, manifest: dict[str, Any]) -> None: ...
@@ -649,6 +651,15 @@ class KubectlBuildJobClient:
             if status.get("reason") == "Evicted":
                 return (status.get("message") or "").strip() or "Evicted"
         return None
+
+    def read_oom_kill(self, build_id: str) -> bool:
+        """Whether the build container was killed at its memory limit."""
+        return any(
+            status.get("name") == "build"
+            and (status.get("state", {}).get("terminated") or {}).get("reason") == "OOMKilled"
+            for pod in self._pods(build_id)
+            for status in pod.get("status", {}).get("containerStatuses", [])
+        )
 
     def build_pool_node(self, pool: str) -> str | None:
         """The pool's oldest Ready, schedulable node, which holds every pool volume."""

@@ -55,6 +55,7 @@ from app.services.build_constants import (
 from app.services.usage import builds as build_usage
 from app.services.build_jobs import (
     BUILDKIT_VOLUME,
+    MEMORY_LIMIT,
     WORK_VOLUME,
     BuildJobClient,
     BuildUsage,
@@ -115,6 +116,12 @@ GATE_FAILURE_LOG_LINE = (
     b"freepod: the build could not start because its network isolation was not"
     b" ready in time. This is a platform problem, not your code; start the build again.\n"
 )
+
+OOM_LOG_LINE = (
+    "freepod: the build was stopped because it ran out of memory: a build may use at most"
+    f" {MEMORY_LIMIT}. Make it use less, for example by running fewer jobs in parallel or"
+    " lowering a compiler's heap size, and start the build again.\n"
+).encode()
 
 # The kubelet's eviction messages (pkg/kubelet/eviction) name the node's
 # thresholds and other tenants' containers, so only the limit is passed on.
@@ -434,6 +441,9 @@ def _advance_build(
             _append_log_line(build, eviction_log_line(eviction))
             reason = f"evicted: {eviction}"
             reported = False
+        elif client.read_oom_kill(str(build.id)):
+            _append_log_line(build, OOM_LOG_LINE)
+            reason = "out of memory"
         _finish(
             session, build, status=BUILD_STATUS_FAILED, now=now,
             reason=reason,

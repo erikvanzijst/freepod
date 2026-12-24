@@ -55,6 +55,7 @@ class FakeCluster:
         self.termination: dict[str, str] = {}
         self.gate_failures: dict[str, str] = {}
         self.evictions: dict[str, str] = {}
+        self.oom_kills: set[str] = set()
         self.created: list[dict] = []
         self.deleted: list[str] = []
         self.create_error: Exception | None = None
@@ -96,6 +97,9 @@ class FakeCluster:
 
     def read_eviction(self, build_id: str) -> str | None:
         return self.evictions.get(build_id)
+
+    def read_oom_kill(self, build_id: str) -> bool:
+        return build_id in self.oom_kills
 
     def build_pool_node(self, pool: str) -> str | None:
         self.node_lookups += 1
@@ -164,6 +168,11 @@ class FakeCluster:
         """The kubelet evicted the build pod; `message` is its status message."""
         self.jobs[job_name(build_id)]["status"] = {"failed": 1}
         self.evictions[str(build_id)] = message
+
+    def oom_kill(self, build_id: UUID) -> None:
+        """The kernel killed the build container at its memory limit."""
+        self.fail(build_id, error=None)
+        self.oom_kills.add(str(build_id))
 
 
 @pytest.fixture
@@ -453,6 +462,39 @@ def test_an_evicted_build_fails_and_says_why_in_its_log(db_session, cluster, set
     assert bytes(build.log) == b"#14 Collecting torch\n" + build_worker.eviction_log_line(
         BUILDKIT_EVICTION
     )
+
+
+def test_an_oom_killed_build_fails_and_says_why_in_its_log(db_session, cluster, settings):
+    user = _user(db_session)
+    build = _queued(db_session, user.id)
+    run_pass(db_session, client=cluster, settings=settings)
+    db_session.refresh(build)
+    cluster.logs[str(build.id)] = b"#22 [6/8] Compiling methods..."
+    cluster.oom_kill(build.id)
+
+    result = run_pass(db_session, client=cluster, settings=settings)
+
+    db_session.refresh(build)
+    assert result.failed == [build.id]
+    assert build.status == BUILD_STATUS_FAILED
+    assert bytes(build.log) == (
+        b"#22 [6/8] Compiling methods...\n" + build_worker.OOM_LOG_LINE
+    )
+    assert build_jobs.MEMORY_LIMIT.encode() in build_worker.OOM_LOG_LINE
+
+
+def test_a_build_that_fails_by_itself_is_not_called_out_of_memory(db_session, cluster, settings):
+    user = _user(db_session)
+    build = _queued(db_session, user.id)
+    run_pass(db_session, client=cluster, settings=settings)
+    db_session.refresh(build)
+    cluster.logs[str(build.id)] = b"npm ERR!\n"
+    cluster.fail(build.id)
+
+    run_pass(db_session, client=cluster, settings=settings)
+
+    db_session.refresh(build)
+    assert bytes(build.log) == b"npm ERR!\n"
 
 
 def test_a_gate_failure_explains_the_build_even_if_the_pod_was_also_evicted(
@@ -1218,6 +1260,23 @@ def test_the_eviction_is_read_from_the_pod_status(monkeypatch):
 def test_no_eviction_unless_the_pod_says_evicted(monkeypatch, status):
     _kubectl(monkeypatch, stdout=json.dumps({"items": [{"status": status}]}))
     assert build_jobs.KubectlBuildJobClient(namespace="b").read_eviction("x") is None
+
+
+@pytest.mark.parametrize(
+    ("container", "terminated", "killed"),
+    [
+        ("build", {"reason": "OOMKilled", "exitCode": 137}, True),
+        ("build", {"reason": "Error", "exitCode": 137}, False),
+        ("build", None, False),
+        ("other", {"reason": "OOMKilled", "exitCode": 137}, False),
+    ],
+)
+def test_an_oom_kill_is_read_from_the_build_container(monkeypatch, container, terminated, killed):
+    state = {"terminated": terminated} if terminated else {"running": {}}
+    _kubectl(monkeypatch, stdout=json.dumps({"items": [{"status": {
+        "phase": "Failed", "containerStatuses": [{"name": container, "state": state}],
+    }}]}))
+    assert build_jobs.KubectlBuildJobClient(namespace="b").read_oom_kill("x") is killed
 
 
 def test_the_build_log_is_read_from_the_build_container_only(monkeypatch):
