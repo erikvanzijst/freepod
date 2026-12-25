@@ -11,6 +11,17 @@ timezone: ""
 
 # --- System values ------------------------------------------------------------
 
+# Settings the `managed` init container writes into the tenant's own
+# config.yaml on every start, each only where the tenant hasn't set that key,
+# so the tenant can still change them (unlike the managed config). Dotted keys.
+# Both keep tenants' model spend where it was before Hermes 1.1: suggested next
+# prompts cost a model request each, and goals ran 20 turns before 1.1 made it
+# 250.
+tenantDefaults:
+  display.prompt_suggestions: false
+  goals.max_turns: 20
+
+
 image:
   repository: docker.io/nousresearch/hermes-agent
   # Pinned by the catalog; the chart refuses to render without one.

@@ -57,6 +57,8 @@ Hermes has a terminal, a web browser, web search and file tools, and uses them w
 
 **Connections → Apps** connects it to services such as Gmail, Google Calendar or Notion, and to MCP servers.
 
+Two settings start out differently on Freepod, so that Hermes doesn't spend more on your model than you asked for. Suggested next prompts are off, because each suggestion is an extra request to your model. A goal (`/goal`) runs at most 20 turns before it pauses and asks you to resume it. To change either one, ask Hermes, for example "Turn prompt suggestions on" or "Let goals run 100 turns", or run `hermes config set display.prompt_suggestions true` or `hermes config set goals.max_turns 100` in its terminal. Your choice is kept.
+
 ## Files and backups
 
 [SFTP](../file-access.md) shows everything Hermes keeps, read-only:

@@ -159,7 +159,24 @@ Pitfalls:
 
 ## What the tenant can change
 
-Hermes's settings are the tenant's, apart from the managed keys above. Things a
+Hermes's settings are the tenant's, apart from the managed keys above.
+
+Two of them start from Freepod's defaults instead of upstream's, so that
+Hermes 1.1's new defaults don't raise the tenant's model spend unasked:
+`display.prompt_suggestions: false` (each suggested next prompt is a model
+request) and `goals.max_turns: 20` (upstream raised it from 20 to 250). They are
+`tenantDefaults` in `values.yaml`. On every start, the `managed` init container
+runs `files/seed-defaults.py`, which writes each one into the tenant's
+`/opt/data/config.yaml` only where that file doesn't set the key, keeping the
+rest of the file and its comments. A missing `config.yaml` is first seeded
+from upstream's `cli-config.yaml.example`, as the image's entrypoint would. So
+the tenant can change both, and any value they set, `true` or `250` included,
+is kept. Deleting the key brings Freepod's default back. The init container
+runs as root on a volume the agent writes, so the script leaves a link or
+anything other than a regular file alone, replaces the file rather than
+writing through it, and logs and skips any problem rather than stop the start.
+
+Things a
 tenant can break from inside Hermes, which upstream offers no way to lock:
 
 - **Stopping the gateway.** `hermes gateway stop` (from Hermes's terminal)

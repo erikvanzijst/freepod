@@ -61,6 +61,9 @@ spec:
                 printf 'HERMES_DASHBOARD_OIDC_ISSUER=%s\nHERMES_DASHBOARD_OIDC_CLIENT_ID=%s\nHERMES_DASHBOARD_OIDC_CLIENT_SECRET=%s\n' \
                   "$OIDC_ISSUER" "$OIDC_CLIENT_ID" "$OIDC_CLIENT_SECRET" > /managed/.env
               fi
+              /opt/hermes/.venv/bin/python -I /managed-src/seed-defaults.py \
+                /opt/data/config.yaml /opt/hermes/cli-config.yaml.example \
+                /managed-src/tenant-defaults.json
           {{- with .Values.caelus.oidc.secretName }}
           envFrom:
             - secretRef:
@@ -72,6 +75,8 @@ spec:
               readOnly: true
             - name: managed
               mountPath: /managed
+            - name: data
+              mountPath: /opt/data
       containers:
         {{- /* The image's own entrypoint: s6-overlay as PID 1 supervises the
                gateway, which serves the Webapp, and drops it to the hermes

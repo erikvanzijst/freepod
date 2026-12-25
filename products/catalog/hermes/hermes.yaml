@@ -76,7 +76,7 @@ upstream:
   version_path: template.system_values.image.tag
 template:
   chart_ref: oci://ghcr.io/erikvanzijst/freepod/charts/hermes
-  chart_version: 0.1.1
+  chart_version: 0.1.2
   system_values:
     image:
       tag: v1.1.1@sha256:ddd4943cdf27b97202d3d045490bc4413cddfffd7d91ba7b04f06964b977ec6f

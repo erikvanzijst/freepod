@@ -4,6 +4,10 @@ Hermes's managed scope (/etc/hermes): settings that win over the tenant's own
 config.yaml, .env and environment, for exactly the keys they pin. The init
 container copies config.yaml next to a .env it writes from the OIDC Secret,
 and the app container mounts the result read-only.
+
+The ConfigMap also carries seed-defaults.py and the tenantDefaults it writes
+into the tenant's own config.yaml (see values.yaml). Those are not copied into
+/etc/hermes, so they pin nothing.
 */}}
 apiVersion: v1
 kind: ConfigMap
@@ -25,3 +29,6 @@ data:
         provider: self-hosted
       trusted_proxies:
         {{- toYaml .Values.trustedProxies | nindent 8 }}
+  tenant-defaults.json: {{ .Values.tenantDefaults | default dict | toJson | quote }}
+  seed-defaults.py: |
+    {{- .Files.Get "files/seed-defaults.py" | nindent 4 }}
