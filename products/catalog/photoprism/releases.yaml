@@ -1,3 +1,13 @@
+- version: "261223"
+  notes: |-
+    Faster recognition and a new sort menu, plus security fixes.
+
+    - AI indexing runs faster and uses less CPU, and large images need less memory
+    - A new sort menu reverses the order of photos, albums and labels
+    - Database backups are kept for a week now, and older ones are compressed, which can use a little more storage
+    - At most two uploads are processed at the same time now, so bulk uploads may take longer
+    - Fixes for search, date pickers and map labels in regional languages, and for Google Pixel photos being detected as animated
+    - Maintenance and security fixes
 - version: "261029"
   notes: |-
     A new export dialog, better maps, and security updates.

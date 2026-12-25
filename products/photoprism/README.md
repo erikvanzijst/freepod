@@ -192,19 +192,28 @@ What a version upgrade has to review beyond the tag in
   `compose.latest.yaml` and `compose.mariadb.yaml` all say "FOR TEST AND
   DEVELOPMENT ONLY" and describe the contributor environment, including a
   non-default database port and a Traefik with its own certificates.
-- **Runtime image:** `docker/photoprism/resolute/Dockerfile` (the production
+- **Runtime image:** `docker/photoprism/stonking/Dockerfile` (the production
   stage: `ENV`, `EXPOSE`, `WORKDIR`), plus `scripts/dist/entrypoint.sh` and
   `scripts/dist/entrypoint-init.sh`, which are where the uid switch, the chown
   and `PHOTOPRISM_INIT` actually happen. `docker/README.md` says which base is
-  current.
+  current. The published image moved onto this Ubuntu 26.10 base at 261223;
+  its production stage is identical to the previous one
+  (`docker/photoprism/resolute/Dockerfile`) apart from the base and labels.
 - **Official chart:** `photoprism/photoprism-plus`, published from
   `setup/charts/plus/` and served at `https://charts.photoprism.app/photoprism`;
   its `appVersion` names the release a chart version targets.
-- **Images:** one tag drives `docker.io/photoprism/photoprism`. The published
-  image is the community edition build — its Dockerfile records
-  `DOCKER_IMG=ce` — so the plain dated tag is the one to pin and the `-ce` tags
-  are aliases. The `-legacy`, `-jammy`, `-debian` and `armv7` variants are
-  unmaintained by upstream's own statement.
+- **Images:** one tag drives `docker.io/photoprism/photoprism`, and the plain
+  dated tag is the one to pin: it keeps new deployments on the image family
+  existing ones already run. Mind the labels, though. The published plain tag's
+  image config records `DOCKER_ENV=prod` and `DOCKER_IMG=plus` and its labels
+  say "PhotoPrism® Plus", while the repository's Dockerfiles record
+  `DOCKER_IMG=ce` and the `-ce` tags are separate community builds, not
+  aliases. `DOCKER_IMG` is only an identity the startup scripts carry —
+  nothing in the application reads it — and the Plus features it stands for
+  need an activation key this chart never sets, so the running edition behaves
+  as the community one the chart is built around. The `-legacy`, `-jammy`,
+  `-debian` and `armv7` variants are unmaintained by upstream's own
+  statement.
 
 Pitfalls:
 
