@@ -3,15 +3,14 @@ name: Image scan
 on:
   schedule:
     - cron: "17 3 * * *"
-  push:
+  # After CI on master, not on the push itself: the scan renders each
+  # product's published chart, which CI's publish-images job pushes, so a
+  # push that bumps a chart would otherwise race it and find nothing.
+  # workflow_run takes no path filter, so this follows every master build.
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [master]
-    paths:
-      - "tf/**"
-      - "products/catalog/**"
-      - "scripts/list-images.py"
-      - "scripts/scan-images.sh"
-      - ".github/trivy/**"
-      - ".github/workflows/image-scan.yml"
   workflow_dispatch:
 
 concurrency:
@@ -20,6 +19,7 @@ concurrency:
 
 jobs:
   scan:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -30,6 +30,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Install uv
         uses: astral-sh/setup-uv@v5
