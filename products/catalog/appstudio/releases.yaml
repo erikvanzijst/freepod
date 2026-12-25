@@ -1,3 +1,8 @@
+- version: "0.2.42"
+  notes: |-
+    A fix for App Studio on phones.
+
+    - The bar of buttons at the bottom of a session now sits on top of the keyboard while you type, and the screen no longer leaves a black area when the keyboard closes
 - version: "0.2.39"
   notes: |-
     App Studio is upgraded to post-quantum encryption.
