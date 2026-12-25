@@ -1,3 +1,14 @@
+- version: "1.1.1"
+  notes: |-
+    A big update: videos you can direct, chats that no longer wait, and a fix for signing in from the Hermes Mobile apps.
+
+    - Hand Hermes photos of a person, a product or a place and get a video with them in it, with reference clips, camera moves and storyboards
+    - Long chats open in under a second, and switching chats and typing no longer wait on the interface
+    - Voice Chat answers in a second or two, and you can see your words while you speak
+    - Suggested jobs and connected apps ask before anything happens, and you decide what every agent may touch, tool by tool
+    - Plugins update themselves with safe updates daily by default
+    - Signing in from the Hermes Mobile apps works again
+
 - version: "1.0.8"
   notes: |-
     An update that makes conversations faster to search and resume, and gives you more control over scheduled jobs, webhooks and hooks.
