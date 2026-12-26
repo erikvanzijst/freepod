@@ -6,12 +6,11 @@ import re
 from dataclasses import dataclass
 from uuid import UUID
 
-import dns.exception
-import dns.resolver
 from sqlmodel import Session, select
 
 from app.config import CaelusSettings, get_settings
 from app.models import DeploymentORM
+from app.services import direct_dns
 from app.services.errors import HostnameException
 from app.services.reconcile_constants import DEPLOYMENT_STATUS_DELETED
 
@@ -145,70 +144,21 @@ def _check_available(session: Session, fqdn: str, *, exclude_deployment_id: UUID
         raise HostnameException("in_use")
 
 
-def _authoritative_resolver(fqdn: str) -> dns.resolver.Resolver | None:
-    """Build a resolver that queries the authoritative nameservers for *fqdn*
-    directly, bypassing any recursive resolver's cache — including the negative
-    cache that would otherwise pin a "no such record" answer for the zone's SOA
-    negative TTL after a failed check.
-
-    Returns ``None`` when the authoritative servers can't be determined (so the
-    caller can fall back to the default system resolver).
-    """
+def _lookup(fqdn: str, rdtype: str) -> list[str]:
+    """The *rdtype* records at *fqdn*, empty when there are none. Raises
+    ``HostnameException("not_resolving")`` when nothing answers."""
     try:
-        zone = dns.resolver.zone_for_name(fqdn)
-        ns_records = dns.resolver.resolve(zone, "NS")
-    except dns.exception.DNSException:
-        return None
-
-    nameserver_ips: list[str] = []
-    for ns in ns_records:
-        for record_type in ("A", "AAAA"):
-            try:
-                nameserver_ips.extend(r.address for r in dns.resolver.resolve(ns.target, record_type))
-            except dns.exception.DNSException:
-                continue
-
-    if not nameserver_ips:
-        return None
-
-    resolver = dns.resolver.Resolver(configure=False)
-    resolver.nameservers = nameserver_ips
-    # Keep the UI responsive: the user is waiting on this check.
-    resolver.timeout = 3
-    resolver.lifetime = 5
-    return resolver
+        return direct_dns.resolve(fqdn, rdtype)
+    except direct_dns.LookupFailed as exc:
+        logger.info("Hostname check: %s", exc)
+        raise HostnameException("not_resolving") from exc
 
 
-def _lookup(fqdn: str, rdtype: str, resolver: dns.resolver.Resolver | None) -> list:
-    """The *rdtype* records at *fqdn*, empty when the answer is definitively
-    that there are none.
-
-    Asks *resolver* (the authoritative servers) and falls back to the system
-    resolver only when it cannot be reached; a negative answer from it is
-    final. Raises ``HostnameException("not_resolving")`` when nothing answers.
-    """
-    try:
-        source = resolver if resolver is not None else dns.resolver
-        return list(source.resolve(fqdn, rdtype))
-    except (dns.resolver.NXDOMAIN, dns.resolver.NoAnswer):
-        return []
-    except dns.exception.DNSException:
-        if resolver is None:
-            raise HostnameException("not_resolving")
-    # Authoritative servers unreachable (e.g. egress to port 53 is blocked).
-    try:
-        return list(dns.resolver.resolve(fqdn, rdtype))
-    except (dns.resolver.NXDOMAIN, dns.resolver.NoAnswer):
-        return []
-    except dns.exception.DNSException:
-        raise HostnameException("not_resolving")
-
-
-def _addresses(fqdn: str, resolver: dns.resolver.Resolver | None) -> set[IPAddress]:
+def _addresses(fqdn: str) -> set[IPAddress]:
     return {
-        ipaddress.ip_address(record.address)
+        ipaddress.ip_address(address)
         for rdtype in ("A", "AAAA")
-        for record in _lookup(fqdn, rdtype, resolver)
+        for address in _lookup(fqdn, rdtype)
     }
 
 
@@ -237,16 +187,17 @@ def _is_cloudflare(address: IPAddress) -> bool:
     return any(address in network for network in CLOUDFLARE_NETWORKS)
 
 
-def _txt_text(record) -> str:
-    return b"".join(record.strings).decode("ascii", "replace").strip().rstrip(".").lower()
+def _txt_text(record: str) -> str:
+    """The text of a TXT record given as its quoted strings."""
+    return "".join(re.findall(r'"((?:[^"\\]|\\.)*)"', record)).strip().rstrip(".").lower()
 
 
 def _check_ownership(
-    fqdn: str, *, handle: str | None, settings: CaelusSettings, resolver: dns.resolver.Resolver | None
+    fqdn: str, *, handle: str | None, settings: CaelusSettings
 ) -> None:
     record = ownership_record(fqdn, handle=handle, settings=settings)
     if record is None or record.value not in {
-        _txt_text(txt) for txt in _lookup(record.name, "TXT", resolver)
+        _txt_text(txt) for txt in _lookup(record.name, "TXT")
     }:
         raise HostnameException("ownership_unverified", proxy=CLOUDFLARE)
 
@@ -267,27 +218,21 @@ def _check_dns_target(
         return None
     target_domain = cname_target(settings)
 
-    # Query the zone's authoritative nameservers directly so a record created
-    # *after* a first failed check is picked up immediately, instead of waiting
-    # out a recursive resolver's negative cache.
-    resolver = _authoritative_resolver(fqdn)
-    cname = _lookup(fqdn, "CNAME", resolver)
+    cname = _lookup(fqdn, "CNAME")
     if cname:
-        target = cname[0].target.to_text().rstrip(".").lower()
+        target = cname[0].rstrip(".").lower()
         if target != target_domain.lower():
             raise HostnameException("not_resolving")
         return None
 
-    addresses = _addresses(fqdn, resolver)
+    addresses = _addresses(fqdn)
     if not addresses:
         raise HostnameException("not_resolving")
-    # The platform's own records, from its authoritative servers too: the
-    # cluster's resolver may answer for the platform domain differently.
-    platform = _addresses(target_domain, _authoritative_resolver(target_domain))
+    platform = _addresses(target_domain)
     if addresses <= platform:
         return None
     if all(_is_cloudflare(address) for address in addresses):
-        _check_ownership(fqdn, handle=handle, settings=settings, resolver=resolver)
+        _check_ownership(fqdn, handle=handle, settings=settings)
         return CLOUDFLARE
     raise HostnameException("not_resolving")
 
