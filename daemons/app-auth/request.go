@@ -36,13 +36,14 @@ var identityHeaders = []string{
 	"X-Forwarded-Preferred-Username",
 }
 
-// normalizeHost lowercases a Host header value and drops any port.
+// normalizeHost lowercases a Host header value and drops any port and a final
+// dot: `app.example.` is the same app as `app.example`.
 func normalizeHost(h string) string {
 	h = strings.ToLower(strings.TrimSpace(h))
 	if host, _, err := net.SplitHostPort(h); err == nil {
-		return host
+		h = host
 	}
-	return h
+	return strings.TrimSuffix(h, ".")
 }
 
 // safeReturnPath accepts only a path on the same host. Anything that a browser

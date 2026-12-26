@@ -103,12 +103,15 @@ def complete_hostname(
     """Lowercase *value* and, when it is a bare application label (no dot),
     complete it beneath *handle* as `<label>-<handle>.<tenant domain>`.
 
+    A final dot is dropped, so `app.example.` is the name `app.example` and
+    every later check sees that one spelling.
+
     A bare label for an owner holding no handle has nothing to complete to and
     is refused as invalid.
     """
     value = value.lower()
     if "." in value:
-        return value
+        return value.rstrip(".")
     if not handle:
         raise HostnameException("invalid")
     settings = settings or get_settings()

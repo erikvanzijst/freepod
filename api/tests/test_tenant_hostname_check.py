@@ -96,6 +96,48 @@ def test_an_application_name_in_use(client, db_session, tenant_settings, seed_pa
     assert resp.json()["reason"] == "in_use"
 
 
+def test_a_final_dot_is_dropped(client, db_session, tenant_settings):
+    headers = _holding(client, db_session, USER_EMAIL, "alice")
+
+    resp = client.get("/api/hostnames/photos-alice.freepod.app.", headers=headers)
+
+    assert resp.json() == {"fqdn": "photos-alice.freepod.app", "usable": True, "reason": None, "proxy": None, "ownership_record": None}
+
+
+def test_a_name_of_another_handle_with_a_final_dot_is_claimed(client, db_session, tenant_settings):
+    headers = _holding(client, db_session, OTHER_EMAIL, "bob")
+
+    resp = client.get("/api/hostnames/photos-alice.freepod.app.", headers=headers)
+
+    assert resp.json()["reason"] == "claimed"
+
+
+def test_a_name_in_use_with_a_final_dot_is_in_use(client, db_session, tenant_settings, seed_parents):
+    headers = _holding(client, db_session, USER_EMAIL, "alice")
+    make_deployment_with_release(
+        db_session,
+        user_id=seed_parents["user_id"],
+        desired_template_id=seed_parents["template_id"],
+        hostname="photos-alice.freepod.app",
+        status="ready",
+        name="photos-in-use",
+        namespace="photos-in-use",
+    )
+    db_session.commit()
+
+    resp = client.get("/api/hostnames/photos-alice.freepod.app.", headers=headers)
+
+    assert resp.json()["reason"] == "in_use"
+
+
+def test_a_platform_name_with_a_final_dot_is_reserved(client, db_session, tenant_settings):
+    headers = _holding(client, db_session, USER_EMAIL, "alice")
+
+    resp = client.get("/api/hostnames/smtp.freepod.eu.", headers=headers)
+
+    assert resp.json()["reason"] == "reserved"
+
+
 def test_a_bare_label_without_a_handle_is_invalid(client, tenant_settings):
     create_user(client, USER_EMAIL, claim_handle=False)
 
