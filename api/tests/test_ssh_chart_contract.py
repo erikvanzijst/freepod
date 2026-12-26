@@ -86,7 +86,6 @@ SESSION_ROOTS: dict[str, str | None] = {
     "custom": "app-container",
     "discourse": None,
     "docmost": "volume:/storage",
-    "helloworld": "volume:/data",
     "hermes": "volume:/data",
     "immich": "volume:/library",
     "lemmy": "volume:/media",
