@@ -6,7 +6,7 @@ pod already has its IP and its containers are running, so a fresh pod briefly
 has unrestricted egress. The gate runs first among the init containers and
 probes the kube-apiserver, which the tenant baseline policy denies and which
 always listens: while the connect succeeds the jail is not up yet, and the
-tenant's containers never start until it fails.
+tenant's containers never start until it is refused.
 
 The platform's Helm post-renderer (``app/post_render.py``) injects it into
 every rendered pod template, so it covers every product chart without any
@@ -20,26 +20,28 @@ from typing import Any
 CONTAINER_NAME = "caelus-egress-gate"
 
 # KUBERNETES_SERVICE_HOST/PORT are injected by kubelet into every container,
-# regardless of enableServiceLinks. Two consecutive refusals rather than
-# one, so a single transient failure is not mistaken for the jail.
+# regardless of enableServiceLinks. Only a refused connect (status 1) counts,
+# and two in a row: a probe that times out or fails otherwise says nothing
+# about the policy, so it resets the count.
 GATE_SCRIPT = r"""
 set -u
 target="${KUBERNETES_SERVICE_HOST:?}/${KUBERNETES_SERVICE_PORT:?}"
 deadline=$((SECONDS + GATE_DEADLINE_SECONDS))
 refused=0
 while (( SECONDS < deadline )); do
-  if timeout 0.5 bash -c "exec 3<>/dev/tcp/${target}" 2>/dev/null; then
-    refused=0
-  else
+  timeout 0.5 bash -c "exec 3<>/dev/tcp/${target}" 2>/dev/null
+  if (( $? == 1 )); then
     refused=$((refused + 1))
     if (( refused >= 2 )); then
       echo "egress-gate: ${target/\//:} denied after ${SECONDS}s; egress is jailed"
       exit 0
     fi
+  else
+    refused=0
   fi
   sleep 0.2
 done
-echo "egress-gate: ${target/\//:} still reachable after ${GATE_DEADLINE_SECONDS}s;" \
+echo "egress-gate: ${target/\//:} not refused twice in a row within ${GATE_DEADLINE_SECONDS}s;" \
   "the egress NetworkPolicy is not enforced, refusing to start the pod" >&2
 exit 1
 """.strip()
