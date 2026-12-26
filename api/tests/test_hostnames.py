@@ -2,14 +2,10 @@
 from unittest.mock import Mock, patch
 from uuid import UUID
 
-import dns.exception
-import dns.rdata
-import dns.rdataclass
-import dns.rdatatype
-import dns.resolver
 import pytest
 
 from app.config import CaelusSettings
+from app.services.direct_dns import LookupFailed
 from app.services.errors import HostnameException
 from app.services.hostnames import (
     _check_format,
@@ -272,153 +268,95 @@ class TestCheckAvailable:
         _check_available(db_session, "recycled.example.com")
 
 
+RESOLVE = "app.services.direct_dns.resolve"
+
+
 # ── DNS target check ──────────────────────────────────────────────────
 
 
-def _cname_answer(target: str):
-    """Build a fake CNAME query result whose single rdata's target renders to
-    *target* (with the trailing-dot FQDN form dnspython produces)."""
-    rdata = Mock()
-    rdata.target.to_text.return_value = f"{target}."
-    return [rdata]
-
-
-@pytest.fixture
-def no_authoritative():
-    """Force the system-resolver fallback path so a test can drive validation
-    through the module-level ``dns.resolver.resolve`` mock without standing up
-    fake authoritative nameservers."""
-    with patch("app.services.hostnames._authoritative_resolver", return_value=None):
-        yield
+def _cname_answer(target: str) -> list[str]:
+    return [f"{target}."]
 
 
 class TestCheckCname:
-    def test_passes_when_cname_matches_exactly(self, no_authoritative):
+    def test_passes_when_cname_matches_exactly(self):
         with patch(
-            "app.services.hostnames.dns.resolver.resolve",
+            RESOLVE,
             return_value=_cname_answer("freepod.eu"),
         ):
             _check_dns_target("good.example.com", _settings(domain="freepod.eu"))
 
-    def test_fails_when_cname_points_to_subdomain_of_domain(self, no_authoritative):
+    def test_fails_when_cname_points_to_subdomain_of_domain(self):
         with patch(
-            "app.services.hostnames.dns.resolver.resolve",
+            RESOLVE,
             return_value=_cname_answer("ingress.freepod.eu"),
         ):
             with pytest.raises(HostnameException, match="not_resolving"):
                 _check_dns_target("sub.example.com", _settings(domain="freepod.eu"))
 
-    def test_fails_when_no_records_at_all(self, no_authoritative):
+    def test_fails_when_no_records_at_all(self):
         with patch(
-            "app.services.hostnames.dns.resolver.resolve",
-            side_effect=dns.resolver.NoAnswer,
+            RESOLVE,
+            return_value=[],
         ):
             with pytest.raises(HostnameException, match="not_resolving"):
                 _check_dns_target("empty.example.com", _settings(domain="freepod.eu"))
 
-    def test_fails_when_cname_points_to_wrong_target(self, no_authoritative):
+    def test_fails_when_cname_points_to_wrong_target(self):
         with patch(
-            "app.services.hostnames.dns.resolver.resolve",
+            RESOLVE,
             return_value=_cname_answer("somewhere-else.example.net"),
         ):
             with pytest.raises(HostnameException, match="not_resolving"):
                 _check_dns_target("wrong.example.com", _settings(domain="freepod.eu"))
 
-    def test_fails_on_nxdomain(self, no_authoritative):
+    def test_fails_on_nxdomain(self):
         with patch(
-            "app.services.hostnames.dns.resolver.resolve",
-            side_effect=dns.resolver.NXDOMAIN,
+            RESOLVE,
+            return_value=[],
         ):
             with pytest.raises(HostnameException, match="not_resolving"):
                 _check_dns_target("nxdomain.example.com", _settings(domain="freepod.eu"))
 
-    def test_fails_on_timeout(self, no_authoritative):
+    def test_fails_on_timeout(self):
         with patch(
-            "app.services.hostnames.dns.resolver.resolve",
-            side_effect=dns.exception.Timeout,
+            RESOLVE,
+            side_effect=LookupFailed,
         ):
             with pytest.raises(HostnameException, match="not_resolving"):
                 _check_dns_target("slow.example.com", _settings(domain="freepod.eu"))
 
     def test_skipped_when_domain_empty(self):
         # Should not raise or even query DNS when domain is unconfigured
-        with patch("app.services.hostnames._authoritative_resolver") as mock_auth, patch(
-            "app.services.hostnames.dns.resolver.resolve"
-        ) as mock_resolve:
+        with patch(RESOLVE) as mock_resolve:
             _check_dns_target("nonexistent.example.test", _settings(domain=""))
-        mock_auth.assert_not_called()
         mock_resolve.assert_not_called()
-
-    def test_queries_authoritative_and_bypasses_recursive_resolver(self):
-        """The CNAME is read from the authoritative servers, not the cache-prone
-        system resolver — so a freshly created record is seen immediately."""
-        auth = Mock()
-        auth.resolve.return_value = _cname_answer("freepod.eu")
-        with patch(
-            "app.services.hostnames._authoritative_resolver", return_value=auth
-        ), patch("app.services.hostnames.dns.resolver.resolve") as module_resolve:
-            _check_dns_target("good.example.com", _settings(domain="freepod.eu"))
-        auth.resolve.assert_called_once_with("good.example.com", "CNAME")
-        module_resolve.assert_not_called()
-
-    def test_authoritative_negative_answer_does_not_fall_back(self):
-        """An NXDOMAIN straight from the authoritative server is definitive; we
-        must not retry via the (potentially stale) system resolver."""
-        auth = Mock()
-        auth.resolve.side_effect = dns.resolver.NXDOMAIN
-        with patch(
-            "app.services.hostnames._authoritative_resolver", return_value=auth
-        ), patch("app.services.hostnames.dns.resolver.resolve") as module_resolve:
-            with pytest.raises(HostnameException, match="not_resolving"):
-                _check_dns_target("nope.example.com", _settings(domain="freepod.eu"))
-        module_resolve.assert_not_called()
-
-    def test_falls_back_to_system_resolver_when_authoritative_unreachable(self):
-        """If the authoritative servers can't be reached (e.g. egress blocked),
-        degrade to the system resolver rather than failing the check."""
-        auth = Mock()
-        auth.resolve.side_effect = dns.exception.Timeout
-        with patch(
-            "app.services.hostnames._authoritative_resolver", return_value=auth
-        ), patch(
-            "app.services.hostnames.dns.resolver.resolve",
-            return_value=_cname_answer("freepod.eu"),
-        ):
-            _check_dns_target("good.example.com", _settings(domain="freepod.eu"))
 
 
 PLATFORM_V4 = "185.142.224.235"
 PLATFORM_V6 = "2001:db8::1"
 
 
-def _address_answer(*addresses: str):
-    return [Mock(address=a) for a in addresses]
-
-
-def _txt_answer(*texts: str):
-    """TXT rdata parsed from zone-file text, so `'"a" "b"'` is one record of
-    two strings."""
-    return [
-        dns.rdata.from_text(dns.rdataclass.IN, dns.rdatatype.TXT, text if text.startswith('"') else f'"{text}"')
-        for text in texts
-    ]
+def _txt_answer(*texts: str) -> list[str]:
+    """TXT records in presentation format, so `'"a" "b"'` is one record of two
+    strings."""
+    return [text if text.startswith('"') else f'"{text}"' for text in texts]
 
 
 def _fake_dns(records: dict[tuple[str, str], list[str]]):
     """A ``resolve`` side effect answering from *records*, keyed by (name,
     type); A/AAAA values are addresses, a CNAME value is its target, a TXT
-    value its text. Anything absent is a definitive NoAnswer, as an
-    authoritative server would say."""
+    value its text. Anything absent has no records."""
 
     def resolve(name, rdtype):
         values = records.get((name, rdtype))
         if not values:
-            raise dns.resolver.NoAnswer
+            return []
         if rdtype == "CNAME":
             return _cname_answer(values[0])
         if rdtype == "TXT":
             return _txt_answer(*values)
-        return _address_answer(*values)
+        return list(values)
 
     return resolve
 
@@ -429,9 +367,9 @@ class TestTenantDomainTarget:
     SETTINGS = {"domain": "freepod.eu", "tenant_domain": "freepod.app"}
 
     @pytest.mark.parametrize("target", ["freepod.app", "FREEPOD.APP"])
-    def test_the_tenant_domain_passes(self, no_authoritative, target):
+    def test_the_tenant_domain_passes(self, target):
         with patch(
-            "app.services.hostnames.dns.resolver.resolve",
+            RESOLVE,
             side_effect=_fake_dns({("good.example.com", "CNAME"): [target]}),
         ):
             _check_dns_target("good.example.com", _settings(**self.SETTINGS))
@@ -439,18 +377,18 @@ class TestTenantDomainTarget:
     @pytest.mark.parametrize(
         "target", ["freepod.eu", "x.freepod.app", "dev.freepod.app", "other.example"]
     )
-    def test_any_other_target_fails(self, no_authoritative, target):
+    def test_any_other_target_fails(self, target):
         with patch(
-            "app.services.hostnames.dns.resolver.resolve",
+            RESOLVE,
             side_effect=_fake_dns({("bad.example.com", "CNAME"): [target]}),
         ):
             with pytest.raises(HostnameException, match="not_resolving"):
                 _check_dns_target("bad.example.com", _settings(**self.SETTINGS))
 
-    def test_addresses_are_compared_with_the_tenant_domains(self, no_authoritative):
+    def test_addresses_are_compared_with_the_tenant_domains(self):
         records = {("freepod.app", "A"): [PLATFORM_V4], ("example.com", "A"): [PLATFORM_V4]}
         with patch(
-            "app.services.hostnames.dns.resolver.resolve", side_effect=_fake_dns(records)
+            RESOLVE, side_effect=_fake_dns(records)
         ):
             _check_dns_target("example.com", _settings(**self.SETTINGS))
 
@@ -462,40 +400,40 @@ class TestCheckAddressRecords:
     def _check(self, fqdn: str, records: dict, *, platform: dict | None = None):
         platform = platform if platform is not None else {("freepod.eu", "A"): [PLATFORM_V4]}
         with patch(
-            "app.services.hostnames.dns.resolver.resolve",
+            RESOLVE,
             side_effect=_fake_dns({**platform, **records}),
         ):
             _check_dns_target(fqdn, _settings(domain="freepod.eu"))
 
-    def test_apex_a_record_on_platform_address_passes(self, no_authoritative):
+    def test_apex_a_record_on_platform_address_passes(self):
         self._check("example.com", {("example.com", "A"): [PLATFORM_V4]})
 
-    def test_a_and_aaaa_both_on_platform_pass(self, no_authoritative):
+    def test_a_and_aaaa_both_on_platform_pass(self):
         self._check(
             "example.com",
             {("example.com", "A"): [PLATFORM_V4], ("example.com", "AAAA"): [PLATFORM_V6]},
             platform={("freepod.eu", "A"): [PLATFORM_V4], ("freepod.eu", "AAAA"): [PLATFORM_V6]},
         )
 
-    def test_ipv4_only_passes_when_platform_is_dual_stack(self, no_authoritative):
+    def test_ipv4_only_passes_when_platform_is_dual_stack(self):
         self._check(
             "example.com",
             {("example.com", "A"): [PLATFORM_V4]},
             platform={("freepod.eu", "A"): [PLATFORM_V4], ("freepod.eu", "AAAA"): [PLATFORM_V6]},
         )
 
-    def test_ipv6_only_passes_when_on_platform(self, no_authoritative):
+    def test_ipv6_only_passes_when_on_platform(self):
         self._check(
             "example.com",
             {("example.com", "AAAA"): ["2001:DB8:0::1"]},
             platform={("freepod.eu", "A"): [PLATFORM_V4], ("freepod.eu", "AAAA"): [PLATFORM_V6]},
         )
 
-    def test_platform_reached_through_a_cname_chain(self, no_authoritative):
+    def test_platform_reached_through_a_cname_chain(self):
         """dev.freepod.eu is itself a CNAME; its addresses are what resolve
         returns after following it."""
         with patch(
-            "app.services.hostnames.dns.resolver.resolve",
+            RESOLVE,
             side_effect=_fake_dns({
                 ("dev.freepod.eu", "A"): [PLATFORM_V4],
                 ("example.com", "A"): [PLATFORM_V4],
@@ -503,15 +441,15 @@ class TestCheckAddressRecords:
         ):
             _check_dns_target("example.com", _settings(domain="dev.freepod.eu"))
 
-    def test_a_record_elsewhere_fails(self, no_authoritative):
+    def test_a_record_elsewhere_fails(self):
         with pytest.raises(HostnameException, match="not_resolving"):
             self._check("example.com", {("example.com", "A"): ["203.0.113.9"]})
 
-    def test_one_foreign_address_among_several_fails(self, no_authoritative):
+    def test_one_foreign_address_among_several_fails(self):
         with pytest.raises(HostnameException, match="not_resolving"):
             self._check("example.com", {("example.com", "A"): [PLATFORM_V4, "203.0.113.9"]})
 
-    def test_aaaa_elsewhere_fails_even_with_matching_a(self, no_authoritative):
+    def test_aaaa_elsewhere_fails_even_with_matching_a(self):
         """IPv6 clients (and Let's Encrypt, which prefers IPv6) would reach the
         foreign address, so a matching A record does not redeem it."""
         with pytest.raises(HostnameException, match="not_resolving"):
@@ -520,48 +458,36 @@ class TestCheckAddressRecords:
                 {("example.com", "A"): [PLATFORM_V4], ("example.com", "AAAA"): ["2001:db8::dead"]},
             )
 
-    def test_no_records_fails(self, no_authoritative):
+    def test_no_records_fails(self):
         with pytest.raises(HostnameException, match="not_resolving"):
             self._check("example.com", {})
 
-    def test_fails_when_platform_has_no_addresses(self, no_authoritative):
+    def test_fails_when_platform_has_no_addresses(self):
         with pytest.raises(HostnameException, match="not_resolving"):
             self._check("example.com", {("example.com", "A"): [PLATFORM_V4]}, platform={})
 
-    def test_cname_elsewhere_is_not_rescued_by_addresses(self, no_authoritative):
+    def test_cname_elsewhere_is_not_rescued_by_addresses(self):
         with pytest.raises(HostnameException, match="not_resolving"):
             self._check(
                 "www.example.com",
                 {("www.example.com", "CNAME"): ["kube.freepod.eu"], ("www.example.com", "A"): [PLATFORM_V4]},
             )
 
-    def test_cname_to_domain_passes_without_address_lookups(self, no_authoritative):
+    def test_cname_to_domain_passes_without_address_lookups(self):
         resolve = Mock(side_effect=_fake_dns({("www.example.com", "CNAME"): ["freepod.eu"]}))
-        with patch("app.services.hostnames.dns.resolver.resolve", resolve):
+        with patch(RESOLVE, resolve):
             _check_dns_target("www.example.com", _settings(domain="freepod.eu"))
         resolve.assert_called_once_with("www.example.com", "CNAME")
 
-    def test_timeout_on_address_lookup_fails(self, no_authoritative):
+    def test_timeout_on_address_lookup_fails(self):
         def resolve(name, rdtype):
             if rdtype == "AAAA":
-                raise dns.exception.Timeout
+                raise LookupFailed
             return _fake_dns({("example.com", "A"): [PLATFORM_V4]})(name, rdtype)
 
-        with patch("app.services.hostnames.dns.resolver.resolve", side_effect=resolve):
+        with patch(RESOLVE, side_effect=resolve):
             with pytest.raises(HostnameException, match="not_resolving"):
                 _check_dns_target("example.com", _settings(domain="freepod.eu"))
-
-    def test_both_names_queried_at_their_authoritative_servers(self):
-        customer, platform = Mock(), Mock()
-        customer.resolve.side_effect = _fake_dns({("example.com", "A"): [PLATFORM_V4]})
-        platform.resolve.side_effect = _fake_dns({("freepod.eu", "A"): [PLATFORM_V4]})
-        with patch(
-            "app.services.hostnames._authoritative_resolver",
-            side_effect=lambda name: platform if name == "freepod.eu" else customer,
-        ), patch("app.services.hostnames.dns.resolver.resolve") as module_resolve:
-            _check_dns_target("example.com", _settings(domain="freepod.eu"))
-        module_resolve.assert_not_called()
-        assert {c.args[0] for c in platform.resolve.call_args_list} == {"freepod.eu"}
 
 
 CLOUDFLARE_V4 = "104.21.48.1"
@@ -576,7 +502,7 @@ class TestCloudflareProxied:
     def _check(self, records: dict, *, handle="alice", fqdn="photos.example.com", **settings):
         platform = {("freepod.app", "A"): [PLATFORM_V4]}
         with patch(
-            "app.services.hostnames.dns.resolver.resolve",
+            RESOLVE,
             side_effect=_fake_dns({**platform, **records}),
         ):
             return _check_dns_target(
@@ -590,7 +516,7 @@ class TestCloudflareProxied:
             self._check(records, **kwargs)
         return exc_info.value
 
-    def test_proxied_with_ownership_record_is_accepted_as_cloudflare(self, no_authoritative):
+    def test_proxied_with_ownership_record_is_accepted_as_cloudflare(self):
         proxy = self._check({
             ("photos.example.com", "A"): [CLOUDFLARE_V4],
             ("photos.example.com", "AAAA"): [CLOUDFLARE_V6],
@@ -598,31 +524,31 @@ class TestCloudflareProxied:
         })
         assert proxy == "cloudflare"
 
-    def test_direct_records_report_no_proxy(self, no_authoritative):
+    def test_direct_records_report_no_proxy(self):
         assert self._check({("photos.example.com", "A"): [PLATFORM_V4]}) is None
 
-    def test_without_ownership_record_is_unverified(self, no_authoritative):
+    def test_without_ownership_record_is_unverified(self):
         exc = self._refusal({("photos.example.com", "A"): [CLOUDFLARE_V4]})
         assert exc.reason == "ownership_unverified"
         assert exc.proxy == "cloudflare"
 
-    def test_another_handle_in_the_record_is_unverified(self, no_authoritative):
+    def test_another_handle_in_the_record_is_unverified(self):
         exc = self._refusal({
             ("photos.example.com", "A"): [CLOUDFLARE_V4],
             OWNERSHIP: ["bob.freepod.app"],
         })
         assert exc.reason == "ownership_unverified"
 
-    def test_the_other_environments_record_is_unverified(self, no_authoritative):
+    def test_the_other_environments_record_is_unverified(self):
         exc = self._refusal(
             {("photos.example.com", "A"): [CLOUDFLARE_V4], OWNERSHIP: ["alice.freepod.app"]},
             tenant_domain="dev.freepod.app",
         )
         assert exc.reason == "ownership_unverified"
 
-    def test_record_names_the_environments_tenant_domain(self, no_authoritative):
+    def test_record_names_the_environments_tenant_domain(self):
         with patch(
-            "app.services.hostnames.dns.resolver.resolve",
+            RESOLVE,
             side_effect=_fake_dns({
                 ("dev.freepod.app", "A"): [PLATFORM_V4],
                 ("photos.example.com", "A"): [CLOUDFLARE_V4],
@@ -635,32 +561,32 @@ class TestCloudflareProxied:
                 handle="alice",
             ) == "cloudflare"
 
-    def test_record_is_matched_case_insensitively_with_a_trailing_dot(self, no_authoritative):
+    def test_record_is_matched_case_insensitively_with_a_trailing_dot(self):
         assert self._check({
             ("photos.example.com", "A"): [CLOUDFLARE_V4],
             OWNERSHIP: ["Alice.Freepod.App."],
         }) == "cloudflare"
 
-    def test_one_matching_record_among_several(self, no_authoritative):
+    def test_one_matching_record_among_several(self):
         assert self._check({
             ("photos.example.com", "A"): [CLOUDFLARE_V4],
             OWNERSHIP: ["v=spf1 -all", "alice.freepod.app"],
         }) == "cloudflare"
 
-    def test_a_record_split_into_strings_is_joined(self, no_authoritative):
+    def test_a_record_split_into_strings_is_joined(self):
         assert self._check({
             ("photos.example.com", "A"): [CLOUDFLARE_V4],
             OWNERSHIP: ['"alice." "freepod.app"'],
         }) == "cloudflare"
 
-    def test_no_handle_is_unverified(self, no_authoritative):
+    def test_no_handle_is_unverified(self):
         exc = self._refusal(
             {("photos.example.com", "A"): [CLOUDFLARE_V4], OWNERSHIP: ["alice.freepod.app"]},
             handle=None,
         )
         assert exc.reason == "ownership_unverified"
 
-    def test_cloudflare_beside_a_foreign_address_is_not_resolving(self, no_authoritative):
+    def test_cloudflare_beside_a_foreign_address_is_not_resolving(self):
         exc = self._refusal({
             ("photos.example.com", "A"): [CLOUDFLARE_V4, "203.0.113.9"],
             OWNERSHIP: ["alice.freepod.app"],
@@ -668,7 +594,7 @@ class TestCloudflareProxied:
         assert exc.reason == "not_resolving"
         assert exc.proxy is None
 
-    def test_cloudflare_beside_the_platform_is_not_resolving(self, no_authoritative):
+    def test_cloudflare_beside_the_platform_is_not_resolving(self):
         exc = self._refusal({
             ("photos.example.com", "A"): [PLATFORM_V4],
             ("photos.example.com", "AAAA"): [CLOUDFLARE_V6],
@@ -676,37 +602,18 @@ class TestCloudflareProxied:
         })
         assert exc.reason == "not_resolving"
 
-    def test_direct_records_need_no_ownership_record(self, no_authoritative):
+    def test_direct_records_need_no_ownership_record(self):
         resolve = Mock(side_effect=_fake_dns({
             ("freepod.app", "A"): [PLATFORM_V4],
             ("example.com", "A"): [PLATFORM_V4],
         }))
-        with patch("app.services.hostnames.dns.resolver.resolve", resolve):
+        with patch(RESOLVE, resolve):
             _check_dns_target(
                 "example.com", _settings(domain="freepod.eu", tenant_domain="freepod.app"), handle="alice"
             )
         assert all(c.args[1] != "TXT" for c in resolve.call_args_list)
 
-    def test_ownership_record_read_from_the_authoritative_servers(self):
-        customer, platform = Mock(), Mock()
-        customer.resolve.side_effect = _fake_dns({
-            ("photos.example.com", "A"): [CLOUDFLARE_V4],
-            OWNERSHIP: ["alice.freepod.app"],
-        })
-        platform.resolve.side_effect = _fake_dns({("freepod.app", "A"): [PLATFORM_V4]})
-        with patch(
-            "app.services.hostnames._authoritative_resolver",
-            side_effect=lambda name: platform if name == "freepod.app" else customer,
-        ), patch("app.services.hostnames.dns.resolver.resolve") as module_resolve:
-            assert _check_dns_target(
-                "photos.example.com",
-                _settings(domain="freepod.eu", tenant_domain="freepod.app"),
-                handle="alice",
-            ) == "cloudflare"
-        module_resolve.assert_not_called()
-        assert ("_freepod.photos.example.com", "TXT") in {c.args for c in customer.resolve.call_args_list}
-
-    def test_cname_elsewhere_is_not_rescued_by_an_ownership_record(self, no_authoritative):
+    def test_cname_elsewhere_is_not_rescued_by_an_ownership_record(self):
         exc = self._refusal({
             ("photos.example.com", "CNAME"): ["photos.example.com.cdn.cloudflare.net"],
             OWNERSHIP: ["alice.freepod.app"],
@@ -858,10 +765,8 @@ class TestHostnameCheckEndpoint:
             lambda: _settings(domain="freepod.eu"),
         )
         with patch(
-            "app.services.hostnames._authoritative_resolver", return_value=None
-        ), patch(
-            "app.services.hostnames.dns.resolver.resolve",
-            side_effect=dns.resolver.NXDOMAIN("nope"),
+            RESOLVE,
+            return_value=[],
         ):
             resp = client.get("/api/hostnames/nxdomain.example.com")
         assert resp.status_code == 200
@@ -909,9 +814,7 @@ class TestHostnameCheckEndpoint:
             **{key: [v.format(handle=handle) for v in values] for key, values in records.items()},
         }
         with patch(
-            "app.services.hostnames._authoritative_resolver", return_value=None
-        ), patch(
-            "app.services.hostnames.dns.resolver.resolve", side_effect=_fake_dns(records),
+            RESOLVE, side_effect=_fake_dns(records),
         ):
             resp = client.get("/api/hostnames/photos.example.com")
         assert resp.status_code == 200
@@ -946,10 +849,8 @@ class TestHostnameCheckEndpoint:
             lambda: _settings(domain="freepod.eu"),
         )
         with patch(
-            "app.services.hostnames._authoritative_resolver", return_value=None
-        ), patch(
-            "app.services.hostnames.dns.resolver.resolve",
-            side_effect=dns.resolver.NXDOMAIN("nope"),
+            RESOLVE,
+            return_value=[],
         ):
             data = client.get("/api/hostnames/nxdomain.example.com").json()
         assert (data["proxy"], data["ownership_record"]) == (None, None)
@@ -1063,9 +964,7 @@ class TestHostnameCheckForDeployment:
             OWNERSHIP: ["owner.freepod.app"],
         }
         with patch(
-            "app.services.hostnames._authoritative_resolver", return_value=None
-        ), patch(
-            "app.services.hostnames.dns.resolver.resolve", side_effect=_fake_dns(records),
+            RESOLVE, side_effect=_fake_dns(records),
         ):
             data = client.get(f"/api/hostnames/photos.example.com?deployment={deployment.id}").json()
         assert (data["usable"], data["proxy"]) == (True, "cloudflare")

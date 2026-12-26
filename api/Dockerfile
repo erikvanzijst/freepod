@@ -14,7 +14,7 @@ COPY --from=kubectl /opt/bitnami/kubectl/bin/kubectl /usr/local/bin/kubectl
 COPY --from=helm /helm /usr/local/bin/helm
 
 RUN apt-get update -y && \
-    apt-get install -y --no-install-recommends postgresql-client procps jq yq
+    apt-get install -y --no-install-recommends postgresql-client procps jq yq unbound-host
 
 RUN pip install uv
 

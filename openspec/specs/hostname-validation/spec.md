@@ -51,9 +51,9 @@ The system MUST provide a hostname validation function `check_hostname_for_deplo
 ### Requirement: DNS check validates hostname points at the platform
 The **CNAME target** is the tenant domain, or `settings.domain` where no tenant domain is configured. It is what custom domains are told to point at.
 
-The DNS check MUST accept a custom hostname that reaches the platform in either of two ways: a CNAME record whose target is the CNAME target, or — the only form a domain apex can take, and what CNAME flattening, ALIAS and ANAME records answer with — A/AAAA records on the platform's own addresses. It MUST also accept, as **proxied through Cloudflare**, a hostname whose A/AAAA records are all Cloudflare's and that carries an ownership record (see *A proxied hostname is accepted, unverified, with an ownership record*). It MUST use the `dnspython` library.
+The DNS check MUST accept a custom hostname that reaches the platform in either of two ways: a CNAME record whose target is the CNAME target, or — the only form a domain apex can take, and what CNAME flattening, ALIAS and ANAME records answer with — A/AAAA records on the platform's own addresses. It MUST also accept, as **proxied through Cloudflare**, a hostname whose A/AAAA records are all Cloudflare's and that carries an ownership record (see *A proxied hostname is accepted, unverified, with an ownership record*).
 
-To avoid being misled by a recursive resolver's negative cache (a freshly created record would otherwise be masked by a previously cached "no record" answer until its TTL expires), every lookup MUST query the queried name's zone's authoritative nameservers directly when they can be determined, and MAY fall back to the default system resolver only when those nameservers cannot be determined or reached. A negative answer (NXDOMAIN or no records of the type) from an authoritative nameserver is final and MUST NOT be retried through the system resolver.
+Every lookup MUST be resolved by the check itself, following referrals from the root servers down to the queried name's authoritative nameservers. No lookup MAY go through the system resolver or any other recursive resolver, not even to find the zone or its nameservers, nor as a fallback: a recursive resolver asked for a record that does not exist yet caches its absence for the zone's negative TTL, and then hides the record from the rest of the platform, certificate issuance included, after the user creates it. The check MUST NOT keep an answer, or the absence of one, between runs. A negative answer (NXDOMAIN or no records of the type) from an authoritative nameserver is final.
 
 The check MUST first query the FQDN's CNAME record. When one exists, its target (trailing dot stripped, lowercased) MUST equal the CNAME target exactly, and the FQDN's addresses MUST NOT be consulted: a CNAME elsewhere is refused even when the name it leads to shares the platform's addresses.
 
@@ -65,9 +65,13 @@ The check MUST be skipped when `settings.domain` is an empty string, or when the
 - **WHEN** an earlier check found no record (a recursive resolver would cache that negative answer), the user then creates the correct CNAME or A/AAAA records, and the check runs again
 - **THEN** the check queries the zone's authoritative nameservers directly and passes, without waiting for the recursive resolver's negative cache TTL to expire
 
-#### Scenario: Authoritative nameservers unreachable falls back to system resolver
-- **WHEN** the FQDN zone's authoritative nameservers cannot be determined or reached (e.g. outbound DNS is restricted)
-- **THEN** the check falls back to the default system resolver, and a definitive resolver failure still raises `HostnameException(reason="not_resolving")`
+#### Scenario: Checking a missing record does not hide it from the platform
+- **WHEN** a check runs before the record exists, and the user then creates it
+- **THEN** the check has left no negative answer in the cluster's resolver, so certificate issuance sees the record at once
+
+#### Scenario: Nameservers unreachable
+- **WHEN** no nameserver gives a usable answer (e.g. outbound DNS is restricted)
+- **THEN** the check raises `HostnameException(reason="not_resolving")` without asking the system resolver
 
 #### Scenario: CNAME points exactly to domain
 - **WHEN** the FQDN has a CNAME record whose target equals the CNAME target (e.g. `"freepod.app"`)
