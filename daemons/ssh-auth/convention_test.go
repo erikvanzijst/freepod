@@ -17,7 +17,7 @@ import (
 // the resolver derives for the same deployment name. It is the only test in
 // either repository half that would fail if one side moved alone.
 //
-// Both session roots are checked. `helloworld` declares a volume root and
+// Both session roots are checked. `bookstack` declares a volume root and
 // `custom` an application-container one; the edge is deliberately ignorant of
 // that difference, so a Service that varied by session root would be a routing
 // bug this catches at build time.
@@ -40,9 +40,10 @@ func TestChartsRenderTheServiceNameTheResolverDerives(t *testing.T) {
 	}{
 		{
 			name:  "volume session root",
-			chart: "../../products/helloworld/chart",
+			chart: "../../products/bookstack/chart",
 			args: []string{
 				"--set-string", "caelus.ssh.platformPublicKey=" + platformKeyLine,
+				"--set", "image.tag=test",
 			},
 		},
 		{
