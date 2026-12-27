@@ -9,6 +9,9 @@
 # The subshell detaches it from this script, which execs into the CMD (sleep)
 # and would never reap it: as an orphan it goes to tini (init: true) instead.
 if [ "$(id -u)" = 0 ]; then
+    # /run survives a container restart, and a stale pid file whose PID another
+    # process holds at boot makes dockerd refuse to start.
+    rm -f /var/run/docker.pid /var/run/docker/containerd/containerd.pid
     (dockerd \
         --bip 10.210.0.1/16 \
         --default-address-pool base=10.211.0.0/16,size=24 \
