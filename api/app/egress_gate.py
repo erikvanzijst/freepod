@@ -23,13 +23,15 @@ CONTAINER_NAME = "caelus-egress-gate"
 # regardless of enableServiceLinks. Only a refused connect (status 1) counts,
 # and two in a row: a probe that times out or fails otherwise says nothing
 # about the policy, so it resets the count.
+# The probe timeout must outlast TCP's SYN retransmits (1s apart): the kernel often
+# ignores or rate-limits the reject of the first SYN and refuses a later one.
 GATE_SCRIPT = r"""
 set -u
 target="${KUBERNETES_SERVICE_HOST:?}/${KUBERNETES_SERVICE_PORT:?}"
 deadline=$((SECONDS + GATE_DEADLINE_SECONDS))
 refused=0
 while (( SECONDS < deadline )); do
-  timeout 0.5 bash -c "exec 3<>/dev/tcp/${target}" 2>/dev/null
+  timeout 5 bash -c "exec 3<>/dev/tcp/${target}" 2>/dev/null
   if (( $? == 1 )); then
     refused=$((refused + 1))
     if (( refused >= 2 )); then
