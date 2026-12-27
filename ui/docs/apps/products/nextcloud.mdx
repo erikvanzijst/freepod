@@ -57,6 +57,20 @@ With Sign in with Freepod, these applications can't sign in with your Freepod ac
 
 The password is shown only once. To stop an application syncing, delete its app password under **Devices & sessions**.
 
+## Joplin
+
+[Joplin](https://joplinapp.org/) syncs its notes to a folder in Nextcloud. It doesn't find that folder by itself: it needs the folder's full WebDAV address, and the folder must already exist.
+
+1. In Nextcloud **Files**, select **New → New folder** and create a folder named `Joplin`.
+2. Open **Files settings** at the bottom left and copy the URL under **WebDAV**. It looks like `https://<hostname>/remote.php/dav/files/<login>/`.
+3. Create an app password for Joplin, as described under [Calendar and contacts](#calendar-and-contacts).
+4. In Joplin, open **Synchronization** and set **Synchronization target** to **Nextcloud**.
+5. For **Nextcloud WebDAV URL**, paste the URL from step 2 and add `Joplin` to the end: `https://<hostname>/remote.php/dav/files/<login>/Joplin`.
+6. For **Nextcloud username** and **Nextcloud password**, enter the app password's **Login** and **Password**.
+7. Select **Check synchronization configuration**.
+
+See also [Joplin's Nextcloud guide](https://joplinapp.org/help/apps/sync/nextcloud/).
+
 ## File access
 
 [SFTP](../file-access.md) shows Nextcloud's data folder, read-only. To work with your files, use the Nextcloud apps or the web interface.
