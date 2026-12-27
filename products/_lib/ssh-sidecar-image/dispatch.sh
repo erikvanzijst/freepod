@@ -51,7 +51,7 @@ esac
 readonly session_kind
 
 serve_transfer() {
-    local root=$1 prefix=$2 start=$3
+    local root=$1 prefix=$2 start=$3 readonly=$4
     local args=()
 
     # Every path below is spelled as the chrooted process will resolve it, so
@@ -65,20 +65,15 @@ serve_transfer() {
     grep -q "^[^:]*:[^:]*:${EUID}:" "${root}/etc/passwd" \
         || die "file transfer cannot be served into this session root: its /etc/passwd has no entry for uid ${EUID}, the user the application runs as, so the transfer program cannot resolve the user it runs as. Add one to the image to copy files into it."
 
-    is_readonly "$start" && args+=(-R)
+    # The caller decides, never the mount: a volume session is read-only
+    # throughout its root, not only where the product's volume is mounted.
+    [[ $readonly == true ]] && args+=(-R)
     [[ -n $start ]] && args+=(-d "$start")
 
     exec chroot "$root" \
         "${prefix}${FREEPOD_SFTP_LOADER}" \
         --library-path "${prefix}${FREEPOD_SFTP_LIBPATH//:/:${prefix}}" \
         "${prefix}${FREEPOD_SFTP_SERVER}" "${args[@]}"
-}
-
-is_readonly() {
-    local opts
-    [[ -n $1 ]] || return 1
-    opts=$(findmnt -n -o OPTIONS --target "$1" 2>/dev/null) || return 1
-    [[ ,${opts}, == *,ro,* ]]
 }
 
 # --- banner ----------------------------------------------------------------
@@ -128,7 +123,7 @@ readonly is_platform_command
 # than left to surface as an execution failure.
 if [[ $session_kind == volume ]]; then
     if $is_transfer; then
-        serve_transfer "$FREEPOD_SESSION_JAIL" "$FREEPOD_SESSION_JAIL_PREFIX" "$session_path"
+        serve_transfer "$FREEPOD_SESSION_JAIL" "$FREEPOD_SESSION_JAIL_PREFIX" "$session_path" true
     fi
     if $is_platform_command; then
         die "this deployment's session is rooted at ${session_path}, a read-only view of its data, so '${verb}' is not served here. It offers file transfer and nothing else."
@@ -234,7 +229,7 @@ readonly app_root=/proc/$app_pid/root
 app_cwd=$(readlink "/proc/$app_pid/cwd" 2>/dev/null) || app_cwd=/
 
 if $is_transfer; then
-    serve_transfer "$app_root" /proc/self/fd/3 "$app_cwd"
+    serve_transfer "$app_root" /proc/self/fd/3 "$app_cwd" false
 fi
 
 # --- enter the application container ---------------------------------------

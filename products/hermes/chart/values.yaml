@@ -39,7 +39,7 @@ trustedProxies:
 
 # The SSH sidecar (products/_lib/ssh-sidecar-image), which serves /opt/data
 # over SFTP, read-only. A system value, pinned exactly.
-sshSidecarImage: ghcr.io/erikvanzijst/freepod/ssh-sidecar:0.5.2
+sshSidecarImage: ghcr.io/erikvanzijst/freepod/ssh-sidecar:0.5.3
 
 persistence:
   # Used when the plan sets no storage size.

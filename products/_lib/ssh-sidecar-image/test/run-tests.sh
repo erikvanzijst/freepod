@@ -796,6 +796,12 @@ expect_nonzero "a write into a volume session root is refused" "$rc"
 expect_missing "and nothing was created" "upload.txt" \
     "$(printf 'ls\nquit\n' | sftp "${SSH_OPTS[@]}" -i "$WORK/id" -P "$vport" "root@$vhost" 2>&1)"
 
+# A volume session is read-only throughout its root, not only in the mount.
+scp "${SSH_OPTS[@]}" -i "$WORK/id" -P "$vport" "$WORK/upload.txt" "root@$vhost:/.freepod/upload.txt" >/dev/null 2>&1
+expect_nonzero "a write outside the volume mount is refused" "$?"
+expect_eq "and nothing was created there" "ABSENT" \
+    "$(docker exec "$PREFIX-vol-side" sh -c '[ -e /srv/session/.freepod/upload.txt ] && echo PRESENT || echo ABSENT')"
+
 out=$(printf 'ls /etc\nls /..\nquit\n' | sftp "${SSH_OPTS[@]}" -i "$WORK/id" -P "$vport" "root@$vhost" 2>&1)
 expect_missing "the sidecar's own filesystem is not reachable" "postgresql" "$out"
 out=$(printf "get /etc/shadow $WORK/stolen\nquit\n" | sftp "${SSH_OPTS[@]}" -i "$WORK/id" -P "$vport" "root@$vhost" 2>&1)

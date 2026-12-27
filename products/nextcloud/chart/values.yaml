@@ -116,4 +116,4 @@ caelus:
   # name of the Secret holding OFFICE_JWT_SECRET.
   office: {}
 
-sshSidecarImage: ghcr.io/erikvanzijst/freepod/ssh-sidecar:0.5.2
+sshSidecarImage: ghcr.io/erikvanzijst/freepod/ssh-sidecar:0.5.3

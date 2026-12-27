@@ -111,4 +111,4 @@ caelus:
   vars: {}
   oidc: {}
 
-sshSidecarImage: ghcr.io/erikvanzijst/freepod/ssh-sidecar:0.5.2
+sshSidecarImage: ghcr.io/erikvanzijst/freepod/ssh-sidecar:0.5.3

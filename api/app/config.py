@@ -134,7 +134,7 @@ class CaelusSettings(BaseSettings):
     # The egress gate (app/egress_gate.py) holds every tenant pod until the
     # policy above is enforced. Any image with bash and coreutils' `timeout`
     # serves; the SSH sidecar's is reused because tenant nodes already hold it.
-    egress_gate_image: str = "ghcr.io/erikvanzijst/freepod/ssh-sidecar:0.5.2"
+    egress_gate_image: str = "ghcr.io/erikvanzijst/freepod/ssh-sidecar:0.5.3"
     egress_gate_deadline_seconds: int = 60
     # Where a stopped deployment's hostname is routed: this environment's API
     # Service, which answers with the parking page (parking-page). Empty
