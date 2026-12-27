@@ -30,7 +30,7 @@ resource "kubernetes_secret" "keycloak" {
     KC_DB          = "postgres"
     KC_DB_URL      = "jdbc:postgresql://${kubernetes_service.postgres.metadata[0].name}.${var.namespace}.svc.cluster.local:5432/keycloak"
     KC_DB_USERNAME = "keycloak"
-    KC_DB_PASSWORD = "keycloak"
+    KC_DB_PASSWORD = random_password.db.result
 
     # Creates the master-realm admin on an empty database only; ignored once
     # it exists.
@@ -40,6 +40,10 @@ resource "kubernetes_secret" "keycloak" {
 }
 
 resource "kubernetes_deployment" "keycloak" {
+  # A new database password must be applied to Postgres before Keycloak
+  # restarts with it.
+  depends_on = [kubernetes_deployment.postgres]
+
   metadata {
     name      = "keycloak"
     namespace = var.namespace
@@ -67,6 +71,9 @@ resource "kubernetes_deployment" "keycloak" {
       metadata {
         labels = {
           app = "keycloak"
+        }
+        annotations = {
+          "checksum/db-password" = sha256(random_password.db.result)
         }
       }
 
