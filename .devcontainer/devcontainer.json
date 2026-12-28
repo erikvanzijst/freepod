@@ -23,8 +23,8 @@
     "source=${localEnv:HOME}/.qwen,target=/home/vscode/.qwen,type=bind",
     "source=${localEnv:HOME}/.gemini,target=/home/vscode/.gemini,type=bind",
     "source=${localEnv:HOME}/.local/share/opencode,target=/home/vscode/.local/share/opencode,type=bind",
-    "source=${localEnv:HOME}/.codex,target=/home/vscode/.codex,type=bind",
     "source=./var/.claude,target=/home/vscode/.claude,type=bind",
+    "source=./var/.codex,target=/home/vscode/.codex,type=bind",
     "source=${localEnv:SSH_AUTH_SOCK},target=/ssh-agent,type=bind"
   ]
 }
