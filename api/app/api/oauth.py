@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import binascii
 import logging
+from collections import Counter
 from urllib.parse import parse_qsl, unquote_plus
 
 from fastapi import APIRouter, Depends, Request
@@ -29,6 +30,8 @@ router = APIRouter(tags=["oauth"])
 _NO_STORE = {"Cache-Control": "no-store", "Pragma": "no-cache"}
 _CHALLENGE = {"WWW-Authenticate": 'Basic realm="freepod"'}
 _NOT_AUTHENTICATED = "The client credential is not valid"
+# As app-auth's token endpoint allows; a real request is a few hundred bytes.
+_MAX_BODY_BYTES = 8192
 
 
 class _Refusal(Exception):
@@ -46,13 +49,23 @@ def _invalid_client(description: str = _NOT_AUTHENTICATED) -> _Refusal:
     return _Refusal(401, "invalid_client", description)
 
 
+async def _body(request: Request) -> bytes:
+    """The request body, refused as soon as it passes the limit: the client is
+    not authenticated yet."""
+    body = bytearray()
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > _MAX_BODY_BYTES:
+            raise _Refusal(400, "invalid_request", "The request body is too large")
+    return bytes(body)
+
+
 def _form(body: bytes) -> dict[str, str]:
     try:
         pairs = parse_qsl(body.decode("ascii"), keep_blank_values=True, strict_parsing=bool(body))
     except (UnicodeDecodeError, ValueError):
         raise _Refusal(400, "invalid_request", "The request body is not a form") from None
-    names = [name for name, _ in pairs]
-    repeated = sorted({n for n in names if names.count(n) > 1})
+    repeated = sorted(n for n, count in Counter(name for name, _ in pairs).items() if count > 1)
     if repeated:
         raise _Refusal(400, "invalid_request", f"Repeated parameter: {', '.join(repeated)}")
     return dict(pairs)
@@ -125,7 +138,7 @@ async def token(request: Request, session: Session = Depends(get_session)) -> JS
         content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
         if content_type != "application/x-www-form-urlencoded":
             raise _Refusal(400, "invalid_request", "The request body must be a form")
-        form = _form(await request.body())
+        form = _form(await _body(request))
         grant_type = form.get("grant_type")
         if not grant_type:
             raise _Refusal(400, "invalid_request", "grant_type is required")

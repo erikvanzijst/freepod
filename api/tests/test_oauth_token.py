@@ -3,16 +3,20 @@ access token (`deployment-token-endpoint`)."""
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import time
 from datetime import UTC, datetime
 from uuid import uuid4
 
+import httpx
 import jwt
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+from starlette.requests import Request
 
+from app.api import oauth
 from app.config import CaelusSettings
 from app.models import DeploymentORM, ProductORM, ProductTemplateVersionORM, UserORM
 from app.models.core import _utcnow
@@ -221,6 +225,35 @@ def test_no_credential_at_all(client):
 
 def test_a_json_body_is_refused(client):
     _assert_refused(client.post("/api/oauth/token", json={"grant_type": "client_credentials"}), 400, "invalid_request")
+
+
+def test_a_repeated_parameter_is_refused(client):
+    response = _post(client, {"grant_type": ["client_credentials", "password"], "client_id": "x"})
+    body = _assert_refused(response, 400, "invalid_request")
+    assert body["error_description"] == "Repeated parameter: grant_type"
+
+
+def test_the_body_may_be_as_large_as_the_limit(client, db_session):
+    deployment = _deployment(db_session)
+    form = {"client_id": str(deployment.id), "client_secret": _credential(deployment)}
+    used = len(str(httpx.QueryParams({"grant_type": "client_credentials", **form, "pad": ""})))
+    pad = oauth._MAX_BODY_BYTES - used
+
+    assert _by_body(client, deployment, pad="x" * pad).status_code == 200
+    _assert_refused(_by_body(client, deployment, pad="x" * (pad + 1)), 400, "invalid_request")
+
+
+def test_reading_stops_once_the_body_is_too_large():
+    received = 0
+
+    async def endless():
+        nonlocal received
+        received += 1024
+        return {"type": "http.request", "body": b"a" * 1024, "more_body": True}
+
+    with pytest.raises(oauth._Refusal):
+        asyncio.run(oauth._body(Request({"type": "http", "headers": []}, endless)))
+    assert received == oauth._MAX_BODY_BYTES + 1024
 
 
 @pytest.mark.parametrize(
