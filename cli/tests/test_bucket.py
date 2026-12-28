@@ -454,6 +454,35 @@ def test_a_symlink_inside_the_destination_cannot_carry_a_key_out(run, store, wor
     assert not (work / "outside" / "x.txt").exists()
 
 
+@pytest.mark.parametrize("prefixed", ["root", "path"])
+def test_an_extended_length_prefix_on_one_side_does_not_matter(work, monkeypatch, prefixed):
+    """Windows' realpath keeps the prefix now and then, on either path."""
+    realpath = os.path.realpath
+    root = work / "out"
+    chosen = root if prefixed == "root" else root / "a.txt"
+
+    def flaky(path, **kwargs):
+        real = realpath(path, **kwargs)
+        return "\\\\?\\" + real if Path(path) == chosen else real
+
+    monkeypatch.setattr(objects.os.path, "realpath", flaky)
+    assert objects.local_path(root, "a.txt") == root / "a.txt"
+
+
+@pytest.mark.parametrize(
+    "resolved, expected",
+    [
+        ("\\\\?\\C:\\out\\a.txt", "C:\\out\\a.txt"),
+        ("\\\\?\\UNC\\server\\share\\a.txt", "\\\\server\\share\\a.txt"),
+        ("C:\\out\\a.txt", "C:\\out\\a.txt"),
+        ("/out/a.txt", "/out/a.txt"),
+    ],
+)
+def test_the_extended_length_prefix_is_dropped(monkeypatch, resolved, expected):
+    monkeypatch.setattr(objects.os.path, "realpath", lambda path: resolved)
+    assert objects._real(Path("a.txt")) == expected
+
+
 def test_a_zero_length_folder_marker_becomes_a_folder(run, store, work):
     store.put("empty/", b"")
     store.put("full/f", b"x")

@@ -109,6 +109,20 @@ def require(bucket: Bucket, path: str, arg: str) -> Target:
     return target
 
 
+def _real(path: Path) -> str:
+    """`os.path.realpath`, always without Windows' extended-length prefix.
+
+    Windows' realpath keeps the prefix when a transient error stops it from
+    checking the shorter form, and `commonpath` then sees two drives.
+    """
+    real = os.path.realpath(path)
+    if real.startswith("\\\\?\\UNC\\"):
+        return "\\\\" + real[8:]
+    if real.startswith("\\\\?\\"):
+        return real[4:]
+    return real
+
+
 def local_path(root: Path, relative_key: str) -> Optional[Path]:
     """Where a key lands under `root`, or None when it would land outside it.
 
@@ -133,9 +147,8 @@ def local_path(root: Path, relative_key: str) -> Optional[Path]:
     if not parts:
         return None
     path = root.joinpath(*parts)
-    real_root = os.path.realpath(root)
-    real = os.path.realpath(path)
-    if os.path.commonpath([real_root, real]) != real_root:
+    real_root = _real(root)
+    if os.path.commonpath([real_root, _real(path)]) != real_root:
         return None
     return path
 
