@@ -10,7 +10,13 @@ from tests.conftest import client, db_session, user_client, USER_AUTH_HEADER
 from tests.conftest import create_free_plan_template, create_user
 from sqlmodel import select
 
-from app.models import DeploymentORM, DeploymentReconcileJobORM, UserORM
+from app.models import (
+    DeploymentORM,
+    DeploymentReconcileJobORM,
+    PlanORM,
+    ProductTemplateVersionORM,
+    UserORM,
+)
 from app.services.jobs import JobService
 
 
@@ -536,6 +542,31 @@ def _create_deployment_for_user(client, db_session, user_id, product_suffix=""):
     )
     assert dep_resp.status_code == 201
     return UUID(dep_resp.json()["deployment"]["id"])
+
+
+def test_a_deleted_product_cannot_be_deployed(client, db_session):
+    user_id = create_user(client, "deleted-product@example.com")["id"]
+    existing_id = _create_deployment_for_user(client, db_session, user_id)
+    _finish_create_job(db_session, existing_id)
+    template_id = db_session.get(DeploymentORM, existing_id).desired_template_id
+    product_id = db_session.get(ProductTemplateVersionORM, template_id).product_id
+    plan_template_id = db_session.exec(
+        select(PlanORM.template_id).where(PlanORM.product_id == product_id)
+    ).one()
+    assert client.delete(f"/api/products/{product_id}").status_code == 204
+
+    created = client.post(
+        f"/api/users/{user_id}/deployments",
+        json={"desired_template_id": template_id, "plan_template_id": plan_template_id},
+    )
+    updated = client.put(
+        f"/api/users/{user_id}/deployments/{existing_id}",
+        json={"desired_template_id": template_id},
+    )
+
+    assert (created.status_code, created.json()["detail"]) == (404, "Product not found")
+    assert updated.status_code == 200, updated.text
+    assert len(db_session.exec(select(DeploymentORM)).all()) == 1
 
 
 def test_list_deployments_excludes_deleted(client, db_session):

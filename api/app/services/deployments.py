@@ -385,6 +385,8 @@ def create_deployment(
     template = session.get(ProductTemplateVersionORM, payload.desired_template_id)
     if not template:
         raise NotFoundException("Template not found")
+    if template.product.deleted_at:
+        raise NotFoundException("Product not found")
 
     # The client must submit the product's current canonical template ID.
     # This acts as a CAS (Compare-And-Swap) guard: the client declares which
