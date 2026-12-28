@@ -18,9 +18,10 @@ named after its directory, at the image root (`/app-auth`, `/ssh-auth`, …).
 Every daemon directory under `daemons/` SHALL be included. Adding a daemon SHALL NOT
 need a new image, a new publishing step or a new registry package.
 
-The image SHALL contain the daemons' executables and the CA certificates they use to
-verify TLS, and nothing else: no shell, no package manager, no credential, key or
-tenant data. Its processes SHALL run as a non-root user.
+The image SHALL contain the daemons' executables, the CA certificates they use to verify
+TLS, the shared libraries that a daemon cannot be built without, and the records that
+identify those libraries, and nothing else: no shell, no package manager, no
+credential, key or tenant data. Its processes SHALL run as a non-root user.
 
 #### Scenario: Every daemon is in the image
 - **WHEN** a version of the image is built
@@ -29,8 +30,8 @@ tenant data. Its processes SHALL run as a non-root user.
 
 #### Scenario: Nothing beyond the daemons
 - **WHEN** the published image is inspected
-- **THEN** it contains the daemon executables and CA certificates only, with no shell,
-  no credential and no key
+- **THEN** it contains the daemon executables, CA certificates, and the shared libraries
+  with their package records only, with no shell, no credential and no key
 
 #### Scenario: Non-root
 - **WHEN** a consumer runs a daemon from the image without overriding the user
@@ -106,3 +107,24 @@ checked without editing CI.
 #### Scenario: A new daemon is checked
 - **WHEN** a new daemon directory is added under `daemons/`
 - **THEN** CI vets and tests it with no change to the workflow
+
+### Requirement: The image's libraries are visible to the image scan
+
+The image SHALL identify its operating system release, and the package and version of
+every shared library it contains, so that a vulnerability scan of the image reports on
+them.
+
+#### Scenario: A vulnerable library
+
+- **WHEN** a shared library in the image has a known vulnerability that its
+  distribution lists
+- **THEN** scanning the image reports it against that library's package and version
+
+### Requirement: A daemon loads only the libraries it needs
+
+A daemon that needs no shared library SHALL be a static executable, so that one daemon's
+libraries never become part of another's process.
+
+#### Scenario: Other daemons load no library
+- **WHEN** a daemon that needs no shared library is inspected
+- **THEN** it is a static executable

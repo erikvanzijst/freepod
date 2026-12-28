@@ -37,7 +37,7 @@
   - there is no shell;
   - a Trivy scan lists `librbd1` and `librados2` with their versions;
   - every copied library belongs to a package in the records.
-- [ ] 2.4 Update the docs:
+- [x] 2.4 Update the docs:
   - `daemons/volume-exporter/README.md`: configuration, running it by hand, and
     "Upgrading Ceph" per design D5;
   - `daemons/README.md`: the image's contents, and a link to those steps;
@@ -73,10 +73,10 @@
 - [x] 4.1 Write `howto/ceph-upgrade.md` and link it from the README and the storage
   runbook, per design D5. Verify that it names both Dockerfiles and the image variable,
   and that all three exist.
-- [ ] 4.2 After a day of clean refreshes on dev and prod, confirm that nothing else logs
+- [x] 4.2 After a day of clean refreshes on dev and prod, confirm that nothing else logs
   in to the dashboard. Then disable the module, purge the package, and remove the role,
   playbook, vault entries and runbook section. Verify that the port is closed on every
   storage host, that Ceph's Prometheus metrics still arrive, that the cluster is healthy,
   and that a full playbook run doesn't bring the dashboard back.
-- [ ] 4.3 Remove the `ceph_dashboard_*` values from `secrets.auto.tfvars`. Verify that dev
+- [x] 4.3 Remove the `ceph_dashboard_*` values from `secrets.auto.tfvars`. Verify that dev
   and prod plans are clean, with no warnings about undeclared variables.

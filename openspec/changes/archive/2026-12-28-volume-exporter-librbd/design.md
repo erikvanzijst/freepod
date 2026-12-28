@@ -3,7 +3,7 @@
 ## Context
 
 See `proposal.md` for the motivation. This replaces decisions D1 and D3 of
-[meter-volume-storage](../archive/2026-12-20-meter-volume-storage/design.md), which chose
+[meter-volume-storage](../2026-12-20-meter-volume-storage/design.md), which chose
 the dashboard to keep Ceph's libraries out of the shared image. The dashboard's side
 effect wasn't known then.
 

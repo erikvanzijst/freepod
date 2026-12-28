@@ -8,7 +8,7 @@ namespace (`tf/app/caelus/volume-exporter.tf`).
 
 Spec: [volume-size-exporter](../../openspec/specs/volume-size-exporter/spec.md),
 [volume-storage-usage](../../openspec/specs/volume-storage-usage/spec.md) ·
-Rationale: [volume-exporter-librbd](../../openspec/changes/volume-exporter-librbd/design.md),
+Rationale: [volume-exporter-librbd](../../openspec/changes/archive/2026-12-28-volume-exporter-librbd/design.md),
 [meter-volume-storage](../../openspec/changes/archive/2026-12-20-meter-volume-storage/design.md)
 
 ## How it reads the pool
