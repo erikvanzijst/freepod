@@ -9,7 +9,8 @@
 # Two consequences of running two, each a trap otherwise: server connections
 # multiply by instance count, so `default_pool_size x 2` is what lands on the
 # server's `max_connections`; and every client-side limit is per instance, so
-# `max_user_connections = 25` permits 50 fleet-wide.
+# `max_user_connections = 25` and `max_user_client_connections = 50` permit 50
+# and 100 fleet-wide.
 
 resource "kubernetes_config_map" "tenant_pooler" {
   metadata {
@@ -48,11 +49,20 @@ resource "kubernetes_config_map" "tenant_pooler" {
       # PgBouncer >= 1.21. Without it, every driver that prepares statements by
       # default fails at runtime with a confusing error.
       max_prepared_statements = 100
-      max_client_conn = 500
+
+      # max_user_client_connections caps each tenant's logged-in clients, per
+      # instance; max_client_conn is the ceiling all tenants share. At that
+      # ceiling the pooler stays well inside its memory limit.
+      max_client_conn = 2000
+      max_user_client_connections = 50
       default_pool_size = 3
       max_db_connections = 5
       max_user_connections = 25
       server_idle_timeout = 60
+
+      # Drop a connection that has not logged in within this many seconds
+      # (default 60).
+      client_login_timeout = 15
 
       # Sent by libpq and JDBC on connect; harmless, and fatal to the
       # connection if the pooler refuses to ignore them.
