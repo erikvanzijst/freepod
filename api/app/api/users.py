@@ -1026,6 +1026,7 @@ async def get_deployment_log(
     target = log_service.resolve_target(
         session, deployment_id=deployment_id, user_id=user_id, release_number=release
     )
+    session.close()
 
     client = LokiQueryClient.from_settings(settings)
     try:
@@ -1151,6 +1152,7 @@ async def get_deployment_http_log(
     requested_tail = min(tail or settings.log_tail_lines, settings.log_max_tail_lines)
 
     target = http_logs.resolve_target(session, deployment_id=deployment_id, user_id=user_id)
+    session.close()
     source = http_logs.log_source(target)
 
     client = LokiQueryClient.from_settings(settings)
