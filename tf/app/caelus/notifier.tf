@@ -116,6 +116,11 @@ resource "kubernetes_deployment" "notifier" {
             value = "no-reply@freepod.eu"
           }
 
+          env {
+            name  = "NOTIFIER_PUBLIC_URL"
+            value = "https://${var.domain}"
+          }
+
           env_from {
             secret_ref {
               name = kubernetes_secret.notifier.metadata[0].name

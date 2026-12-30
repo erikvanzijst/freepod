@@ -1,5 +1,5 @@
 import { requestBlob, requestForm, requestJson, requestMultipart } from './client'
-import type { Feedback, FeedbackList, FeedbackState, FeedbackSubmission, FeedbackTopic } from './types'
+import type { Feedback, FeedbackList, FeedbackState, FeedbackSubmission, FeedbackTopic, UnsubscribeState } from './types'
 import type { AccessEntry, AccessList, Delegations, Deployment, DeploymentCreateResponse, DeploymentDatabase, GitConnection, GitHubConnectStart, GitHubInstallation, HostnameCheckResult, Plan, PlanTemplatePayload, PlanTemplateVersion, Product, ProductListing, ProductRelease, ProductTemplate, ProductVisibility, SftpCredentials, SshKey, Handle, TosAcceptance, UsageQuery, UsageReport, User, VarWrite } from './types'
 
 export function getMe() {
@@ -392,4 +392,16 @@ export function getFeedbackScreenshot(id: number) {
 
 export function setFeedbackResolved(id: number, resolved: boolean) {
   return requestJson<Feedback>(`/feedback/${id}`, { method: 'PATCH', body: JSON.stringify({ resolved }) })
+}
+
+/** What the unsubscribe link of a sent email stands for. Needs no session. */
+export function getUnsubscribe(id: string) {
+  return requestJson<UnsubscribeState>(`/unsubscribe/${encodeURIComponent(id)}`)
+}
+
+export function setUnsubscribed(id: string, unsubscribed: boolean) {
+  return requestJson<UnsubscribeState>(`/unsubscribe/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify({ unsubscribed }),
+  })
 }

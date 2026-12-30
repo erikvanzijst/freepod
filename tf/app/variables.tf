@@ -331,7 +331,7 @@ variable "ssh_resolver_image" {
 variable "notifier_image" {
   description = "Daemons image (daemons/) that the notifier runs from, pinned to an immutable version"
   type        = string
-  default     = "ghcr.io/erikvanzijst/freepod/daemons:0.13.0"
+  default     = "ghcr.io/erikvanzijst/freepod/daemons:0.27.0"
 }
 
 variable "bucket_exporter_image" {

@@ -67,6 +67,9 @@
               <strong style="color:#6B7488;">Freepod</strong> — private, EU-hosted apps,
               free of ads, tracking and lock-in.<br/>
               {{.Reason}}
+{{- if .UnsubscribeURL}}<br/>
+              <a href="{{.UnsubscribeURL}}" style="color:#8A93A8;">Unsubscribe from these emails</a>
+{{- end}}
             </td>
           </tr>
         </table>

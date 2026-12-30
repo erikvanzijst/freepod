@@ -494,3 +494,9 @@ export interface Feedback {
   resolved_by: number | null
   resolved_by_email: string | null
 }
+
+export interface UnsubscribeState {
+  /** When these emails are sent, completing "We email you ...". */
+  description: string
+  unsubscribed: boolean
+}

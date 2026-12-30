@@ -331,7 +331,9 @@ This repository is a monorepo with:
   (`app.services.notifications.md`). `daemons/notifier` is the only sender: it
   wakes on the table's LISTEN channel, renders Freepod's mail layout, and
   records each row as `sent`, `failed` or `suppressed`. Producer roles get
-  INSERT on the producer columns only; `origin` is the inserting role. Spec:
+  INSERT on the producer columns only; `origin` is the inserting role. The
+  notifier also adds the unsubscribe link, to kinds marked `unsubscribable`,
+  and skips recipients who used it. Spec:
   [notification-outbox](openspec/specs/notification-outbox/spec.md),
   [notification-sender](openspec/specs/notification-sender/spec.md)
 - **Feedback is sent from the page and triaged in Admin.** One Feedback tab,
@@ -439,7 +441,8 @@ For details, see `tf/README.md`, `tf/app/README.md`, `tf/deps/README.md`.
   registry-token` are intentionally CLI-only and require no REST equivalent.
   Conversely, feedback (`/api/feedback`) is intentionally REST- and UI-only:
   it is sent from a page and triaged by reading screenshots, neither of which
-  has a terminal form; its rules live in `app/services/feedback.py`.
+  has a terminal form; its rules live in `app/services/feedback.py`. So is
+  `/api/unsubscribe`, which serves the link in an email.
   These are operator and build tooling rather than tenant-facing surface —
   `catalog apply` is invoked by an init container during rollout, `lint` runs in
   CI with no database, the workers are processes rather than requests,

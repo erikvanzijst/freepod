@@ -64,6 +64,23 @@ func TestNoActionNoButton(t *testing.T) {
 	}
 }
 
+func TestUnsubscribeLinkIsInTheFooter(t *testing.T) {
+	m := full()
+	text, html := mustRender(t, m)
+	if strings.Contains(text+html, "Unsubscribe") {
+		t.Fatalf("unsubscribe link without a URL:\n%s", html)
+	}
+	m.UnsubscribeURL = "https://freepod.eu/unsubscribe/42"
+	text, html = mustRender(t, m)
+	reason, link := strings.Index(html, m.Reason), strings.Index(html, `<a href="https://freepod.eu/unsubscribe/42"`)
+	if reason < 0 || link < reason {
+		t.Fatalf("no unsubscribe link after the reason:\n%s", html)
+	}
+	if !strings.HasSuffix(text, m.Reason+"\nUnsubscribe from these emails: https://freepod.eu/unsubscribe/42\n") {
+		t.Fatalf("text part: %q", text)
+	}
+}
+
 func TestLayoutCommentsStayOutOfTheMail(t *testing.T) {
 	_, html := mustRender(t, full())
 	if strings.Contains(html, "<!--") || strings.Contains(html, "Keycloak") {

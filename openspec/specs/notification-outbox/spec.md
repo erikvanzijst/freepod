@@ -50,7 +50,7 @@ A notification SHALL hold a subject, a Markdown body and the reason the recipien
 
 ### Requirement: Every notification has a known kind
 
-A notification SHALL name its kind, such as `access.invitation`, from a list of kinds kept in the database. Each kind SHALL record whether recipients could unsubscribe from it. A notification of a kind not on the list SHALL be refused.
+A notification SHALL name its kind, such as `access.invitation`, from a list of kinds kept in the database. Each kind SHALL record whether recipients can unsubscribe from it and, if so, a description of when it is sent. A notification of a kind not on the list SHALL be refused.
 
 #### Scenario: Misspelled kind
 
@@ -61,6 +61,30 @@ A notification SHALL name its kind, such as `access.invitation`, from a list of 
 
 - **WHEN** the outbox is created
 - **THEN** the kinds `access.invitation` and `database.quota` exist, neither unsubscribable
+
+### Requirement: Recipients can unsubscribe from a kind
+
+An unsubscribe link SHALL hold the id of the notification it was sent with, which stands for that notification's user recipient and kind. Whoever holds the link SHALL be able, without signing in, to unsubscribe that user from the kind and to undo it. Opening the link SHALL NOT change anything, because mail scanners open links, and SHALL NOT reveal the recipient or the notification's content.
+
+#### Scenario: Unsubscribing
+
+- **WHEN** a recipient opens the link in an `access.invitation_accepted` email and confirms
+- **THEN** that user gets no more emails of that kind, and still gets those of every other kind
+
+#### Scenario: Mail scanner
+
+- **WHEN** a mail scanner opens the link
+- **THEN** the recipient stays subscribed
+
+#### Scenario: Not an unsubscribe link
+
+- **WHEN** the id doesn't exist, or belongs to a notification that was sent to a bare address or whose kind is not unsubscribable
+- **THEN** it is answered as not found
+
+#### Scenario: Changing their mind
+
+- **WHEN** an unsubscribed recipient opens the link and turns the emails back on
+- **THEN** later notifications of that kind are sent to them again
 
 ### Requirement: The database records the origin
 

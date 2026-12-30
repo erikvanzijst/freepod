@@ -26,6 +26,8 @@ type message struct {
 	ActionLabel string
 	ActionURL   string
 	Reason      string
+	// Set by the sender, for a kind its recipient may unsubscribe from.
+	UnsubscribeURL string
 }
 
 //go:embed layout.html
@@ -82,11 +84,12 @@ func render(m message) (string, string, error) {
 	}
 	var html bytes.Buffer
 	err := layout.Execute(&html, map[string]any{
-		"Heading":     heading,
-		"Body":        template.HTML(body.String()),
-		"ActionLabel": m.ActionLabel,
-		"ActionURL":   m.ActionURL,
-		"Reason":      m.Reason,
+		"Heading":        heading,
+		"Body":           template.HTML(body.String()),
+		"ActionLabel":    m.ActionLabel,
+		"ActionURL":      m.ActionURL,
+		"Reason":         m.Reason,
+		"UnsubscribeURL": m.UnsubscribeURL,
 	})
 	if err != nil {
 		return "", "", err
@@ -291,6 +294,10 @@ func plainText(heading, body string, m message) string {
 	if m.ActionURL != "" {
 		parts = append(parts, m.ActionLabel+": "+m.ActionURL)
 	}
-	parts = append(parts, "-- \n"+m.Reason)
+	footer := "-- \n" + m.Reason
+	if m.UnsubscribeURL != "" {
+		footer += "\nUnsubscribe from these emails: " + m.UnsubscribeURL
+	}
+	parts = append(parts, footer)
 	return strings.Join(parts, "\n\n") + "\n"
 }

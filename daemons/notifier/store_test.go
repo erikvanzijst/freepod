@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -128,6 +129,11 @@ func (f *fixture) user(email string) int {
 // returns its id.
 func (f *fixture) queue(recipient any) string {
 	f.t.Helper()
+	return f.queueKind("access.invitation", recipient)
+}
+
+func (f *fixture) queueKind(kind string, recipient any) string {
+	f.t.Helper()
 	column := "recipient_email"
 	if _, ok := recipient.(int); ok {
 		column = "recipient_user_id"
@@ -135,7 +141,7 @@ func (f *fixture) queue(recipient any) string {
 	var id string
 	if err := f.admin.QueryRow(context.Background(), `
 		INSERT INTO notification_outbox (kind, `+column+`, subject, body, reason)
-		VALUES ('access.invitation', $1, 'Subject', 'Body', 'Reason') RETURNING id::text`, recipient,
+		VALUES ($1, $2, 'Subject', 'Body', 'Reason') RETURNING id::text`, kind, recipient,
 	).Scan(&id); err != nil {
 		f.t.Fatal(err)
 	}
@@ -161,7 +167,7 @@ func (f *fixture) outcome(id string) outcome {
 }
 
 func (f *fixture) sender(transport deliverer) *sender {
-	s := &sender{pool: f.role, retryPause: time.Millisecond, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	s := &sender{pool: f.role, publicURL: "https://freepod.test", retryPause: time.Millisecond, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	if transport != nil {
 		s.transport = transport
 	}
@@ -174,6 +180,7 @@ type fakeTransport struct {
 	fail      int
 	calls     int
 	delivered []string
+	messages  []message
 	block     chan struct{}
 }
 
@@ -189,6 +196,7 @@ func (f *fakeTransport) deliver(id, to string, m message) error {
 		return errors.New("451 try again later")
 	}
 	f.delivered = append(f.delivered, to)
+	f.messages = append(f.messages, m)
 	return nil
 }
 
@@ -266,6 +274,49 @@ func TestNoRelaySuppresses(t *testing.T) {
 	}
 	if o := f.outcome(id); o != (outcome{state: "suppressed"}) {
 		t.Fatalf("outcome %+v", o)
+	}
+}
+
+func TestOnlyAnUnsubscribableKindToAUserCarriesALink(t *testing.T) {
+	f := newFixture(t)
+	user := f.user("ana-" + f.unique + "@notifier.test")
+	id := f.queueKind("admin.account_created", user)
+	f.queueKind("admin.account_created", "b@notifier.test")
+	f.queue(user)
+	tr := &fakeTransport{}
+	if err := f.sender(tr).sweep(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var links []string
+	for _, m := range tr.messages {
+		links = append(links, m.UnsubscribeURL)
+	}
+	if want := []string{"https://freepod.test/unsubscribe/" + id, "", ""}; !slices.Equal(links, want) {
+		t.Fatalf("links %q, want %q", links, want)
+	}
+}
+
+func TestAnUnsubscribedKindIsSuppressed(t *testing.T) {
+	f := newFixture(t)
+	ana, ben := f.user("ana-"+f.unique+"@notifier.test"), f.user("ben-"+f.unique+"@notifier.test")
+	f.exec(`INSERT INTO notification_optout (user_id, kind)
+		VALUES ($1, 'admin.account_created'), ($1, 'access.invitation')`, ana)
+	silenced := f.queueKind("admin.account_created", ana)
+	sent := []string{
+		f.queueKind("admin.account_created", ben),
+		f.queueKind("admin.deployment_created", ana),
+		f.queue(ana), // not unsubscribable, so an opt-out from it is ignored
+	}
+	if err := f.sender(&fakeTransport{}).sweep(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if o := f.outcome(silenced); o != (outcome{state: "suppressed"}) {
+		t.Fatalf("outcome %+v", o)
+	}
+	for _, id := range sent {
+		if o := f.outcome(id); o.state != "sent" {
+			t.Fatalf("%s: %+v", id, o)
+		}
 	}
 }
 

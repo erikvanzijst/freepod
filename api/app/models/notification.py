@@ -40,9 +40,38 @@ class NotificationKindORM(SQLModel, table=True):
     """A kind of notification that may be queued, seeded by migrations."""
 
     __tablename__ = "notification_kind"
+    __table_args__ = (
+        CheckConstraint(
+            "NOT unsubscribable OR description IS NOT NULL", name="ck_notification_kind_described"
+        ),
+    )
 
     kind: str = Field(sa_column=Column(Text(), primary_key=True))
     unsubscribable: bool = Field(sa_column=Column(Boolean(), nullable=False))
+    # Completes "We email you ..." on the unsubscribe page.
+    description: str | None = Field(default=None, sa_column=Column(Text(), nullable=True))
+
+
+class NotificationOptoutORM(SQLModel, table=True):
+    """A user who unsubscribed from a kind of notification."""
+
+    __tablename__ = "notification_optout"
+
+    user_id: int = Field(
+        sa_column=Column(Integer, ForeignKey("user.id", ondelete="CASCADE"), primary_key=True)
+    )
+    kind: str = Field(
+        sa_column=Column(Text(), ForeignKey("notification_kind.kind", ondelete="CASCADE"), primary_key=True)
+    )
+
+
+class UnsubscribeRead(SQLModel):
+    description: str
+    unsubscribed: bool
+
+
+class UnsubscribeUpdate(SQLModel):
+    unsubscribed: bool
 
 
 class NotificationORM(SQLModel, table=True):

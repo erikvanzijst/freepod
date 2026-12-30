@@ -40,6 +40,11 @@ func run(log *slog.Logger) error {
 		log.Warn("no relay configured (NOTIFIER_SMTP_HOST, NOTIFIER_SMTP_FROM): every notification will be suppressed")
 	}
 
+	publicURL := os.Getenv("NOTIFIER_PUBLIC_URL")
+	if transport != nil && publicURL == "" {
+		return fmt.Errorf("missing configuration: NOTIFIER_PUBLIC_URL")
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
@@ -49,7 +54,7 @@ func run(log *slog.Logger) error {
 	}
 	defer pool.Close()
 
-	s := &sender{pool: pool, retryPause: 2 * time.Second, log: log}
+	s := &sender{pool: pool, publicURL: publicURL, retryPause: 2 * time.Second, log: log}
 	if transport != nil {
 		s.transport = transport
 	}

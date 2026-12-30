@@ -1,9 +1,9 @@
 -- The notifier's database role, applied on every rollout.
 --
 -- The notifier delivers what platform services queued in notification_outbox
--- (daemons/notifier). It reads queued rows and the address of a user
--- recipient, and records how each delivery ended; it cannot queue, delete or
--- read anything else.
+-- (daemons/notifier). It reads queued rows, the address of a user recipient and
+-- what they unsubscribed from, and records how each delivery ended; it cannot
+-- queue, delete or read anything else.
 --
 -- Idempotent and run *after* `alembic upgrade head`, like app-auth-bootstrap.sql.
 --
@@ -45,5 +45,6 @@ GRANT SELECT ON TABLE notification_outbox TO caelus_notifier;
 -- Also what lets it lock a row with FOR UPDATE.
 GRANT UPDATE (state, attempts, last_attempt_at, sent_at, error) ON TABLE notification_outbox TO caelus_notifier;
 GRANT SELECT (id, email) ON TABLE "user" TO caelus_notifier;
+GRANT SELECT ON TABLE notification_kind, notification_optout TO caelus_notifier;
 
 COMMIT;

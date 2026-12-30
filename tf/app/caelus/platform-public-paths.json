@@ -15,5 +15,6 @@
   "^/api/plans/[0-9]+/templates/?$",
   "^/api/cname-target/?$",
   "^/api/ssh/?$",
+  "^/api/unsubscribe/[a-z0-9-]+/?$",
   "^/api/static/.*"
 ]

@@ -8,6 +8,7 @@ import LegalDoc from './pages/LegalDoc'
 import DevLanding from './pages/DevLanding'
 import AppPage from './pages/AppPage'
 import AppsGallery from './pages/AppsGallery'
+import Unsubscribe from './pages/Unsubscribe'
 import ScrollToTop from './components/ScrollToTop'
 import { FeedbackProvider } from './components/feedback/FeedbackProvider'
 import { AuthProvider, useAuth } from './state/AuthContext'
@@ -93,7 +94,8 @@ function SignInFirst() {
  * visitors and the provisioning dashboard to signed-in users. Legal documents
  * live at /legal/:slug and render bare (outside the AppShell/landing chrome) so
  * they print cleanly and stay reachable whether or not the visitor is signed in.
- * The developer landing page at /dev is public in the same way.
+ * The developer landing page at /dev is public in the same way, and so is
+ * /unsubscribe/:id, which emails link to.
  */
 function AuthedApp() {
   const { user, loading } = useAuth()
@@ -107,6 +109,7 @@ function AuthedApp() {
       <Route path="/dev" element={<DevLanding />} />
       <Route path="/apps" element={<AppsGallery />} />
       <Route path="/apps/:slug" element={<AppPage />} />
+      <Route path="/unsubscribe/:id" element={<Unsubscribe />} />
       {user ? (
         <Route element={<AppShellLayout />}>
           <Route path="/" element={<Dashboard />} />

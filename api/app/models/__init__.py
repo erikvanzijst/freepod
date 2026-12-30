@@ -180,8 +180,11 @@ from app.models.app_auth import (  # noqa: F401,E402
 
 from app.models.notification import (  # noqa: F401,E402
     NotificationKindORM,
+    NotificationOptoutORM,
     NotificationORM,
     NotificationState,
+    UnsubscribeRead,
+    UnsubscribeUpdate,
 )
 
 from app.models.feedback import (  # noqa: F401,E402

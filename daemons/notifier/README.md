@@ -15,6 +15,7 @@ Spec: [notification-outbox](../../openspec/specs/notification-outbox/spec.md),
 | `NOTIFIER_DATABASE_URL` | Platform database, as `caelus_notifier` ([bootstrap](../../tf/app/caelus/notifier-bootstrap.sql)) |
 | `NOTIFIER_SMTP_HOST`, `NOTIFIER_SMTP_PORT` | The relay; port defaults to 25 |
 | `NOTIFIER_SMTP_FROM` | Sender address, and the domain of each `Message-ID` |
+| `NOTIFIER_PUBLIC_URL` | The platform's URL, for unsubscribe links; required with a relay |
 
 Without a host or sender address every notification is marked `suppressed`.
 
@@ -25,6 +26,11 @@ interpolated value as Markdown (backslash before each ASCII punctuation
 character, as `app.services.notifications.md` does); the body's own links stay
 links. The body is CommonMark plus GitHub-style tables. A new kind is a row in
 `notification_kind`, added by a migration.
+
+A kind with `unsubscribable` set gets an unsubscribe link in the footer when it
+is sent to a user, and is `suppressed` for a user who unsubscribed. Producers do
+nothing for it. Its `description` completes the unsubscribe page's sentence
+"We email you ...", such as `when someone creates an account`.
 
 ## Requeueing
 

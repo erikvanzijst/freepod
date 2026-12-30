@@ -66,6 +66,15 @@ When the sender has no relay configured, it SHALL mark each pending notification
 - **WHEN** a notification is queued in an environment whose sender has no relay configured
 - **THEN** it becomes `suppressed` and nothing is sent
 
+### Requirement: Unsubscribed recipients are skipped
+
+The sender SHALL mark a notification `suppressed` without attempting delivery when its kind is unsubscribable and its user recipient has unsubscribed from that kind, also when they did so after it was queued. It SHALL ignore an opt-out from a kind that is not unsubscribable.
+
+#### Scenario: Unsubscribed
+
+- **WHEN** a notification of an unsubscribable kind is queued for a user who unsubscribed from it
+- **THEN** it becomes `suppressed` and nothing is sent
+
 ### Requirement: An unreachable recipient fails
 
 A notification addressed to a user whose record holds no email address SHALL be marked `failed` without a delivery attempt, saying so.
@@ -77,7 +86,7 @@ A notification addressed to a user whose record holds no email address SHALL be 
 
 ### Requirement: The sender owns the layout
 
-Every email SHALL be sent from the platform's configured sender address in Freepod's branded layout: the heading, or the subject when there is none, then the rendered body, then the action as a button when there is one, then a footer with the notification's reason. Each email SHALL carry a plain-text part with the same content.
+Every email SHALL be sent from the platform's configured sender address in Freepod's branded layout: the heading, or the subject when there is none, then the rendered body, then the action as a button when there is one, then a footer with the notification's reason. When the kind is unsubscribable and the recipient is a user, the footer SHALL also hold an unsubscribe link. Each email SHALL carry a plain-text part with the same content.
 
 #### Scenario: Full notification
 

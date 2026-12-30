@@ -4,17 +4,29 @@ The API does not deliver mail: it queues a row in the caller's transaction and
 `daemons/notifier/` renders and sends it. The body is Markdown, so every value
 a producer interpolates goes through `md` first; the producer's own links stay
 links.
+
+The notifier adds an unsubscribe link to every kind that allows it, and skips
+recipients who used it; producers need not know. The link holds the
+notification's random id, which stands for its recipient and kind.
 """
 
 from __future__ import annotations
 
 import string
 from dataclasses import dataclass
+from uuid import UUID
 
+from sqlalchemy import delete
 from sqlalchemy.dialects.postgresql import insert
-from sqlmodel import Session
+from sqlmodel import Session, select
 
-from app.models import NotificationORM
+from app.models import (
+    NotificationKindORM,
+    NotificationOptoutORM,
+    NotificationORM,
+    UnsubscribeRead,
+)
+from app.services.errors import NotFoundException
 
 _ESCAPES = str.maketrans({c: "\\" + c for c in string.punctuation})
 
@@ -89,3 +101,41 @@ def queue(
         "dedupe_key": dedupe_key,
     }
     session.execute(insert(NotificationORM.__table__).values(**values).on_conflict_do_nothing())
+
+
+def _unsubscribe_target(session: Session, notification_id: UUID) -> tuple[int, str, str]:
+    """The recipient, kind and kind's description an unsubscribe link stands for."""
+    row = session.exec(
+        select(NotificationORM.recipient_user_id, NotificationKindORM.kind, NotificationKindORM.description)
+        .join(NotificationKindORM, NotificationKindORM.kind == NotificationORM.kind)
+        .where(
+            NotificationORM.id == notification_id,
+            NotificationORM.recipient_user_id.is_not(None),
+            NotificationKindORM.unsubscribable,
+        )
+    ).one_or_none()
+    if row is None:
+        raise NotFoundException("This unsubscribe link doesn't work")
+    return row
+
+
+def read_unsubscribe(session: Session, notification_id: UUID) -> UnsubscribeRead:
+    user_id, kind, description = _unsubscribe_target(session, notification_id)
+    optout = session.get(NotificationOptoutORM, (user_id, kind))
+    return UnsubscribeRead(description=description, unsubscribed=optout is not None)
+
+
+def set_unsubscribed(session: Session, notification_id: UUID, unsubscribed: bool) -> UnsubscribeRead:
+    """Stop or resume the kind of email this notification is, for its recipient."""
+    user_id, kind, description = _unsubscribe_target(session, notification_id)
+    if unsubscribed:
+        optout = insert(NotificationOptoutORM.__table__).values(user_id=user_id, kind=kind)
+        session.execute(optout.on_conflict_do_nothing())
+    else:
+        session.execute(
+            delete(NotificationOptoutORM).where(
+                NotificationOptoutORM.user_id == user_id, NotificationOptoutORM.kind == kind
+            )
+        )
+    session.commit()
+    return UnsubscribeRead(description=description, unsubscribed=unsubscribed)

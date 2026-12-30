@@ -24,6 +24,7 @@ type sender struct {
 	pool *pgxpool.Pool
 	// nil means this environment delivers nothing: rows become suppressed.
 	transport  deliverer
+	publicURL  string
 	retryPause time.Duration
 	log        *slog.Logger
 }
@@ -58,27 +59,39 @@ func (s *sender) next(ctx context.Context) (bool, error) {
 
 	var id, to string
 	var m message
+	var unsubscribable, unsubscribed bool
 	err = tx.QueryRow(work, `
 		SELECT o.id::text, coalesce(o.recipient_email, u.email, ''), o.subject, coalesce(o.heading, ''),
-		       o.body, coalesce(o.action_label, ''), coalesce(o.action_url, ''), o.reason
+		       o.body, coalesce(o.action_label, ''), coalesce(o.action_url, ''), o.reason,
+		       k.unsubscribable AND o.recipient_user_id IS NOT NULL,
+		       EXISTS (SELECT FROM notification_optout x
+		                WHERE x.user_id = o.recipient_user_id AND x.kind = o.kind)
 		  FROM notification_outbox o
+		  JOIN notification_kind k ON k.kind = o.kind
 		  LEFT JOIN "user" u ON u.id = o.recipient_user_id
 		 WHERE o.state = 'pending'
 		 ORDER BY o.created_at
 		 LIMIT 1
 		   FOR UPDATE OF o SKIP LOCKED`,
-	).Scan(&id, &to, &m.Subject, &m.Heading, &m.Body, &m.ActionLabel, &m.ActionURL, &m.Reason)
+	).Scan(&id, &to, &m.Subject, &m.Heading, &m.Body, &m.ActionLabel, &m.ActionURL, &m.Reason,
+		&unsubscribable, &unsubscribed)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return true, nil
 	}
 	if err != nil {
 		return false, err
 	}
+	if unsubscribable {
+		m.UnsubscribeURL = s.publicURL + "/unsubscribe/" + id
+	}
 
 	switch {
 	case s.transport == nil:
 		_, err = tx.Exec(work, `UPDATE notification_outbox SET state = 'suppressed' WHERE id = $1::uuid`, id)
 		s.log.Info("suppressed: no relay configured", "id", id)
+	case unsubscribable && unsubscribed:
+		_, err = tx.Exec(work, `UPDATE notification_outbox SET state = 'suppressed' WHERE id = $1::uuid`, id)
+		s.log.Info("suppressed: the recipient unsubscribed", "id", id)
 	case to == "":
 		_, err = tx.Exec(work, `
 			UPDATE notification_outbox SET state = 'failed', error = 'the recipient user has no email address'

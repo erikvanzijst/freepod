@@ -26,6 +26,7 @@ from app.api import (
     ssh,
     ssh_keys,
     git,
+    unsubscribe,
     usage,
     subscriptions,
     vars,
@@ -125,6 +126,7 @@ app.include_router(git.router, prefix="/api")
 app.include_router(usage.router, prefix="/api")
 app.include_router(usage.admin_router, prefix="/api")
 app.include_router(ssh.router, prefix="/api")
+app.include_router(unsubscribe.router, prefix="/api")
 app.include_router(registry.router, prefix="/api")
 app.include_router(oauth.router, prefix="/api")
 
