@@ -1,3 +1,14 @@
+- version: "1.1.2"
+  notes: |-
+    A patch release that mostly makes long chats and busy gateways faster, with a few quality-of-life fixes.
+
+    - Long chats, chat switching and busy gateways got a batch of speed improvements
+    - Group chats across machines work with no setup
+    - A review dialog for pending memory changes
+    - Approval cards for guarded file writes draw the change they would make
+    - Long lines wrap in text and Markdown previews
+    - An opt-in fallback picks up when a Nous plan limit is hit
+
 - version: "1.1.1"
   notes: |-
     A big update: videos you can direct, chats that no longer wait, and a fix for signing in from the Hermes Mobile apps.
