@@ -23,7 +23,8 @@ Without a host or sender address every notification is marked `suppressed`.
 Insert one row per recipient in the producer's own transaction. Escape every
 interpolated value as Markdown (backslash before each ASCII punctuation
 character, as `app.services.notifications.md` does); the body's own links stay
-links. A new kind is a row in `notification_kind`, added by a migration.
+links. The body is CommonMark plus GitHub-style tables. A new kind is a row in
+`notification_kind`, added by a migration.
 
 ## Requeueing
 

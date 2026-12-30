@@ -91,12 +91,17 @@ Every email SHALL be sent from the platform's configured sender address in Freep
 
 ### Requirement: The body is rendered as Markdown, without markup
 
-The sender SHALL render the body as CommonMark. It SHALL NOT pass raw HTML in the body through to the email, and SHALL NOT render a link or image whose URL scheme is other than `https`, `http` or `mailto`. The heading, subject, action label and reason SHALL be treated as plain text.
+The sender SHALL render the body as CommonMark with GitHub-style tables. It SHALL NOT pass raw HTML in the body through to the email, and SHALL NOT render a link or image whose URL scheme is other than `https`, `http` or `mailto`. The heading, subject, action label and reason SHALL be treated as plain text.
 
 #### Scenario: Link in the body
 
 - **WHEN** a body contains `[the app](https://cloud.freepod.app)`
 - **THEN** the email shows a link to `https://cloud.freepod.app`
+
+#### Scenario: Table in the body
+
+- **WHEN** a body contains a table with a right-aligned column
+- **THEN** the email's HTML shows a table with that column aligned right, and its plain text shows the same rows in lined-up columns
 
 #### Scenario: Raw HTML in the body
 
