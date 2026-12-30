@@ -3,6 +3,8 @@ import { fg, ink, line, MONO } from '../landing/landingTokens'
 import type { ColoredSeries } from './usagePalette'
 import { formatEuro, slotLabel, slotTitle, type UsagePeriod } from './usageModel'
 
+export const USAGE_CHART_HEIGHT = 320
+
 interface UsageChartProps {
   period: UsagePeriod
   slots: Date[]
@@ -16,7 +18,7 @@ interface UsageChartProps {
 export function UsageChart({ period, slots, series, currency, onBucketClick }: UsageChartProps) {
   return (
     <BarChart
-      height={320}
+      height={USAGE_CHART_HEIGHT}
       borderRadius={4}
       grid={{ horizontal: true }}
       margin={{ left: 8, right: 8 }}
