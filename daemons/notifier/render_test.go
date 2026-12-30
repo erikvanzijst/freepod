@@ -197,3 +197,40 @@ func TestOrdinaryMarkdown(t *testing.T) {
 		}
 	}
 }
+
+func TestTable(t *testing.T) {
+	m := full()
+	m.Body = "| December | Amount |\n|---|--:|\n| Booking API | €1.25 |\n" +
+		"| a\\|b \\<i\\> | −€10.25 |\n| [Total](https://freepod.eu) | **€0.00** |\n\nAfter."
+	text, html := mustRender(t, m)
+	for _, want := range []string{
+		`<table style="width:100%; margin:0 0 16px 0; border-collapse:collapse;">`,
+		`font-size:13px; font-weight:normal; color:#6B7488">December</th>`,
+		`color:#2A3142">Booking API</td>`,
+		`;text-align:right">€1.25</td>`,
+		">a|b &lt;i&gt;</td>",
+		"<strong>€0.00</strong></td>",
+		"After.</p>",
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("missing %s:\n%s", want, html)
+		}
+	}
+	want := "December                     Amount\n" +
+		"-----------------------------------\n" +
+		"Booking API                   €1.25\n" +
+		"a|b <i>                     −€10.25\n" +
+		"Total (https://freepod.eu)    €0.00\n\nAfter."
+	if !strings.Contains(text, want) {
+		t.Errorf("text part:\n%s\nwant:\n%s", text, want)
+	}
+}
+
+func TestDisallowedLinkInTableIsUnlinked(t *testing.T) {
+	m := full()
+	m.Body = "| a |\n|---|\n| [click](javascript:alert(1)) <img src=x onerror=alert(1)> |"
+	_, html := mustRender(t, m)
+	if strings.Contains(html, "javascript") || strings.Contains(html, "<img") || !strings.Contains(html, ">click") {
+		t.Fatalf("table cell not sanitized:\n%s", html)
+	}
+}

@@ -7,9 +7,12 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/extension"
+	extast "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
 )
@@ -30,9 +33,9 @@ var layoutFS embed.FS
 
 var layout = template.Must(template.ParseFS(layoutFS, "layout.html"))
 
-// CommonMark with no extensions: no autolinking of bare URLs, and without
+// CommonMark with GFM tables only: no autolinking of bare URLs, and without
 // WithUnsafe raw HTML is omitted from the output.
-var markdown = goldmark.New()
+var markdown = goldmark.New(goldmark.WithExtensions(extension.Table))
 
 var allowedSchemes = map[string]bool{"https": true, "http": true, "mailto": true}
 
@@ -45,6 +48,21 @@ var inlineStyles = map[ast.NodeKind]string{
 	ast.KindHeading:    "margin:0 0 12px 0; font-size:18px; color:#0B1020;",
 	ast.KindBlockquote: "margin:0 0 16px 0; padding-left:12px; border-left:3px solid #E2E6EE; color:#6B7488;",
 	ast.KindCodeSpan:   "font-family:Menlo,Consolas,monospace; font-size:14px;",
+	extast.KindTable:   "width:100%; margin:0 0 16px 0; border-collapse:collapse;",
+}
+
+// cellStyle repeats the layout's font, which some mail clients do not inherit
+// into a table. The renderer appends the column's own alignment, if it has one.
+func cellStyle(cell ast.Node) string {
+	style := "padding:8px 16px 8px 0; "
+	if cell.NextSibling() == nil {
+		style = "padding:8px 0; "
+	}
+	style += "border-bottom:1px solid #ECEFF5; text-align:left; font-family:Helvetica,Arial,sans-serif; "
+	if cell.Parent().Kind() == extast.KindTableHeader {
+		return style + "font-size:13px; font-weight:normal; color:#6B7488"
+	}
+	return style + "font-size:16px; color:#2A3142"
 }
 
 // render returns the message as (plain text, HTML), each from the same parse
@@ -104,6 +122,8 @@ func sanitize(doc ast.Node, source []byte) {
 		}
 		if style, ok := inlineStyles[n.Kind()]; ok {
 			n.SetAttributeString("style", []byte(style))
+		} else if n.Kind() == extast.KindTableCell {
+			n.SetAttributeString("style", []byte(cellStyle(n)))
 		}
 		return ast.WalkContinue, nil
 	})
@@ -173,6 +193,8 @@ func plainBlock(n ast.Node, source []byte, indent string) string {
 			b.Write(seg.Value(source))
 		}
 		return b.String()
+	case *extast.Table:
+		return plainTable(v, source, indent)
 	case *ast.ThematicBreak:
 		return "---\n"
 	case *ast.HTMLBlock:
@@ -180,6 +202,46 @@ func plainBlock(n ast.Node, source []byte, indent string) string {
 	default:
 		return plainInline(n, source) + "\n"
 	}
+}
+
+// plainTable lines the columns up with spaces, with a rule under the header.
+func plainTable(t *extast.Table, source []byte, indent string) string {
+	var rows [][]string
+	widths := make([]int, len(t.Alignments))
+	for r := t.FirstChild(); r != nil; r = r.NextSibling() {
+		var row []string
+		for c := r.FirstChild(); c != nil; c = c.NextSibling() {
+			cell := plainInline(c, source)
+			widths[len(row)] = max(widths[len(row)], utf8.RuneCountInString(cell))
+			row = append(row, cell)
+		}
+		rows = append(rows, row)
+	}
+	var b strings.Builder
+	for i, row := range rows {
+		var line string
+		for col, cell := range row {
+			pad := strings.Repeat(" ", widths[col]-utf8.RuneCountInString(cell))
+			if t.Alignments[col] == extast.AlignRight {
+				cell = pad + cell
+			} else {
+				cell += pad
+			}
+			if col > 0 {
+				line += "  "
+			}
+			line += cell
+		}
+		b.WriteString(indent + strings.TrimRight(line, " ") + "\n")
+		if i == 0 {
+			total := 2 * (len(widths) - 1)
+			for _, w := range widths {
+				total += w
+			}
+			b.WriteString(indent + strings.Repeat("-", total) + "\n")
+		}
+	}
+	return b.String()
 }
 
 func plainInline(n ast.Node, source []byte) string {
