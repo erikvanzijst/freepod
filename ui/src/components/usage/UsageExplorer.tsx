@@ -11,12 +11,12 @@ import {
   Typography,
 } from '@mui/material'
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import type { UsageDimension, UsageQuery, UsageReport } from '../../api/types'
 import { fg, MONO } from '../landing/landingTokens'
 import { UsageBreakdown } from './UsageBreakdown'
-import { UsageChart } from './UsageChart'
+import { USAGE_CHART_HEIGHT, UsageChart } from './UsageChart'
 import { UsagePeriodControls } from './UsagePeriodControls'
 import { colorSeries, OTHER_COLOR, type ColoredSeries } from './usagePalette'
 import {
@@ -135,7 +135,6 @@ export function UsageExplorer({
     queryKey: ['usage', ...scope, range.start.toISOString(), period, breakdown.dimension],
     queryFn: () => fetchReport(query),
     enabled,
-    placeholderData: keepPreviousData,
   })
 
   const report = usageQuery.data
@@ -254,34 +253,40 @@ export function UsageExplorer({
         </Alert>
       )}
 
-      {usageQuery.isLoading && (
-        <Stack alignItems="center" sx={{ py: 10 }}>
-          <CircularProgress size={22} />
+      {usageQuery.isPending && (
+        <Stack
+          alignItems="center"
+          justifyContent="center"
+          spacing={1.5}
+          role="status"
+          sx={{ height: USAGE_CHART_HEIGHT }}
+        >
+          <CircularProgress size={28} aria-hidden />
+          <Typography color="text.secondary" variant="body2">
+            Loading usage…
+          </Typography>
         </Stack>
       )}
 
-      {report && (
-        <Box sx={{ opacity: usageQuery.isPlaceholderData ? 0.5 : 1, transition: 'opacity 0.2s' }}>
-          {series.length === 0 ? (
-            <Typography color="text.secondary" sx={{ py: 8, textAlign: 'center' }}>
-              No usage recorded for this {period}.
-            </Typography>
-          ) : (
-            <>
-              <UsageChart
-                period={period}
-                slots={range.slots}
-                series={series}
-                currency={currency}
-                onBucketClick={finer ? (i) => set(finer, range.slots[i]) : undefined}
-              />
-              <Box sx={{ mt: 2 }}>
-                <UsageBreakdown series={rows} heading={breakdown.heading} currency={currency} />
-              </Box>
-            </>
-          )}
-        </Box>
-      )}
+      {report &&
+        (series.length === 0 ? (
+          <Typography color="text.secondary" sx={{ py: 8, textAlign: 'center' }}>
+            No usage recorded for this {period}.
+          </Typography>
+        ) : (
+          <>
+            <UsageChart
+              period={period}
+              slots={range.slots}
+              series={series}
+              currency={currency}
+              onBucketClick={finer ? (i) => set(finer, range.slots[i]) : undefined}
+            />
+            <Box sx={{ mt: 2 }}>
+              <UsageBreakdown series={rows} heading={breakdown.heading} currency={currency} />
+            </Box>
+          </>
+        ))}
     </Card>
   )
 }

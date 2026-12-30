@@ -70,7 +70,7 @@ resource "kubernetes_deployment" "postgres" {
             }
             limits = {
               memory = "512Mi"
-              cpu    = "200m"
+              cpu    = "1"
             }
           }
 

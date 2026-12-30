@@ -26,8 +26,9 @@ The models are split across three modules:
   - feedback.py: Feedback, FeedbackScreenshot -- what people send from the
                 Feedback tab, and its screenshot, kept apart.
   - usage.py:   UsageMetric, UsageSubject, UsageSample -- the usage ledger, plus
-                the enums naming its catalog dimensions; UsageRate, what each
-                quantity costs from when; and UsageReport, the priced read-back.
+                the enums naming its catalog dimensions; UsageDaily, its totals
+                per deployment and day; UsageRate, what each quantity costs from
+                when; and UsageReport, the priced read-back.
                 Samples are written only by `caelus usage-worker`.
 """
 
@@ -128,6 +129,7 @@ from app.models.usage import (  # noqa: F401
     MetricUnit,
     SubjectKind,
     UsageBucket,
+    UsageDailyORM,
     UsageDimension,
     UsageMetricORM,
     UsageRateORM,
