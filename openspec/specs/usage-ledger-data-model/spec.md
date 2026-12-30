@@ -178,6 +178,33 @@ is decided outside this record.
 - **WHEN** rates change and a past period is re-evaluated at the new rates
 - **THEN** the recorded quantities are unchanged and support the new calculation
 
+### Requirement: Daily totals always equal the samples
+
+The system SHALL keep, beside the samples, the total of each additive quantity per
+deployment and UTC day, so that a long period can be read without reading its samples.
+
+A total MUST change in the same transaction as the samples it sums, whichever writer
+recorded them, and MUST NOT count a replayed window twice. When a subject's deployment is
+filled in or changed, the totals MUST follow. Totals hold quantities only, never money.
+
+A report MUST be the same whether it is read from the totals or from the samples. A
+period that starts, ends or changes price within a day MUST be read from the samples.
+
+#### Scenario: A replayed window leaves the total unchanged
+
+- **WHEN** a window that has already been recorded is recorded again
+- **THEN** the day's total is unchanged
+
+#### Scenario: A subject is attributed after it was measured
+
+- **WHEN** a subject recorded with no deployment is later attributed to one
+- **THEN** that deployment's daily totals include everything recorded for the subject
+
+#### Scenario: A price changes during a day
+
+- **WHEN** a report covers a day on which a rate takes effect after midnight
+- **THEN** each of that day's samples is priced at the rate in effect at its window start
+
 ### Requirement: Consumption and allowance are recorded side by side
 
 For each axis where an allowance exists, the system SHALL record both what was consumed

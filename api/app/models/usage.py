@@ -1,5 +1,6 @@
 """The usage ledger: ``usage_metric`` catalogs what the platform measures,
-``usage_subject`` names what it measures against, ``usage_sample`` holds the values.
+``usage_subject`` names what it measures against, ``usage_sample`` holds the values,
+and ``usage_daily`` their sums per deployment and day, for reading long periods.
 
 The catalog is a table rather than an enum so that an unconstrained metric name cannot
 silently create a new series. The ledger itself stores no money; ``usage_rate`` says
@@ -178,6 +179,31 @@ class UsageSampleORM(SQLModel, table=True):
     window_start: datetime = Field(sa_column=Column(DateTime(), nullable=False))
     interval_seconds: int = Field(sa_column=Column(Integer(), nullable=False))
     observed_at: datetime = Field(sa_column=Column(DateTime(), nullable=False))
+    value: Decimal = Field(sa_column=Column(Numeric(), nullable=False))
+
+
+class UsageDailyORM(SQLModel, table=True):
+    """The additive samples of a deployment's subjects, summed per metric and UTC day.
+
+    Derived: triggers on ``usage_sample`` and ``usage_subject`` keep it, in the writer's
+    own transaction, and nothing else may write to it. They cover what the ledger allows,
+    recording samples and attributing subjects; editing or deleting samples by hand
+    leaves it wrong. ``window_start`` is the day's midnight.
+    """
+
+    __tablename__ = "usage_daily"
+    __table_args__ = (
+        PrimaryKeyConstraint("deployment_id", "metric_id", "window_start"),
+        Index("ix_usage_daily_window", "window_start"),
+    )
+
+    deployment_id: UUID = Field(
+        sa_column=Column(Uuid, ForeignKey("deployment.id"), nullable=False)
+    )
+    metric_id: int = Field(
+        sa_column=Column(SmallInteger, ForeignKey("usage_metric.id"), nullable=False)
+    )
+    window_start: datetime = Field(sa_column=Column(DateTime(), nullable=False))
     value: Decimal = Field(sa_column=Column(Numeric(), nullable=False))
 
 

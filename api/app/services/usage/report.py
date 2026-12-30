@@ -5,6 +5,9 @@ quantities only, so a past period can be re-evaluated when rates change. A sampl
 priced at the ``usage_rate`` row in effect at its ``window_start``; a metric with no
 rate is not billable.
 
+A report made of whole UTC days reads ``usage_daily``, any other the samples; both give
+the same result.
+
 Only additive (``delta``) quantities are reported. A gauge summed across a bucket is
 not in its catalogued unit, and nothing here needs one yet.
 """
@@ -13,7 +16,7 @@ from __future__ import annotations
 
 import csv
 import io
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
 from uuid import UUID
 
@@ -58,6 +61,13 @@ _DIMENSION_COLUMNS: dict[UsageDimension, tuple[tuple[str, str], ...]] = {
         ("unit", "m.unit"),
     ),
 }
+
+# The shape of ``usage_daily``, from the samples themselves.
+_SAMPLES_BY_DEPLOYMENT = """(
+                SELECT sub.deployment_id, sample.metric_id, sample.window_start, sample.value
+                FROM usage_sample sample
+                JOIN usage_subject sub ON sub.id = sample.subject_id
+            )"""
 
 
 def _naive_utc(value: datetime) -> datetime:
@@ -143,33 +153,49 @@ def query_usage(
         "metric_ids": metric_ids,
     }
     if user_id is not None:
-        filters.append("d.user_id = :user_id")
+        filters.append("owner.user_id = :user_id")
         params["user_id"] = user_id
     if billable_only:
         filters.append("r.unit_price IS NOT NULL")
     if deployment_id is not None:
-        filters.append("d.id = :deployment_id")
+        filters.append("owner.id = :deployment_id")
         params["deployment_id"] = deployment_id
 
+    whole_days = bucket != UsageBucket.HOUR and _splits_no_day(session, start, end, metric_ids)
+    source = "usage_daily" if whole_days else _SAMPLES_BY_DEPLOYMENT
+
+    # Summed before it is priced and named: pricing every sample and sorting them by
+    # name is most of the work otherwise.
     statement = text(
         f"""
-        SELECT date_trunc(:bucket, s.window_start) AS window_start{select_dims},
-               sum(s.value) AS value,
-               sum(s.value * r.unit_price / r.per_quantity) AS cost
-        FROM usage_sample s
-        JOIN usage_metric m ON m.id = s.metric_id
-        JOIN usage_subject sub ON sub.id = s.subject_id
-        JOIN deployment d ON d.id = sub.deployment_id
+        WITH rate AS (
+            SELECT metric_id, unit_price, per_quantity, effective_from,
+                   lead(effective_from, 1, 'infinity') OVER (
+                       PARTITION BY metric_id ORDER BY effective_from
+                   ) AS effective_to
+            FROM usage_rate
+        ),
+        used AS (
+            SELECT date_trunc(:bucket, s.window_start) AS window_start,
+                   s.deployment_id, s.metric_id, r.unit_price, r.per_quantity,
+                   sum(s.value) AS value
+            FROM {source} s
+            JOIN deployment owner ON owner.id = s.deployment_id
+            LEFT JOIN rate r ON r.metric_id = s.metric_id
+                AND r.effective_from <= s.window_start
+                AND s.window_start < r.effective_to
+            WHERE {" AND ".join(filters)}
+            GROUP BY 1, 2, 3, 4, 5
+        )
+        SELECT u.window_start{select_dims},
+               sum(u.value) AS value,
+               sum(u.value * u.unit_price / u.per_quantity) AS cost
+        FROM used u
+        JOIN usage_metric m ON m.id = u.metric_id
+        JOIN deployment d ON d.id = u.deployment_id
         JOIN product_template_version t ON t.id = d.desired_template_id
         JOIN product p ON p.id = t.product_id
-        LEFT JOIN LATERAL (
-            SELECT rate.unit_price, rate.per_quantity FROM usage_rate rate
-            WHERE rate.metric_id = s.metric_id AND rate.effective_from <= s.window_start
-            ORDER BY rate.effective_from DESC
-            LIMIT 1
-        ) r ON true
-        WHERE {" AND ".join(filters)}
-        GROUP BY date_trunc(:bucket, s.window_start){group_dims}
+        GROUP BY u.window_start{group_dims}
         ORDER BY 1{group_dims}
         """
     )
@@ -195,6 +221,21 @@ def query_usage(
         columns=["window_start", *(name for name, _ in dimension_columns), *value_columns],
         rows=rows,
     )
+
+
+def _splits_no_day(
+    session: Session, start: datetime, end: datetime, metric_ids: list[int]
+) -> bool:
+    """Whether the range starts and ends, and rates change within it, only at midnight:
+    then ``usage_daily`` covers it exactly and each of its days has a single price."""
+    changes = session.exec(
+        select(UsageRateORM.effective_from).where(
+            UsageRateORM.metric_id.in_(metric_ids),
+            UsageRateORM.effective_from > start,
+            UsageRateORM.effective_from < end,
+        )
+    ).all()
+    return all(moment.time() == time.min for moment in (start, end, *changes))
 
 
 def _reportable_metric_ids(
