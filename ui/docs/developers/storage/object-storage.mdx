@@ -175,7 +175,7 @@ curl -T data.csv "$(freepod bucket link --put :incoming/data.csv)"
 
 ## Size allowance
 
-Depending on your plan, the bucket may enforce caps on total storage capacity and number of objects, in which case writes beyond those allowances are refused.
+The bucket has a cap on its total size and one on its number of objects. Writes beyond them are refused.
 
 ```bash
 freepod bucket status

@@ -1,5 +1,5 @@
 export type IsoDate = string
-export type DeploymentStatus = 'pending' | 'provisioning' | 'ready' | 'deleting' | 'deleted' | 'error'
+export type DeploymentStatus = 'provisioning' | 'ready' | 'deleting' | 'deleted' | 'error'
 
 export interface User {
   id: number
@@ -147,48 +147,6 @@ export interface HostnameCheckResult {
   ownership_record?: OwnershipRecord | null
 }
 
-export interface Plan {
-  id: number
-  name: string
-  product_id: number
-  template_id?: number | null
-  sort_order?: number | null
-  created_at: IsoDate
-  template?: PlanTemplateVersion | null
-}
-
-export interface PlanTemplateVersion {
-  id: number
-  plan_id: number
-  price_cents: number
-  billing_interval: 'monthly' | 'annual'
-  storage_bytes?: number | null
-  database_bytes?: number | null
-  description?: string | null
-  created_at: IsoDate
-  plan?: Plan | null
-}
-
-/** The commercial terms accepted when creating a new plan template version. */
-export interface PlanTemplatePayload {
-  price_cents: number
-  billing_interval: string
-  storage_bytes?: number | null
-  database_bytes?: number | null
-  description?: string | null
-}
-
-export interface Subscription {
-  id: number
-  plan_template_id: number
-  user_id: number
-  status: 'active' | 'cancelled'
-  payment_status: 'pending' | 'current' | 'arrears'
-  cancelled_at?: IsoDate | null
-  created_at: IsoDate
-  plan_template?: PlanTemplateVersion | null
-}
-
 /**
  * One runtime variable as the API reports it.
  *
@@ -224,8 +182,6 @@ export interface Deployment {
   user: User
   desired_template: ProductTemplate
   applied_template?: ProductTemplate | null
-  subscription_id?: number | null
-  subscription?: Subscription | null
   /** The owner's name for the deployment. */
   name: string
   /** The deployment's own; null where the product's applies. */
@@ -299,7 +255,6 @@ export interface DeploymentRelease {
 
 export interface DeploymentCreateResponse {
   deployment: Deployment
-  checkout_url: string | null
 }
 
 /**

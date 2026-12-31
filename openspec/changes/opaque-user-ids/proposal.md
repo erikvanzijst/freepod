@@ -9,11 +9,11 @@
 - **BREAKING (schema):** `user.id` becomes a short string primary key that the application assigns when it creates a row. The database stops generating it and enforces only uniqueness and format.
 - New accounts get a random 12-character lowercase base36 id that is never all digits.
 - Existing accounts keep their current number as their id, in decimal text form (`42` → `"42"`). Nothing is backfilled or reissued.
-- The four columns that reference users change type with the key: `deployment.user_id`, `subscription.user_id`, `user_ssh_key.user_id` and `var.created_by`.
-- **BREAKING (API wire type):** every user id in the API becomes a JSON string instead of a number: path parameters, `id` on user reads and `/api/me`, `user_id` on deployments, subscriptions and usage reports, and the admin `user_id` query filter. The values for existing accounts are unchanged apart from the type.
+- The three columns that reference users change type with the key: `deployment.user_id`, `user_ssh_key.user_id` and `var.created_by`.
+- **BREAKING (API wire type):** every user id in the API becomes a JSON string instead of a number: path parameters, `id` on user reads and `/api/me`, `user_id` on deployments and usage reports, and the admin `user_id` query filter. The values for existing accounts are unchanged apart from the type.
 - Registry repository names (`u/{id}`), pull usernames (`pull-{id}`) and the pull-credential derivation are built from the string id. They are byte-identical for existing accounts, so no images, releases or published pull secrets move.
 - The UI treats user ids as strings. The `freepod` CLI already treats the id as opaque and needs no change. Released CLI versions keep working, so the client version gate is not raised.
-- Out of scope: subscription ids and every other integer key.
+- Out of scope: every other integer key.
 
 ## Capabilities
 

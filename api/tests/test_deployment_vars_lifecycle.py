@@ -20,7 +20,6 @@ from app.services.reconcile_constants import DEPLOYMENT_STATUS_READY
 from tests.conftest import (  # noqa: F401
     USER_AUTH_HEADER,
     client,
-    create_free_plan_template,
     create_user,
     db_session,
 )
@@ -46,7 +45,7 @@ SECRET = "hunter2-swordfish"
 
 @pytest.fixture
 def project(client, db_session):
-    """A user, a product with a vars-declaring template, and a free plan."""
+    """A user and a product with a vars-declaring template."""
     user_id = create_user(client, "lifecycle@example.com")["id"]
     product_id = client.post(
         "/api/products", json={"name": "vaultish", "description": "d"}
@@ -60,21 +59,18 @@ def project(client, db_session):
         },
     ).json()["id"]
     client.put(f"/api/products/{product_id}", json={"template_id": template_id})
-    plan_template_id = create_free_plan_template(db_session, product_id)
     return {
         "client": client,
         "session": db_session,
         "user_id": user_id,
         "product_id": product_id,
         "template_id": template_id,
-        "plan_template_id": plan_template_id,
     }
 
 
 def _create(project, *, vars=None, host="vault.example.test"):
     body = {
         "desired_template_id": project["template_id"],
-        "plan_template_id": project["plan_template_id"],
         "user_values_json": {"host": host},
     }
     if vars is not None:

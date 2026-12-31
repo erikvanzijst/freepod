@@ -22,24 +22,9 @@ function deployment(overrides: Partial<Deployment> = {}): Deployment {
   }
 }
 
-function subscription(planName: string, priceCents: number, paymentStatus: 'current' | 'arrears' = 'current') {
-  return {
-    subscription: {
-      id: 1,
-      plan_template_id: 1,
-      user_id: 1,
-      status: 'active',
-      payment_status: paymentStatus,
-      created_at: '2026-08-01T00:00:00Z',
-      plan_template: { id: 1, plan_id: 1, price_cents: priceCents, billing_interval: 'monthly', created_at: '', plan: { name: planName } },
-    },
-  } as Partial<Deployment>
-}
-
 describe('deploymentView status', () => {
   it.each([
     [{ status: 'ready' }, 'Running', 'ok'],
-    [{ status: 'pending' }, 'Waiting for payment', 'waiting'],
     [{ status: 'provisioning', generation: 1 }, 'Setting up', 'busy'],
     [{ status: 'error' }, 'Needs attention', 'problem'],
     [{ status: 'deleting' }, 'Removing', 'muted'],
@@ -87,24 +72,12 @@ describe('deploymentView problems', () => {
     expect(params.get('body')).toContain('Error: helm: timed out')
   })
 
-  it('flags a failed payment on a running app', () => {
-    expect(deploymentView(deployment(subscription('Personal', 499, 'arrears'))).problem?.title).toBe('Payment failed')
-  })
-
   it('has none when all is well', () => {
     expect(deploymentView(deployment()).problem).toBeUndefined()
   })
 })
 
-describe('deploymentView plan and version', () => {
-  it('joins plan and price', () => {
-    expect(deploymentView(deployment(subscription('Personal', 499))).planLine).toBe('Personal · €4.99/mo')
-  })
-
-  it('does not repeat "Free"', () => {
-    expect(deploymentView(deployment(subscription('Free', 0))).planLine).toBe('Free')
-  })
-
+describe('deploymentView version', () => {
   it('labels the running version', () => {
     expect(deploymentView(deployment()).versionLabel).toBe('v1.120.2')
   })
@@ -177,7 +150,7 @@ describe('deploymentView power', () => {
     expect(deploymentView(deployment({ status: 'error', ...power('stopped', 'stopped', 'maintenance') })).canEdit).toBe(false)
   })
 
-  it.each(['error', 'provisioning', 'pending', 'deleting'] as const)('offers neither while %s', (status) => {
+  it.each(['error', 'provisioning', 'deleting'] as const)('offers neither while %s', (status) => {
     expect(deploymentView(deployment({ status, ...power('stopped', 'stopped', 'manual') }))).toMatchObject({
       canStop: false,
       canStart: false,

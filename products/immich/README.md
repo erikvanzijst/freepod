@@ -13,7 +13,7 @@ read-only file access to the photo library).
 | Machine learning | Deployment `<release>-machine-learning`, Service `:3003` |
 | Valkey (queue) | Deployment + PVC `<release>-valkey` + Service `:6379` |
 | PostgreSQL (vectorchord) | Secret + PVC `postgresql-data` + Service + Deployment |
-| Library | PVC `library` (plan-sized) |
+| Library | PVC `library` (sized by the disk limit) |
 | Config | ConfigMap `<release>-config` (external URL, SMTP, Sign in with Freepod) |
 | Ingress | `<release>-ingress` (per-deployment TLS via `caelus.ingress.tls`) |
 | File access | Service `<release>-ssh` only (`ssh-sidecar`); session rooted at `volume:/library` |
@@ -63,7 +63,7 @@ The published chart is then referenced from a Caelus product template:
 The **user values schema** defines the form fields on the user-facing deployment
 dialog — i.e. the only values a tenant may override when creating an Immich
 instance. Everything else (images, storage sizing, DB credentials, TLS) is
-operator- or plan-controlled and is deliberately *not* exposed here. It is a
+operator- or platform-controlled and is deliberately *not* exposed here. It is a
 narrow projection of the chart's full `values.schema.json`, not the same file.
 The single field is the hostname, which maps to the chart's top-level `host`:
 
@@ -91,7 +91,7 @@ blob (`system_values_json`) on the product template. It is merged over the
 chart's `values.yaml` for *every* deployment created from that template, and is
 where operator-wide settings live — SMTP, a pinned image tag and Sign in with
 Freepod. It is **not**
-where per-tenant values (the domain name) or plan-injected values (storage
+where per-tenant values (the domain name) or platform-injected values (storage
 sizing) go.
 
 ```json

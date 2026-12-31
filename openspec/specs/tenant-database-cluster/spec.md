@@ -150,10 +150,10 @@ that the loss of a single instance does not disconnect the whole fleet.
 
 ### Requirement: A single global connection limit applies to all deployments
 The pooler SHALL apply one connection limit shared by every deployment rather than a
-per-plan limit.
+per-deployment limit.
 
-#### Scenario: No per-plan differentiation
-- **WHEN** deployments on different plans connect
+#### Scenario: No per-deployment differentiation
+- **WHEN** deployments with different storage limits connect
 - **THEN** the same connection limit applies to each
 
 ### Requirement: PostgreSQL and the pooler run under explicit resource bounds

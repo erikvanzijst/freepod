@@ -120,7 +120,7 @@ def test_starting_a_running_deployment_records_nothing(db_session, owned):
     assert _jobs(db_session, deployment.id) == []
 
 
-@pytest.mark.parametrize("status", ["error", "provisioning", "pending", "deleting"])
+@pytest.mark.parametrize("status", ["error", "provisioning", "deleting"])
 @pytest.mark.parametrize("change", [power.stop_deployment, power.start_deployment], ids=["stop", "start"])
 def test_power_changes_require_ready(client, db_session, status, change):
     owner = create_user(client, OWNER)
@@ -224,7 +224,7 @@ def test_maintenance_twice_records_nothing(db_session, owned):
     assert all(j.status == "done" for j in _jobs(db_session, deployment.id))
 
 
-@pytest.mark.parametrize("status", ["error", "provisioning", "pending", "deleting"])
+@pytest.mark.parametrize("status", ["error", "provisioning", "deleting"])
 def test_maintenance_requires_ready(client, db_session, status):
     owner = create_user(client, OWNER)
     deployment = make_bare_deployment(db_session, owner["id"], status=status)

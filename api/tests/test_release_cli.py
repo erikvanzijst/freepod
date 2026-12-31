@@ -23,7 +23,7 @@ from app.models import (
 )
 from app.db import get_engine
 from app.services.build_constants import BUILD_STATUS_SUCCEEDED
-from tests.conftest import cli_runner, make_free_subscription  # noqa: F401
+from tests.conftest import cli_runner  # noqa: F401
 
 CLI_EMAIL = "cli-test@example.com"
 IMAGE = "reg/app@sha256:" + "e" * 64
@@ -62,9 +62,6 @@ def world(cli_runner):
             user_id=user.id,
             desired_template_id=template.id,
             desired_release_id=release_id,
-            subscription_id=make_free_subscription(
-                session, user_id=user.id, product_id=product.id
-            ),
             name="dep",
             display_name="dep",
             namespace="ns",

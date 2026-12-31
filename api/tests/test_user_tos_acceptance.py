@@ -9,7 +9,7 @@ from sqlmodel import select
 from app.config import get_settings
 from app.models import DeploymentORM, UserORM
 from tests.conftest import client, db_session  # noqa: F401
-from tests.conftest import auth_header, create_free_plan_template, create_user
+from tests.conftest import auth_header, create_user
 
 CURRENT = get_settings().current_tos_version
 
@@ -35,8 +35,8 @@ def set_current_tos_version(monkeypatch):
     get_settings.cache_clear()
 
 
-def _setup_product_template_plan(client, db_session, name):
-    """Create a product with a canonical template and a free plan; return ids."""
+def _setup_product_template(client, name):
+    """Create a product with a canonical template; return its id."""
     product_id = client.post(
         "/api/products", json={"name": name, "description": "desc"}
     ).json()["id"]
@@ -58,15 +58,13 @@ def _setup_product_template_plan(client, db_session, name):
         },
     ).json()["id"]
     client.put(f"/api/products/{product_id}", json={"template_id": template_id})
-    ptv_id = create_free_plan_template(db_session, product_id)
-    return template_id, ptv_id
+    return template_id
 
 
-def _create_body(template_id, ptv_id, host, **overrides):
+def _create_body(template_id, host, **overrides):
     body = {
         "desired_template_id": template_id,
         "user_values_json": {"ingress": {"host": host}},
-        "plan_template_id": ptv_id,
     }
     body.update(overrides)
     return body
@@ -197,11 +195,11 @@ def test_record_is_idempotent(client, db_session):
 def test_deploy_requires_prior_acceptance(client, db_session):
     email = "tos-deploy-blocked@example.com"
     user = create_user(client, email, accept_tos=False)
-    template_id, ptv_id = _setup_product_template_plan(client, db_session, "tos-blocked")
+    template_id = _setup_product_template(client, "tos-blocked")
 
     resp = client.post(
         f"/api/users/{user['id']}/deployments",
-        json=_create_body(template_id, ptv_id, "tos-blocked.example.com"),
+        json=_create_body(template_id, "tos-blocked.example.com"),
     )
     assert resp.status_code == 400  # must accept the Terms first
     assert db_session.exec(select(DeploymentORM)).all() == []
@@ -210,12 +208,12 @@ def test_deploy_requires_prior_acceptance(client, db_session):
 def test_deploy_succeeds_after_acceptance(client, db_session):
     email = "tos-deploy-ok@example.com"
     user = create_user(client, email, accept_tos=False)
-    template_id, ptv_id = _setup_product_template_plan(client, db_session, "tos-ok")
+    template_id = _setup_product_template(client, "tos-ok")
 
     client.post("/api/me/tos-acceptance", json={"version": CURRENT}, headers=_headers(email))
     resp = client.post(
         f"/api/users/{user['id']}/deployments",
-        json=_create_body(template_id, ptv_id, "tos-ok.example.com"),
+        json=_create_body(template_id, "tos-ok.example.com"),
     )
     assert resp.status_code == 201
     # ToS is no longer part of the deployment payload or response.
@@ -236,23 +234,23 @@ def _stale(db_session, user_id):
 def _deployed(client, db_session, email, name):
     """A user with a deployment, created while their acceptance was current."""
     user = create_user(client, email)
-    template_id, ptv_id = _setup_product_template_plan(client, db_session, name)
+    template_id = _setup_product_template(client, name)
     resp = client.post(
         f"/api/users/{user['id']}/deployments",
-        json=_create_body(template_id, ptv_id, f"{name}.example.com"),
+        json=_create_body(template_id, f"{name}.example.com"),
     )
     assert resp.status_code == 201
-    return user, resp.json()["deployment"], template_id, ptv_id
+    return user, resp.json()["deployment"], template_id
 
 
 def test_creating_needs_the_current_terms_not_older_ones(client, db_session):
     user = create_user(client, "tos-stale-create@example.com")
     _stale(db_session, user["id"])
-    template_id, ptv_id = _setup_product_template_plan(client, db_session, "tos-stale-create")
+    template_id = _setup_product_template(client, "tos-stale-create")
 
     resp = client.post(
         f"/api/users/{user['id']}/deployments",
-        json=_create_body(template_id, ptv_id, "tos-stale-create.example.com"),
+        json=_create_body(template_id, "tos-stale-create.example.com"),
     )
 
     assert resp.status_code == 400
@@ -261,7 +259,7 @@ def test_creating_needs_the_current_terms_not_older_ones(client, db_session):
 
 def test_an_owners_update_needs_the_current_terms(client, db_session):
     email = "tos-stale-update@example.com"
-    user, deployment, _t, _p = _deployed(client, db_session, email, "tos-stale-update")
+    user, deployment, _t = _deployed(client, db_session, email, "tos-stale-update")
     _stale(db_session, user["id"])
 
     resp = client.put(
@@ -276,7 +274,7 @@ def test_an_owners_update_needs_the_current_terms(client, db_session):
 
 def test_an_owners_update_goes_through_once_the_current_terms_are_accepted(client, db_session):
     email = "tos-reaccept@example.com"
-    user, deployment, _t, _p = _deployed(client, db_session, email, "tos-reaccept")
+    user, deployment, _t = _deployed(client, db_session, email, "tos-reaccept")
     _stale(db_session, user["id"])
 
     client.post("/api/me/tos-acceptance", json={"version": CURRENT}, headers=_headers(email))
@@ -292,7 +290,7 @@ def test_an_owners_update_goes_through_once_the_current_terms_are_accepted(clien
 def test_an_administrator_updating_someone_elses_deployment_is_not_held_to_their_terms(
     client, db_session
 ):
-    user, deployment, _t, _p = _deployed(
+    user, deployment, _t = _deployed(
         client, db_session, "tos-admin-update@example.com", "tos-admin-update"
     )
     _stale(db_session, user["id"])

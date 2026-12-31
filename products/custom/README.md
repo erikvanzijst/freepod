@@ -148,7 +148,7 @@ you cannot.
 
 ### The size allowance, and what happens when you hit it
 
-The plan's `database_bytes` bounds the database. At 80% and 90% the owner is
+The deployment's database limit bounds the database. At 80% and 90% the owner is
 mailed; at 100% the database goes **read-only** — reads keep working, writes are
 refused; at 150% the role stops being able to log in at all. Falling back under
 the allowance reverses each step on the next sweep.

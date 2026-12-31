@@ -1,7 +1,7 @@
 from starlette.testclient import TestClient
 
 from tests.conftest import client, db_session
-from tests.conftest import auth_header, create_free_plan_template, create_user
+from tests.conftest import auth_header, create_user
 
 from app.db import get_session
 from app.main import app as fastapi_app
@@ -94,7 +94,7 @@ def test_endpoints_return_404_without_auth_header(db_session):
             ("POST", "/api/products/1/templates"),
             ("DELETE", "/api/products/1/templates/1"),
             ("GET", "/api/hostnames/myapp.example.com"),
-            # NOTE: read-only GETs on products/templates/plans, plus
+            # NOTE: read-only GETs on products/templates, plus
             # /api/cname-target, are intentionally public (no get_current_user).
             # Their open-access contract is covered by
             # test_public_get_endpoints_require_no_auth below, and is mirrored
@@ -223,14 +223,12 @@ def test_user_deployment_flow(client, db_session):
     # Make it the canonical template
     client.put(f"/api/products/{product_id}", json={"template_id": template_id})
 
-    ptv_id = create_free_plan_template(db_session, product_id)
 
     deployment = client.post(
         f"/api/users/{user_id}/deployments",
         json={
             "desired_template_id": template_id,
             "user_values_json": {"user": {"host": "cloud.example.com"}},
-            "plan_template_id": ptv_id,
         },
     )
     assert deployment.status_code == 201
@@ -283,14 +281,12 @@ def test_user_deployment_flow_with_user_values(client, db_session):
     # Make it the canonical template
     client.put(f"/api/products/{product_id}", json={"template_id": template_id})
 
-    ptv_id = create_free_plan_template(db_session, product_id)
 
     deployment = client.post(
         f"/api/users/{user_id}/deployments",
         json={
             "desired_template_id": template_id,
             "user_values_json": {"user": {"message": "hi", "domain": "values.example.com"}},
-            "plan_template_id": ptv_id,
         },
     )
     assert deployment.status_code == 201
@@ -340,17 +336,16 @@ def test_deployment_write_contract_rejects_hostname(client, db_session):
     assert template_2.status_code == 201
     template_2_id = template_2.json()["id"]
 
-    ptv_id = create_free_plan_template(db_session, product_id)
 
     bad_create = client.post(
         f"/api/users/{user_id}/deployments",
-        json={"desired_template_id": template_1_id, "hostname": "bad.example.com", "plan_template_id": ptv_id},
+        json={"desired_template_id": template_1_id, "hostname": "bad.example.com"},
     )
     assert bad_create.status_code == 422
 
     created = client.post(
         f"/api/users/{user_id}/deployments",
-        json={"desired_template_id": template_1_id, "user_values_json": {"user": {}}, "plan_template_id": ptv_id},
+        json={"desired_template_id": template_1_id, "user_values_json": {"user": {}}},
     )
     assert created.status_code == 201
     deployment_id = created.json()["deployment"]["id"]

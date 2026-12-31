@@ -15,16 +15,12 @@ from cryptography.fernet import Fernet
 
 from app.config import CaelusSettings
 from app.models import (
-    BillingInterval,
     DeploymentCreate,
     DeploymentORM,
     DeploymentReleaseORM,
-    PlanORM,
-    PlanTemplateVersionORM,
     ProductORM,
     VarWrite,
 )
-from app.models.core import _utcnow
 from app.services import deployments, products, templates, var_crypto
 from app.services import vars as vars_service
 from app.services.reconcile import DeploymentReconciler, vars_secret_name
@@ -76,31 +72,15 @@ def _seed(db_session, *, vars: dict | None = None):
     db_session.add(product_orm)
     db_session.commit()
 
-    plan = PlanORM(name="plan", product_id=product.id, created_at=_utcnow())
-    db_session.add(plan)
-    db_session.flush()
-    ptv = PlanTemplateVersionORM(
-        plan_id=plan.id,
-        price_cents=0,
-        billing_interval=BillingInterval.MONTHLY,
-        storage_bytes=0,
-        created_at=_utcnow(),
-    )
-    db_session.add(ptv)
-    db_session.flush()
-    plan.template_id = ptv.id
-    db_session.commit()
-
     return deployments.create_deployment(
         db_session,
         payload=DeploymentCreate(
             user_id=user.id,
             desired_template_id=template.id,
             user_values_json={"host": "vars.example.test"},
-            plan_template_id=ptv.id,
             vars=vars or {},
         ),
-    ).deployment.id
+    ).id
 
 
 def _helm_values(provisioner: FakeProvisioner) -> dict:

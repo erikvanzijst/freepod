@@ -14,7 +14,7 @@ The platform edge refuses as RFC 6750 §3 describes, with a
 A refresh happens **at most once per request**: a token the edge still refuses
 after refreshing is reported, never retried, so no status becomes a login loop.
 
-Public reads (products, plans) are answered whatever the credential: an
+Public reads (products) are answered whatever the credential: an
 invalid token there is treated as no token. They cannot return 401 or 403, so
 none of the machinery below fires on them. That is why `GET /api/me` comes
 first.

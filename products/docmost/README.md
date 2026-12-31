@@ -12,7 +12,7 @@ library chart (which provides read-only file access to the stored files).
 | Docmost (web, API and collaboration WebSocket on one port) | Deployment `<release>-docmost` (+ SSH sidecar, + wait-for-Postgres init), Service `:3000` |
 | PostgreSQL | StatefulSet `<release>-postgres` + PVC `postgres-data` + Service `:5432` |
 | Redis (job queues, collaboration fan-out) | StatefulSet `<release>-redis` + PVC `redis-data` + Service `:6379` |
-| Files | PVC `storage` (plan-sized) at `/app/data/storage` (`STORAGE_DRIVER=local`) |
+| Files | PVC `storage` (sized by the disk limit) at `/app/data/storage` (`STORAGE_DRIVER=local`) |
 | Credentials | Secret `<release>-db` (database, `APP_SECRET`), Secret `<release>-admin` (first-start owner password, standalone installs only) |
 | Ingress | `<release>-ingress` (per-deployment TLS via `caelus.ingress.tls`) |
 | File access | Service `<release>-ssh` only (`ssh-sidecar`); session rooted at `volume:/storage` |

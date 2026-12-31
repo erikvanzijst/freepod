@@ -18,7 +18,7 @@ from app.services import deployments, products, templates, users
 from app.services.deployments import HandleRequired
 from app.services.errors import HostnameException, ValidationException
 from app.services.reconcile_constants import DEPLOYMENT_STATUS_READY
-from tests.conftest import CURRENT_TOS_VERSION, create_free_plan_template, make_accepted_user
+from tests.conftest import CURRENT_TOS_VERSION, make_accepted_user
 
 TENANT = CaelusSettings(
     domain="",
@@ -55,15 +55,14 @@ def _product_with_hostname(db_session):
     product_orm.template_id = template.id
     db_session.add(product_orm)
     db_session.commit()
-    return template, create_free_plan_template(db_session, product.id)
+    return template
 
 
-def _payload(user_id, template_id, ptv_id, hostname):
+def _payload(user_id, template_id, hostname):
     return deployments.DeploymentCreate(
         user_id=user_id,
         desired_template_id=template_id,
         user_values_json={"domain": hostname},
-        plan_template_id=ptv_id,
     )
 
 
@@ -92,12 +91,12 @@ def _settle(db_session, deployment_id):
 # --- The precondition --------------------------------------------------------
 
 def test_a_create_without_a_handle_is_refused(db_session):
-    template, ptv_id = _product_with_hostname(db_session)
+    template = _product_with_hostname(db_session)
     user = _unsettled_user(db_session, "nosub@example.com")
 
     with pytest.raises(HandleRequired) as excinfo:
         deployments.create_deployment(
-            db_session, payload=_payload(user.id, template.id, ptv_id, "app.example.com")
+            db_session, payload=_payload(user.id, template.id, "app.example.com")
         )
 
     assert excinfo.value.code == "handle_required"
@@ -112,12 +111,12 @@ def test_the_refusal_is_a_client_error():
 
 
 def test_the_two_preconditions_are_reported_separately(db_session):
-    template, ptv_id = _product_with_hostname(db_session)
+    template = _product_with_hostname(db_session)
     neither = _unsettled_user(db_session, "neither@example.com", accept_tos=False)
 
     with pytest.raises(HandleRequired) as excinfo:
         deployments.create_deployment(
-            db_session, payload=_payload(neither.id, template.id, ptv_id, "a.example.com")
+            db_session, payload=_payload(neither.id, template.id, "a.example.com")
         )
 
     assert excinfo.value.code == "handle_required"
@@ -125,12 +124,12 @@ def test_the_two_preconditions_are_reported_separately(db_session):
 
 
 def test_the_terms_refusal_still_names_the_terms(db_session):
-    template, ptv_id = _product_with_hostname(db_session)
+    template = _product_with_hostname(db_session)
     no_tos = _unsettled_user(db_session, "notos@example.com", accept_tos=False, handle="notos")
 
     with pytest.raises(ValidationException) as excinfo:
         deployments.create_deployment(
-            db_session, payload=_payload(no_tos.id, template.id, ptv_id, "b.example.com")
+            db_session, payload=_payload(no_tos.id, template.id, "b.example.com")
         )
 
     assert "Terms of Service" in str(excinfo.value)
@@ -138,11 +137,11 @@ def test_the_terms_refusal_still_names_the_terms(db_session):
 
 
 def test_an_update_does_not_apply_the_precondition(db_session):
-    template, ptv_id = _product_with_hostname(db_session)
+    template = _product_with_hostname(db_session)
     user = make_accepted_user(db_session, "updater@example.com")
     created = deployments.create_deployment(
-        db_session, payload=_payload(user.id, template.id, ptv_id, "app.example.com")
-    ).deployment
+        db_session, payload=_payload(user.id, template.id, "app.example.com")
+    )
 
     orm = db_session.get(UserORM, user.id)
     orm.handle = None
@@ -166,24 +165,24 @@ def test_an_update_does_not_apply_the_precondition(db_session):
 # --- Ownership ---------------------------------------------------------------
 
 def test_a_deployment_under_the_owners_handle_is_created(db_session, tenant_settings):
-    template, ptv_id = _product_with_hostname(db_session)
+    template = _product_with_hostname(db_session)
     user = _unsettled_user(db_session, "alice@example.com", handle="alice")
 
     created = deployments.create_deployment(
         db_session,
-        payload=_payload(user.id, template.id, ptv_id, "photos-alice.freepod.app"),
-    ).deployment
+        payload=_payload(user.id, template.id, "photos-alice.freepod.app"),
+    )
 
     assert created.hostname == "photos-alice.freepod.app"
 
 
 def test_a_bare_label_is_completed_and_written_back(db_session, tenant_settings):
-    template, ptv_id = _product_with_hostname(db_session)
+    template = _product_with_hostname(db_session)
     user = _unsettled_user(db_session, "alice@example.com", handle="alice")
 
     created = deployments.create_deployment(
-        db_session, payload=_payload(user.id, template.id, ptv_id, "Photos")
-    ).deployment
+        db_session, payload=_payload(user.id, template.id, "Photos")
+    )
 
     assert created.hostname == "photos-alice.freepod.app"
     row = db_session.get(DeploymentORM, created.id)
@@ -191,11 +190,11 @@ def test_a_bare_label_is_completed_and_written_back(db_session, tenant_settings)
 
 
 def test_a_bare_label_is_completed_on_update(db_session, tenant_settings):
-    template, ptv_id = _product_with_hostname(db_session)
+    template = _product_with_hostname(db_session)
     user = _unsettled_user(db_session, "alice@example.com", handle="alice")
     created = deployments.create_deployment(
-        db_session, payload=_payload(user.id, template.id, ptv_id, "photos")
-    ).deployment
+        db_session, payload=_payload(user.id, template.id, "photos")
+    )
     _settle(db_session, created.id)
 
     updated = deployments.update_deployment(
@@ -213,7 +212,7 @@ def test_a_bare_label_is_completed_on_update(db_session, tenant_settings):
 
 def test_a_completed_name_meets_the_charts_own_pattern(db_session, tenant_settings):
     """A chart may require a dotted name; the bare label is completed first."""
-    template, ptv_id = _product_with_hostname(db_session)
+    template = _product_with_hostname(db_session)
     row = db_session.get(ProductTemplateVersionORM, template.id)
     row.values_schema_json = {
         "type": "object",
@@ -225,21 +224,21 @@ def test_a_completed_name_meets_the_charts_own_pattern(db_session, tenant_settin
     user = _unsettled_user(db_session, "alice@example.com", handle="alice")
 
     created = deployments.create_deployment(
-        db_session, payload=_payload(user.id, template.id, ptv_id, "photos")
-    ).deployment
+        db_session, payload=_payload(user.id, template.id, "photos")
+    )
 
     assert created.hostname == "photos-alice.freepod.app"
 
 
 def test_a_deployment_under_another_handle_is_refused(db_session, tenant_settings):
-    template, ptv_id = _product_with_hostname(db_session)
+    template = _product_with_hostname(db_session)
     _unsettled_user(db_session, "alice@example.com", handle="alice")
     bob = _unsettled_user(db_session, "bob@example.com", handle="bob")
 
     with pytest.raises(HostnameException) as excinfo:
         deployments.create_deployment(
             db_session,
-            payload=_payload(bob.id, template.id, ptv_id, "photos-alice.freepod.app"),
+            payload=_payload(bob.id, template.id, "photos-alice.freepod.app"),
         )
 
     assert excinfo.value.reason == "claimed"
@@ -247,13 +246,13 @@ def test_a_deployment_under_another_handle_is_refused(db_session, tenant_setting
 
 
 def test_a_custom_domain_is_not_subject_to_ownership(db_session, tenant_settings):
-    template, ptv_id = _product_with_hostname(db_session)
+    template = _product_with_hostname(db_session)
     bob = _unsettled_user(db_session, "bob@example.com", handle="bob")
 
     created = deployments.create_deployment(
         db_session,
-        payload=_payload(bob.id, template.id, ptv_id, "photos.example.com"),
-    ).deployment
+        payload=_payload(bob.id, template.id, "photos.example.com"),
+    )
 
     assert created.hostname == "photos.example.com"
 
@@ -261,12 +260,12 @@ def test_a_custom_domain_is_not_subject_to_ownership(db_session, tenant_settings
 def test_an_update_cannot_move_a_deployment_under_another_handle(
     db_session, tenant_settings
 ):
-    template, ptv_id = _product_with_hostname(db_session)
+    template = _product_with_hostname(db_session)
     _unsettled_user(db_session, "alice@example.com", handle="alice")
     bob = _unsettled_user(db_session, "bob@example.com", handle="bob")
     created = deployments.create_deployment(
-        db_session, payload=_payload(bob.id, template.id, ptv_id, "photos-bob.freepod.app")
-    ).deployment
+        db_session, payload=_payload(bob.id, template.id, "photos-bob.freepod.app")
+    )
     _settle(db_session, created.id)
 
     with pytest.raises(HostnameException) as excinfo:

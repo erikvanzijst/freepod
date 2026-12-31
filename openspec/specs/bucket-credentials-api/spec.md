@@ -41,7 +41,7 @@ By default the response MUST report the bucket's current size in bytes and objec
 
 A request carrying `usage=false` MUST NOT read usage from the object store, and its response MUST make clear that usage was not requested rather than reporting zero. Reading usage costs the object store an authenticated administrative call, so a client that only needs the credentials MUST be able to avoid it.
 
-The limits MUST be the ones the bucket actually carries. The size limit is the plan's storage allowance.
+The limits MUST be the ones the bucket actually carries. The size limit is the deployment's object limit, as deployment-storage-limits defines.
 
 #### Scenario: Usage reported by default
 - **WHEN** the owner requests the bucket details without the `usage` parameter

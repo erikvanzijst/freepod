@@ -130,4 +130,4 @@ Each environment SHALL list the StorageClasses its deployments may record, and t
 #### Scenario: A class that is not allowed at create
 
 - **WHEN** a create would record a class the environment does not allow
-- **THEN** the create is refused, naming the class, and no deployment, release or subscription row is stored
+- **THEN** the create is refused, naming the class, and no deployment or release row is stored

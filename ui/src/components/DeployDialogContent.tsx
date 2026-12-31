@@ -3,21 +3,15 @@ import {
   Avatar,
   Box,
   Button,
-  Card,
-  CardActionArea,
-  CardContent,
-  Grid,
   Stack,
   Typography,
 } from '@mui/material'
-import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import { resolveApiPath } from '../api/client'
 import type { ReactNode } from 'react'
-import type { Plan, ProductSummary } from '../api/types'
+import type { ProductSummary } from '../api/types'
 import { UserValuesForm } from './UserValuesForm'
 import type { VarSubmission } from './UserValuesForm'
 import { PendingVarsNotice } from './PendingVarsNotice'
-import { PlanCardContent } from './PlanCardContent'
 import { TosAgreement } from './TosAgreement'
 
 interface DeployDialogContentProps {
@@ -51,9 +45,8 @@ interface DeployDialogContentProps {
   usernamePrefill?: string
   submitLabel?: string
   readOnly?: boolean
-  plans?: Plan[]
-  selectedPlanTemplateId?: number | null
-  onSelectPlan?: (planTemplateId: number) => void
+  /** Rendered under the header, e.g. what the app offers. */
+  intro?: ReactNode
   showTosAgreement?: boolean
   tosAccepted?: boolean
   /** The terms were accepted once and have changed since. */
@@ -93,9 +86,7 @@ export function DeployDialogContent({
   usernamePrefill,
   submitLabel = 'Launch',
   readOnly,
-  plans,
-  selectedPlanTemplateId,
-  onSelectPlan,
+  intro,
   showTosAgreement,
   tosAccepted = false,
   tosChanged = false,
@@ -126,69 +117,7 @@ export function DeployDialogContent({
         </Box>
       </Stack>
 
-      {plans && plans.length > 0 && (
-        <Box sx={{ mb: 3 }}>
-          {onSelectPlan && (
-            <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1 }}>
-              Select a plan:
-            </Typography>
-          )}
-          <Grid container spacing={1.5}>
-            {plans.map((plan) => {
-              const tmpl = plan.template
-              const isSelected = tmpl && selectedPlanTemplateId === tmpl.id
-              const cardContent = (
-                <CardContent sx={{ py: 1.5, px: 2 }}>
-                  <PlanCardContent
-                    name={plan.name}
-                    priceCents={tmpl?.price_cents}
-                    billingInterval={tmpl?.billing_interval}
-                    description={tmpl?.description}
-                    compact
-                    nameVariant="subtitle2"
-                    priceVariant="h6"
-                    nameAdornment={
-                      isSelected
-                        ? <CheckCircleIcon sx={{ fontSize: 18, color: 'primary.main' }} />
-                        : undefined
-                    }
-                  />
-                </CardContent>
-              )
-              return (
-                <Grid key={plan.id} size={{ xs: 12, sm: plans.length <= 2 ? 6 : 4 }}>
-                  <Card
-                    variant="outlined"
-                    sx={{
-                      height: '100%',
-                      borderColor: isSelected ? 'primary.main' : 'divider',
-                      borderWidth: isSelected ? 2 : 1,
-                      bgcolor: isSelected ? 'action.selected' : undefined,
-                    }}
-                  >
-                    {onSelectPlan ? (
-                      <CardActionArea
-                        onClick={() => tmpl && onSelectPlan(tmpl.id)}
-                        sx={{
-                          height: '100%',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          alignItems: 'stretch',
-                          justifyContent: 'flex-start',
-                        }}
-                      >
-                        {cardContent}
-                      </CardActionArea>
-                    ) : (
-                      cardContent
-                    )}
-                  </Card>
-                </Grid>
-              )
-            })}
-          </Grid>
-        </Box>
-      )}
+      {intro}
 
       <Stack spacing={2}>
         {formError && <Alert severity="error">{formError}</Alert>}

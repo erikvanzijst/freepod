@@ -1,20 +1,17 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
-import { getProductListing, listDeployments, listPlans, listProducts } from '../../api/endpoints'
+import { getProductListing, listDeployments, listProducts } from '../../api/endpoints'
 import { resolveApiPath } from '../../api/client'
 import { useAuth } from '../../state/AuthContext'
 import { useLandingProducts, useListedProducts, type ProductSummary } from '../landing/useLandingProducts'
-import { usePricing } from '../landing/usePricing'
-import { installSearch, useInstallRequest } from '../useInstallRequest'
+import { INSTALL_SEARCH, useInstallRequest } from '../useInstallRequest'
 import { appHref } from '../apppage/appHref'
 import { matchesQuery } from '../../utils/search'
 import type { Screenshot } from '../apppage/listing'
 
 export interface GalleryApp extends ProductSummary {
   href: string
-  /** Cheapest paid monthly price in cents; null when only free plans exist, undefined while loading. */
-  fromCents: number | null | undefined
   running: number
 }
 
@@ -30,7 +27,6 @@ export function useGallery() {
   const listed = useListedProducts()
   // Administrators also see unlisted and admin-only products, badged as such.
   const products = user?.is_admin ? listed : storefront
-  const pricing = usePricing()
   const deployments = useQuery({
     queryKey: ['deployments', user?.id],
     queryFn: () => listDeployments(user!.id),
@@ -63,7 +59,6 @@ export function useGallery() {
     )
 
   const apps = useMemo<GalleryApp[]>(() => {
-    const prices = new Map((pricing.data ?? []).map((p) => [p.id, p.isFallback ? null : p.fromCents]))
     const running = new Map<number, number>()
     for (const d of deployments.data ?? []) {
       const id = d.desired_template?.product_id
@@ -75,10 +70,9 @@ export function useGallery() {
       ...p,
       iconUrl: p.iconUrl ? resolveApiPath(p.iconUrl) : null,
       href: appHref(p),
-      fromCents: pricing.data && prices.has(p.id) ? (prices.get(p.id) ?? null) : undefined,
       running: running.get(p.id) ?? 0,
     }))
-  }, [products.data, pricing.data, deployments.data])
+  }, [products.data, deployments.data])
 
   const categories = useMemo(() => {
     const counts = new Map<string, number>()
@@ -91,18 +85,12 @@ export function useGallery() {
   return { apps, results, categories, q, category, setFilter, clearFilters, loading: products.isLoading, signedIn: Boolean(user) }
 }
 
-/** The listing content a preview shows: screenshots, features and plans. */
+/** The listing content a preview shows: screenshots and features. */
 export function usePreview(productId: number | null) {
   const enabled = productId !== null
   const listing = useQuery({
     queryKey: ['product-listing', productId],
     queryFn: () => getProductListing(productId!),
-    enabled,
-    staleTime: 5 * 60 * 1000,
-  })
-  const plans = useQuery({
-    queryKey: ['plans', productId],
-    queryFn: () => listPlans(productId!),
     enabled,
     staleTime: 5 * 60 * 1000,
   })
@@ -115,9 +103,6 @@ export function usePreview(productId: number | null) {
       credit: s.credit,
     })),
     features: listing.data?.features ?? [],
-    plans: (plans.data ?? [])
-      .filter((p) => p.template)
-      .map((p) => ({ id: p.id, name: p.name, priceCents: p.template!.price_cents })),
     loading: listing.isLoading,
   }
 }
@@ -136,14 +121,14 @@ export function useGalleryInstall(startSignup: (path: string) => void) {
       ? products.data?.find((p) => p.id === productId && p.template_id)
       : undefined
 
-  const install = (app: GalleryApp, plan?: string) => {
+  const install = (app: GalleryApp) => {
     if (user) {
       setProductId(app.id)
-      request.request(plan)
+      request.request()
     } else {
-      startSignup(app.href + installSearch(plan))
+      startSignup(app.href + INSTALL_SEARCH)
     }
   }
 
-  return { install, flow: product ? { product, plan: request.plan } : null, close: request.clear }
+  return { install, product, close: request.clear }
 }

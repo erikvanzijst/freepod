@@ -24,7 +24,7 @@ from app.models import (
 from app.services.jobs import JobService
 from app.services.reconcile_constants import DEPLOYMENT_STATUS_READY
 from tests.conftest import client, db_session  # noqa: F401
-from tests.conftest import create_free_plan_template, create_user, make_bare_deployment
+from tests.conftest import create_user, make_bare_deployment
 
 
 SCHEMA = {
@@ -40,7 +40,7 @@ SCHEMA = {
 
 
 def _setup(client, db_session, email="rel@example.com"):
-    """A user, a canonical template and a free plan — the minimum to deploy."""
+    """A user and a canonical template — the minimum to deploy."""
     user_id = create_user(client, email)["id"]
     product_id = client.post(
         "/api/products", json={"name": f"prod-{email}", "description": "d"}
@@ -54,16 +54,14 @@ def _setup(client, db_session, email="rel@example.com"):
         },
     ).json()["id"]
     client.put(f"/api/products/{product_id}", json={"template_id": template_id})
-    plan_template_id = create_free_plan_template(db_session, product_id)
-    return user_id, template_id, plan_template_id
+    return user_id, template_id
 
 
-def _create(client, user_id, template_id, plan_template_id, values, **extra):
+def _create(client, user_id, template_id, values, **extra):
     return client.post(
         f"/api/users/{user_id}/deployments",
         json={
             "desired_template_id": template_id,
-            "plan_template_id": plan_template_id,
             "user_values_json": values,
             **extra,
         },
@@ -120,8 +118,8 @@ def _build(db_session, *, deployment_id, image="7@sha256:" + "a" * 64):
 
 
 def test_create_mints_release_one_and_points_the_deployment_at_it(client, db_session):
-    user_id, template_id, plan_id = _setup(client, db_session)
-    resp = _create(client, user_id, template_id, plan_id, {"host": "a.example.com"})
+    user_id, template_id = _setup(client, db_session)
+    resp = _create(client, user_id, template_id, {"host": "a.example.com"})
     assert resp.status_code == 201
     deployment_id = UUID(resp.json()["deployment"]["id"])
 
@@ -137,9 +135,9 @@ def test_create_mints_release_one_and_points_the_deployment_at_it(client, db_ses
 
 
 def test_release_snapshots_the_user_values_not_the_merged_values(client, db_session):
-    user_id, template_id, plan_id = _setup(client, db_session, "snap@example.com")
+    user_id, template_id = _setup(client, db_session, "snap@example.com")
     values = {"host": "snap.example.com", "image": "1@sha256:" + "b" * 64}
-    resp = _create(client, user_id, template_id, plan_id, values)
+    resp = _create(client, user_id, template_id, values)
     deployment_id = UUID(resp.json()["deployment"]["id"])
 
     release = _releases(db_session, deployment_id)[0]
@@ -149,15 +147,15 @@ def test_release_snapshots_the_user_values_not_the_merged_values(client, db_sess
 
 
 def test_release_records_the_template_it_is_to_be_applied_from(client, db_session):
-    user_id, template_id, plan_id = _setup(client, db_session, "tpl@example.com")
-    resp = _create(client, user_id, template_id, plan_id, {"host": "tpl.example.com"})
+    user_id, template_id = _setup(client, db_session, "tpl@example.com")
+    resp = _create(client, user_id, template_id, {"host": "tpl.example.com"})
     deployment_id = UUID(resp.json()["deployment"]["id"])
     assert _releases(db_session, deployment_id)[0].template_id == template_id
 
 
 def test_update_mints_a_second_release_and_moves_only_the_desired_pointer(client, db_session):
-    user_id, template_id, plan_id = _setup(client, db_session, "upd@example.com")
-    resp = _create(client, user_id, template_id, plan_id, {"host": "upd.example.com"})
+    user_id, template_id = _setup(client, db_session, "upd@example.com")
+    resp = _create(client, user_id, template_id, {"host": "upd.example.com"})
     deployment_id = UUID(resp.json()["deployment"]["id"])
     first = _releases(db_session, deployment_id)[0]
 
@@ -186,8 +184,8 @@ def test_update_mints_a_second_release_and_moves_only_the_desired_pointer(client
 
 
 def test_a_second_identical_update_creates_no_release(client, db_session):
-    user_id, template_id, plan_id = _setup(client, db_session, "twice@example.com")
-    resp = _create(client, user_id, template_id, plan_id, {"host": "twice.example.com"})
+    user_id, template_id = _setup(client, db_session, "twice@example.com")
+    resp = _create(client, user_id, template_id, {"host": "twice.example.com"})
     deployment_id = UUID(resp.json()["deployment"]["id"])
     body = {
         "desired_template_id": template_id,
@@ -204,8 +202,8 @@ def test_a_second_identical_update_creates_no_release(client, db_session):
 
 
 def test_an_identical_update_retries_a_failed_deployment(client, db_session):
-    user_id, template_id, plan_id = _setup(client, db_session, "retry@example.com")
-    resp = _create(client, user_id, template_id, plan_id, {"host": "retry.example.com"})
+    user_id, template_id = _setup(client, db_session, "retry@example.com")
+    resp = _create(client, user_id, template_id, {"host": "retry.example.com"})
     deployment_id = UUID(resp.json()["deployment"]["id"])
     deployment = _make_ready(db_session, deployment_id)
     deployment.status = "error"
@@ -230,8 +228,8 @@ def test_an_identical_update_retries_a_failed_deployment(client, db_session):
 
 
 def test_a_rejected_update_leaves_no_release_behind(client, db_session):
-    user_id, template_id, plan_id = _setup(client, db_session, "guard@example.com")
-    resp = _create(client, user_id, template_id, plan_id, {"host": "guard.example.com"})
+    user_id, template_id = _setup(client, db_session, "guard@example.com")
+    resp = _create(client, user_id, template_id, {"host": "guard.example.com"})
     deployment_id = UUID(resp.json()["deployment"]["id"])
     # Deliberately not made ready: the status guard must reject the update.
 
@@ -249,9 +247,9 @@ def test_a_rejected_update_leaves_no_release_behind(client, db_session):
 
 
 def test_release_numbers_are_per_deployment(client, db_session):
-    user_id, template_id, plan_id = _setup(client, db_session, "perdep@example.com")
+    user_id, template_id = _setup(client, db_session, "perdep@example.com")
     first = UUID(
-        _create(client, user_id, template_id, plan_id, {"host": "p1.example.com"})
+        _create(client, user_id, template_id, {"host": "p1.example.com"})
         .json()["deployment"]["id"]
     )
     _make_ready(db_session, first)
@@ -261,7 +259,7 @@ def test_release_numbers_are_per_deployment(client, db_session):
     )
 
     second = UUID(
-        _create(client, user_id, template_id, plan_id, {"host": "p2.example.com"})
+        _create(client, user_id, template_id, {"host": "p2.example.com"})
         .json()["deployment"]["id"]
     )
     # Numbering restarts, regardless of how many releases the first has.
@@ -274,9 +272,9 @@ def test_release_numbers_are_per_deployment(client, db_session):
 # ---------------------------------------------------------------------------
 
 
-def _deployed(client, db_session, user_id, template_id, plan_id, host):
+def _deployed(client, db_session, user_id, template_id, host):
     """A ready deployment created without a build, as `freepod deploy` now does."""
-    resp = _create(client, user_id, template_id, plan_id, {"host": host})
+    resp = _create(client, user_id, template_id, {"host": host})
     assert resp.status_code == 201, resp.text
     deployment_id = UUID(resp.json()["deployment"]["id"])
     _make_ready(db_session, deployment_id)
@@ -295,8 +293,8 @@ def _release_with(client, user_id, deployment_id, template_id, host, build):
 
 
 def test_a_named_build_lands_on_the_release_and_not_on_the_deployment(client, db_session):
-    user_id, template_id, plan_id = _setup(client, db_session, "build@example.com")
-    deployment_id = _deployed(client, db_session, user_id, template_id, plan_id, "build.example.com")
+    user_id, template_id = _setup(client, db_session, "build@example.com")
+    deployment_id = _deployed(client, db_session, user_id, template_id, "build.example.com")
     build = _build(db_session, deployment_id=deployment_id)
 
     resp = _release_with(client, user_id, deployment_id, template_id, "build.example.com", build)
@@ -310,12 +308,12 @@ def test_a_named_build_lands_on_the_release_and_not_on_the_deployment(client, db
 
 def test_a_build_named_on_creation_is_rejected(client, db_session):
     """No build can belong to a deployment that does not exist yet."""
-    user_id, template_id, plan_id = _setup(client, db_session, "early@example.com")
-    elsewhere = _deployed(client, db_session, user_id, template_id, plan_id, "first.example.com")
+    user_id, template_id = _setup(client, db_session, "early@example.com")
+    elsewhere = _deployed(client, db_session, user_id, template_id, "first.example.com")
     build = _build(db_session, deployment_id=elsewhere)
 
     resp = _create(
-        client, user_id, template_id, plan_id,
+        client, user_id, template_id,
         {"host": "second.example.com", "image": build.image},
         build_id=str(build.id),
     )
@@ -326,9 +324,9 @@ def test_a_build_named_on_creation_is_rejected(client, db_session):
 
 def test_another_deployments_build_is_rejected(client, db_session):
     """Even the same owner's: the release would record another deployment's build."""
-    user_id, template_id, plan_id = _setup(client, db_session, "mine@example.com")
-    mine = _deployed(client, db_session, user_id, template_id, plan_id, "mine.example.com")
-    sibling = _deployed(client, db_session, user_id, template_id, plan_id, "sibling.example.com")
+    user_id, template_id = _setup(client, db_session, "mine@example.com")
+    mine = _deployed(client, db_session, user_id, template_id, "mine.example.com")
+    sibling = _deployed(client, db_session, user_id, template_id, "sibling.example.com")
     build = _build(db_session, deployment_id=sibling)
 
     resp = _release_with(client, user_id, mine, template_id, "mine.example.com", build)
@@ -338,8 +336,8 @@ def test_another_deployments_build_is_rejected(client, db_session):
 
 
 def test_another_users_build_is_rejected(client, db_session):
-    user_id, template_id, plan_id = _setup(client, db_session, "owner@example.com")
-    mine = _deployed(client, db_session, user_id, template_id, plan_id, "owner.example.com")
+    user_id, template_id = _setup(client, db_session, "owner@example.com")
+    mine = _deployed(client, db_session, user_id, template_id, "owner.example.com")
     other_id = create_user(client, "theirs@example.com")["id"]
     stolen = _build(db_session, deployment_id=make_bare_deployment(db_session, other_id).id)
 
@@ -350,9 +348,9 @@ def test_another_users_build_is_rejected(client, db_session):
 
 
 def test_an_unknown_build_is_rejected_indistinguishably(client, db_session):
-    user_id, template_id, plan_id = _setup(client, db_session, "ghost@example.com")
-    mine = _deployed(client, db_session, user_id, template_id, plan_id, "ghost.example.com")
-    sibling = _deployed(client, db_session, user_id, template_id, plan_id, "ghost2.example.com")
+    user_id, template_id = _setup(client, db_session, "ghost@example.com")
+    mine = _deployed(client, db_session, user_id, template_id, "ghost.example.com")
+    sibling = _deployed(client, db_session, user_id, template_id, "ghost2.example.com")
     theirs = _build(db_session, deployment_id=sibling)
 
     def put(build_id):
@@ -375,9 +373,9 @@ def test_an_unknown_build_is_rejected_indistinguishably(client, db_session):
 
 def test_an_image_reused_without_its_build_is_accepted(client, db_session):
     """Releasing another deployment's image is still possible, just without provenance."""
-    user_id, template_id, plan_id = _setup(client, db_session, "reuse@example.com")
-    mine = _deployed(client, db_session, user_id, template_id, plan_id, "reuse.example.com")
-    sibling = _deployed(client, db_session, user_id, template_id, plan_id, "reuse2.example.com")
+    user_id, template_id = _setup(client, db_session, "reuse@example.com")
+    mine = _deployed(client, db_session, user_id, template_id, "reuse.example.com")
+    sibling = _deployed(client, db_session, user_id, template_id, "reuse2.example.com")
     build = _build(db_session, deployment_id=sibling)
 
     resp = client.put(
@@ -399,9 +397,9 @@ def test_no_build_named_is_accepted_whatever_the_values_carry(client, db_session
     none is accepted regardless of what the values contain. `image` is one
     chart's value, not a platform concept.
     """
-    user_id, template_id, plan_id = _setup(client, db_session, "nobuild@example.com")
+    user_id, template_id = _setup(client, db_session, "nobuild@example.com")
     resp = _create(
-        client, user_id, template_id, plan_id,
+        client, user_id, template_id,
         {"host": "nobuild.example.com", "image": "9@sha256:" + "c" * 64},
     )
     assert resp.status_code == 201
@@ -420,8 +418,8 @@ def test_no_build_named_is_accepted_whatever_the_values_carry(client, db_session
 
 
 def test_a_build_is_accepted_for_a_deployment_whose_values_carry_no_image(client, db_session):
-    user_id, template_id, plan_id = _setup(client, db_session, "curated@example.com")
-    deployment_id = _deployed(client, db_session, user_id, template_id, plan_id, "curated.example.com")
+    user_id, template_id = _setup(client, db_session, "curated@example.com")
+    deployment_id = _deployed(client, db_session, user_id, template_id, "curated.example.com")
     build = _build(db_session, deployment_id=deployment_id)
 
     resp = client.put(
@@ -438,8 +436,8 @@ def test_a_build_is_accepted_for_a_deployment_whose_values_carry_no_image(client
 
 
 def test_update_records_the_build_it_was_given(client, db_session):
-    user_id, template_id, plan_id = _setup(client, db_session, "updbuild@example.com")
-    deployment_id = _deployed(client, db_session, user_id, template_id, plan_id, "ub.example.com")
+    user_id, template_id = _setup(client, db_session, "updbuild@example.com")
+    deployment_id = _deployed(client, db_session, user_id, template_id, "ub.example.com")
     build = _build(db_session, deployment_id=deployment_id)
 
     resp = _release_with(client, user_id, deployment_id, template_id, "ub.example.com", build)
@@ -465,8 +463,8 @@ def _apply(db_session, deployment_id):
 
 def _running_a_build(client, db_session, email, host):
     """A deployment whose applied release names a build and runs its image."""
-    user_id, template_id, plan_id = _setup(client, db_session, email)
-    deployment_id = _deployed(client, db_session, user_id, template_id, plan_id, host)
+    user_id, template_id = _setup(client, db_session, email)
+    deployment_id = _deployed(client, db_session, user_id, template_id, host)
     build = _build(db_session, deployment_id=deployment_id)
     assert _release_with(client, user_id, deployment_id, template_id, host, build).status_code == 200
     _apply(db_session, deployment_id)
@@ -552,8 +550,8 @@ def test_a_named_build_overrides_the_applied_one(client, db_session):
 
 def test_nothing_is_inherited_from_a_release_that_never_applied(client, db_session):
     """A failed rollout's build was never live; the applied release is the base."""
-    user_id, template_id, plan_id = _setup(client, db_session, "failed@example.com")
-    deployment_id = _deployed(client, db_session, user_id, template_id, plan_id, "failed.example.com")
+    user_id, template_id = _setup(client, db_session, "failed@example.com")
+    deployment_id = _deployed(client, db_session, user_id, template_id, "failed.example.com")
     build = _build(db_session, deployment_id=deployment_id)
     _release_with(client, user_id, deployment_id, template_id, "failed.example.com", build)
     _make_ready(db_session, deployment_id)
@@ -635,9 +633,9 @@ def test_status_tolerates_a_naive_started_at_as_postgres_returns_it():
 
 
 def test_deployment_reads_expose_the_applied_release_without_deriving_it(client, db_session):
-    user_id, template_id, plan_id = _setup(client, db_session, "read@example.com")
+    user_id, template_id = _setup(client, db_session, "read@example.com")
     deployment_id = UUID(
-        _create(client, user_id, template_id, plan_id, {"host": "read.example.com"})
+        _create(client, user_id, template_id, {"host": "read.example.com"})
         .json()["deployment"]["id"]
     )
 
@@ -682,8 +680,8 @@ def _owner_image(user_id, n):
 def _shipped(client, db_session, email, host, count):
     """A deployment that has shipped `count` builds in turn, each applied,
     every one finished long enough ago to be outside the grace period."""
-    user_id, template_id, plan_id = _setup(client, db_session, email)
-    deployment_id = _deployed(client, db_session, user_id, template_id, plan_id, host)
+    user_id, template_id = _setup(client, db_session, email)
+    deployment_id = _deployed(client, db_session, user_id, template_id, host)
     builds = []
     for n in range(1, count + 1):
         build = _build(db_session, deployment_id=deployment_id, image=_owner_image(user_id, n))
@@ -697,11 +695,11 @@ def _shipped(client, db_session, email, host, count):
         build.finished_at = (datetime.now(UTC) - timedelta(days=2)).replace(tzinfo=None)
         db_session.add(build)
     db_session.commit()
-    return user_id, template_id, plan_id, deployment_id, builds
+    return user_id, template_id, deployment_id, builds
 
 
 def test_rolling_back_within_the_window_is_accepted(client, db_session):
-    user_id, template_id, plan_id, deployment_id, builds = _shipped(
+    user_id, template_id, deployment_id, builds = _shipped(
         client, db_session, "within@example.com", "within.example.com", 4
     )
     _update(
@@ -712,7 +710,7 @@ def test_rolling_back_within_the_window_is_accepted(client, db_session):
 
 
 def test_rolling_back_past_the_window_is_rejected(client, db_session):
-    user_id, template_id, plan_id, deployment_id, builds = _shipped(
+    user_id, template_id, deployment_id, builds = _shipped(
         client, db_session, "past@example.com", "past.example.com", 4
     )
     before = len(_releases(db_session, deployment_id))
@@ -733,7 +731,7 @@ def test_rolling_back_past_the_window_is_rejected(client, db_session):
 
 
 def test_an_old_image_submitted_without_its_build_is_rejected(client, db_session):
-    user_id, template_id, plan_id, deployment_id, builds = _shipped(
+    user_id, template_id, deployment_id, builds = _shipped(
         client, db_session, "oldimg@example.com", "oldimg.example.com", 4
     )
     resp = client.put(
@@ -748,7 +746,7 @@ def test_an_old_image_submitted_without_its_build_is_rejected(client, db_session
 
 
 def test_a_change_that_keeps_the_applied_image_is_accepted(client, db_session):
-    user_id, template_id, plan_id, deployment_id, builds = _shipped(
+    user_id, template_id, deployment_id, builds = _shipped(
         client, db_session, "keepimg@example.com", "keepimg.example.com", 4
     )
     _update(client, user_id, deployment_id, template_id)
@@ -756,18 +754,18 @@ def test_a_change_that_keeps_the_applied_image_is_accepted(client, db_session):
 
 
 def test_a_retained_image_reused_by_another_deployment_is_accepted(client, db_session):
-    user_id, template_id, plan_id, deployment_id, builds = _shipped(
+    user_id, template_id, deployment_id, builds = _shipped(
         client, db_session, "reuseret@example.com", "reuseret.example.com", 2
     )
     resp = _create(
-        client, user_id, template_id, plan_id,
+        client, user_id, template_id,
         {"host": "reuseret2.example.com", "image": builds[-1].image},
     )
     assert resp.status_code == 201, resp.text
 
 
 def test_another_owners_image_reference_is_not_judged(client, db_session):
-    user_id, template_id, plan_id, deployment_id, builds = _shipped(
+    user_id, template_id, deployment_id, builds = _shipped(
         client, db_session, "stranger@example.com", "stranger.example.com", 1
     )
     _update(
@@ -791,7 +789,7 @@ def retention_queries(db_session):
 
 
 def test_keeping_the_running_image_runs_no_retention_query(client, db_session, retention_queries):
-    user_id, template_id, plan_id, deployment_id, builds = _shipped(
+    user_id, template_id, deployment_id, builds = _shipped(
         client, db_session, "noq@example.com", "noq.example.com", 4
     )
     retention_queries.clear()
@@ -806,7 +804,7 @@ def test_keeping_the_running_image_runs_no_retention_query(client, db_session, r
 
 
 def test_deploying_a_fresh_build_runs_no_retention_query(client, db_session, retention_queries):
-    user_id, template_id, plan_id, deployment_id, builds = _shipped(
+    user_id, template_id, deployment_id, builds = _shipped(
         client, db_session, "freshq@example.com", "freshq.example.com", 2
     )
     fresh = _build(db_session, deployment_id=deployment_id, image=_owner_image(user_id, 99))
@@ -820,7 +818,7 @@ def test_deploying_a_fresh_build_runs_no_retention_query(client, db_session, ret
 
 
 def test_rolling_back_runs_one_retention_query(client, db_session, retention_queries):
-    user_id, template_id, plan_id, deployment_id, builds = _shipped(
+    user_id, template_id, deployment_id, builds = _shipped(
         client, db_session, "oneq@example.com", "oneq.example.com", 4
     )
     retention_queries.clear()

@@ -28,7 +28,7 @@ CODE_NOT_STARTABLE = "not_startable"
 CODE_UNDER_MAINTENANCE = "under_maintenance"
 
 PAYMENT_STOP = "stopped for payment and cannot be started from the CLI"
-PAYMENT_REMEDY = "Settle the subscription from the dashboard to run it again."
+PAYMENT_REMEDY = "Contact support to run it again."
 MAINTENANCE_STOP = "stopped for platform maintenance"
 MAINTENANCE_END = "it returns to how it was once that ends"
 

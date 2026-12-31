@@ -58,8 +58,7 @@ from .values import (
     missing_required,
 )
 
-#: Statuses a rollout ends in. `pending` is not among them — it means a paid
-#: plan is awaiting payment, which this client never selects.
+#: Statuses a rollout ends in.
 TERMINAL_STATUSES = frozenset({"ready", "error"})
 
 #: Statuses the platform accepts an update from. The guard is atomic and
@@ -300,40 +299,6 @@ def _hostname_key(schema: Dict[str, Any]) -> Optional[str]:
 
 
 # --------------------------------------------------------------------------
-# Plans
-# --------------------------------------------------------------------------
-
-
-def select_free_plan(api: ApiClient, product: Dict[str, Any]) -> Dict[str, Any]:
-    """The first plan whose current template costs nothing.
-
-    Plans arrive ordered by `sort_order`, each embedding its current template
-    with the price, so this is one read and no second lookup. Anything priced
-    would put the deployment in `pending` behind a checkout page the client
-    cannot drive.
-    """
-    plans = api.get_json(f"/api/products/{product['id']}/plans")
-    if not isinstance(plans, list) or not plans:
-        raise FreepodError(
-            f"the '{product.get('slug')}' product publishes no plans, so no "
-            f"deployment can be created against it — this is a platform "
-            f"configuration problem, please report it."
-        )
-
-    for plan in plans:
-        template = plan.get("template") or {}
-        if template.get("price_cents") == 0 and template.get("id"):
-            return plan
-
-    offered = ", ".join(str(plan.get("name")) for plan in plans)
-    raise FreepodError(
-        f"the '{product.get('slug')}' product offers no free plan ({offered}), and "
-        f"this client only supports free plans — a paid plan is created behind a "
-        f"checkout page, which needs the web UI. Nothing has been created."
-    )
-
-
-# --------------------------------------------------------------------------
 # Release
 # --------------------------------------------------------------------------
 
@@ -494,7 +459,6 @@ def create_deployment(
     api: ApiClient,
     user_id: int,
     template_id: int,
-    plan_template_id: int,
     values: Dict[str, Any],
     extra: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
@@ -506,7 +470,6 @@ def create_deployment(
     """
     body = {
         "desired_template_id": template_id,
-        "plan_template_id": plan_template_id,
         "user_values_json": values,
         **(extra or {}),
     }
@@ -529,14 +492,7 @@ def create_deployment(
             f"{response.text.strip()[:300]}"
         )
 
-    envelope = response.json()
-    if envelope.get("checkout_url"):
-        raise FreepodError(
-            "the platform returned a checkout page for this deployment, which means "
-            "the selected plan is not free. This client only supports free plans; "
-            "finish or cancel the deployment in the web UI."
-        )
-    return envelope["deployment"]
+    return response.json()["deployment"]
 
 
 def put_update(

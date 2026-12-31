@@ -11,11 +11,8 @@ import pytest
 
 from app.config import CaelusSettings
 from app.models import (
-    BillingInterval,
     DeploymentCreate,
     DeploymentORM,
-    PlanORM,
-    PlanTemplateVersionORM,
     ProductORM,
 )
 from app.models.core import _utcnow
@@ -74,26 +71,14 @@ def _seed(db_session, *, office_values: dict | None) -> DeploymentORM:
     db_session.add(product_orm)
     db_session.commit()
 
-    plan = PlanORM(name="plan", product_id=product.id, created_at=_utcnow())
-    db_session.add(plan)
-    db_session.flush()
-    ptv = PlanTemplateVersionORM(
-        plan_id=plan.id, price_cents=0, billing_interval=BillingInterval.MONTHLY, created_at=_utcnow()
-    )
-    db_session.add(ptv)
-    db_session.flush()
-    plan.template_id = ptv.id
-    db_session.commit()
-
     deployment_id = deployments.create_deployment(
         db_session,
         payload=DeploymentCreate(
             user_id=user.id,
             desired_template_id=template.id,
             user_values_json={"host": "docs.example.test"},
-            plan_template_id=ptv.id,
         ),
-    ).deployment.id
+    ).id
     return db_session.get(DeploymentORM, deployment_id)
 
 

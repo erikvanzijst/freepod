@@ -18,16 +18,15 @@ vi.mock('../api/endpoints', () => ({
   listProducts: () => Promise.resolve(products),
   listDeployments: () => Promise.resolve([]),
   deleteDeployment: vi.fn(),
-  listPlans: () => Promise.resolve([]),
   getProductListing: () => Promise.resolve({ product_id: 2, features: [], links: [], screenshots: [] }),
 }))
 // The dialogs have their own tests; here they only report how they were opened.
 // Portaled like the real ones, so they stay reachable above the catalog panel.
 vi.mock('../components/DeployDialog', () => ({
-  DeployDialog: (props: { product: Product; initialPlan?: string; onClose: () => void; onLaunched?: () => void }) =>
+  DeployDialog: (props: { product: Product; onClose: () => void; onLaunched?: () => void }) =>
     createPortal(
       <div role="dialog" aria-label="deploy">
-        deploy {props.product.name} plan {props.initialPlan ?? 'none'}
+        deploy {props.product.name}
         <button onClick={props.onClose}>Cancel</button>
         <button onClick={props.onLaunched ?? props.onClose}>Launch</button>
       </div>,
@@ -73,10 +72,6 @@ vi.mock('../components/apppage/useAppListing', () => ({
       features: [],
       releases: [],
       links: [],
-      plans: [
-        { id: 5, name: 'Free', priceCents: 0, description: '' },
-        { id: 6, name: 'Pro', priceCents: 900, description: '' },
-      ],
     },
   }),
 }))
@@ -126,12 +121,12 @@ async function installImmich() {
 }
 
 describe('Install on an app page', () => {
-  it('opens the deploy dialog over the page with the chosen plan', async () => {
+  it('opens the deploy dialog over the page', async () => {
     await installImmich()
 
-    expect(await screen.findByRole('dialog', { name: 'deploy' })).toHaveTextContent('deploy Immich plan Pro')
+    expect(await screen.findByRole('dialog', { name: 'deploy' })).toHaveTextContent('deploy Immich')
     expect(screen.getByRole('heading', { level: 1, name: 'Immich' })).toBeInTheDocument()
-    expect(screen.getByLabelText('location')).toHaveTextContent('/apps/immich?install=1&plan=Pro')
+    expect(screen.getByLabelText('location')).toHaveTextContent('/apps/immich?install=1')
   })
 
   it('stays on the page when the dialog is closed', async () => {
@@ -155,7 +150,7 @@ describe('Install on an app page', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Claim' }))
 
-    expect(await screen.findByRole('dialog', { name: 'deploy' })).toHaveTextContent('deploy Immich plan Pro')
+    expect(await screen.findByRole('dialog', { name: 'deploy' })).toHaveTextContent('deploy Immich')
   })
 
   it('ends the install when the claim is declined', async () => {
@@ -179,39 +174,22 @@ describe('Install on an app page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
 
     expect(auth.setEmail).toHaveBeenCalledWith('new@example.com')
-    expect(screen.getByLabelText('location')).toHaveTextContent('/apps/immich?install=1&plan=Pro')
-    expect(await screen.findByRole('dialog', { name: 'deploy' })).toHaveTextContent('deploy Immich plan Pro')
+    expect(screen.getByLabelText('location')).toHaveTextContent('/apps/immich?install=1')
+    expect(await screen.findByRole('dialog', { name: 'deploy' })).toHaveTextContent('deploy Immich')
+  })
+
+  it('opens straight away for a link that asks for it', async () => {
+    await renderAt('/apps/immich?install=1')
+
+    expect(await screen.findByRole('dialog', { name: 'deploy' })).toHaveTextContent('deploy Immich')
   })
 
   it('ignores an install request for an anonymous visitor', async () => {
     auth.user = null
-    await renderAt('/apps/immich?install=1&plan=Pro')
+    await renderAt('/apps/immich?install=1')
 
     await screen.findByRole('heading', { level: 1, name: 'Immich' })
     expect(screen.queryByRole('dialog')).toBeNull()
-  })
-})
-
-describe('A ?plan= deep link', () => {
-  it('preselects the named plan, ignoring case', async () => {
-    await renderAt('/apps/immich?plan=free')
-
-    expect(await screen.findByRole('button', { name: 'Install with Free' })).toBeInTheDocument()
-    fireEvent.click(screen.getAllByRole('button', { name: /Install Immich/ })[0])
-    expect(await screen.findByRole('dialog', { name: 'deploy' })).toHaveTextContent('deploy Immich plan Free')
-  })
-
-  it('falls back to the default plan for an unknown name', async () => {
-    await renderAt('/apps/immich?plan=Enterprise')
-
-    expect(await screen.findByRole('button', { name: 'Install with Pro' })).toBeInTheDocument()
-    expect(screen.queryByRole('dialog')).toBeNull()
-  })
-
-  it('opens the install straight away with install=1', async () => {
-    await renderAt('/apps/immich?plan=Free&install=1')
-
-    expect(await screen.findByRole('dialog', { name: 'deploy' })).toHaveTextContent('deploy Immich plan Free')
   })
 })
 
@@ -226,7 +204,7 @@ describe('Installing from the dashboard', () => {
   it('opens the deploy dialog over the dashboard', async () => {
     await installFromPanel()
 
-    expect(await screen.findByRole('dialog', { name: 'deploy' })).toHaveTextContent('deploy Immich plan none')
+    expect(await screen.findByRole('dialog', { name: 'deploy' })).toHaveTextContent('deploy Immich')
     expect(screen.getByLabelText('location')).toHaveTextContent(/^\/\?/)
   })
 

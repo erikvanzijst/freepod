@@ -10,7 +10,7 @@ type Gallery = ReturnType<typeof useGallery>
 
 interface CatalogProps {
   g: Gallery
-  onInstall: (app: GalleryApp, plan?: string) => void
+  onInstall: (app: GalleryApp) => void
 }
 
 /** The catalog page: intro, then the searchable list. */
@@ -25,7 +25,7 @@ export function RowsLayout(props: CatalogProps) {
   )
 }
 
-/** Search, category filter and rows; a row expands in place to show screenshots, features and plans. */
+/** Search, category filter and rows; a row expands in place to show screenshots and features. */
 export function CatalogList({ g, onInstall }: CatalogProps) {
   const [params, setParams] = useSearchParams()
   const open = params.get('open')
@@ -82,11 +82,11 @@ export function CatalogList({ g, onInstall }: CatalogProps) {
                   </Stack>
                   <Typography sx={{ fontSize: 14.5, color: fg.muted, lineHeight: 1.45 }}>{app.tagline}</Typography>
                   <Box sx={{ display: { sm: 'none' }, mt: 0.5 }}>
-                    <PriceTag app={app} />
+                    <PriceTag />
                   </Box>
                 </Box>
                 <Box sx={{ display: { xs: 'none', sm: 'block' } }}>
-                  <PriceTag app={app} />
+                  <PriceTag />
                 </Box>
                 <ExpandMoreRounded
                   className="chev"
@@ -98,7 +98,7 @@ export function CatalogList({ g, onInstall }: CatalogProps) {
                   <Box sx={{ mb: 2.5 }}>
                     <AlternativeTo app={app} />
                   </Box>
-                  <AppPreviewBody app={app} onInstall={(plan) => onInstall(app, plan)} />
+                  <AppPreviewBody app={app} onInstall={() => onInstall(app)} />
                 </Box>
               </Collapse>
             </Box>

@@ -86,21 +86,15 @@ from typer.testing import CliRunner  # noqa: E402
 
 from app.config import get_settings  # noqa: E402
 from app.db import get_session  # noqa: E402
-from app.deps import get_payment_provider  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import (  # noqa: E402
     UserORM,
-    PlanORM,
-    PlanTemplateVersionORM,
     ProductORM,
     ProductTemplateVersionORM,
-    SubscriptionORM,
-    BillingInterval,
     DeploymentORM,
     DeploymentReleaseORM,
 )
 from app.models.core import _utcnow  # noqa: E402
-from app.services.mollie import FakePaymentProvider  # noqa: E402
 
 # ── The test database ──────────────────────────────────────────────────────
 
@@ -232,9 +226,8 @@ def _reset(db: TestDatabase) -> None:
 
     `session_replication_role = replica` suppresses FK triggers for this
     connection, which is what makes the DELETEs order-independent. That is not
-    a nicety: the metadata has an unresolvable cycle among plan /
-    plan_template_version / product / product_template_version, so no
-    topological order exists to sort by.
+    a nicety: the metadata has an unresolvable cycle between product and
+    product_template_version, so no topological order exists to sort by.
     """
     with db.engine.connect() as conn:
         conn.execute(text("SET session_replication_role = replica"))
@@ -436,38 +429,6 @@ def cli_runner(test_database, db_session, monkeypatch):
     return CliRunner(), cli.app
 
 
-def make_free_subscription(session: Session, *, user_id: int, product_id: int) -> int:
-    """A free plan + subscription to hang a hand-built deployment off.
-
-    `deployment.subscription_id` is NOT NULL -- every deployment is billed
-    through a subscription, and `create_deployment` always makes one. Tests
-    that hand-build a deployment rarely care *which* subscription, only that
-    there is one, so this builds the cheapest valid pair. Flushes rather than
-    commits, so the caller keeps control of the transaction.
-    """
-    plan = PlanORM(
-        name=f"free-{uuid4().hex[:8]}", product_id=product_id, created_at=_utcnow()
-    )
-    session.add(plan)
-    session.flush()
-    ptv = PlanTemplateVersionORM(
-        plan_id=plan.id,
-        price_cents=0,
-        billing_interval=BillingInterval.MONTHLY,
-        storage_bytes=0,
-        created_at=_utcnow(),
-    )
-    session.add(ptv)
-    session.flush()
-    plan.template_id = ptv.id
-    subscription = SubscriptionORM(
-        plan_template_id=ptv.id, user_id=user_id, created_at=_utcnow()
-    )
-    session.add(subscription)
-    session.flush()
-    return subscription.id
-
-
 def make_deployment_with_release(session: Session, **kwargs) -> DeploymentORM:
     """Hand-build a deployment together with its first release.
 
@@ -479,17 +440,9 @@ def make_deployment_with_release(session: Session, **kwargs) -> DeploymentORM:
     DEFERRED, so Postgres checks it at COMMIT -- which is the whole reason the
     suite runs on Postgres.
 
-    `subscription_id` is NOT NULL too, so one is built here when the caller
-    does not name it, deriving the product from `desired_template_id`.
-
     Tests that go through `deployments.create_deployment` need none of this --
-    the service creates the release and the subscription itself.
+    the service creates the release itself.
     """
-    if kwargs.get("subscription_id") is None:
-        template = session.get(ProductTemplateVersionORM, kwargs["desired_template_id"])
-        kwargs["subscription_id"] = make_free_subscription(
-            session, user_id=kwargs["user_id"], product_id=template.product_id
-        )
     kwargs.setdefault("display_name", f"{kwargs.get('name', 'app')}-{uuid4().hex[:6]}")
     release_id = uuid4()
     deployment = DeploymentORM(desired_release_id=release_id, **kwargs)
@@ -528,55 +481,6 @@ def make_bare_deployment(session: Session, user_id: int, *, status: str = "ready
     session.commit()
     session.refresh(deployment)
     return deployment
-
-
-def create_free_plan_template(session: Session, product_id: int) -> int:
-    """Create a free Plan + PlanTemplateVersion for a product.
-
-    Returns the plan_template_version ID, suitable for passing as
-    ``plan_template_id`` to DeploymentCreate or API deployment payloads.
-    """
-    plan = PlanORM(name="Free", product_id=product_id, created_at=_utcnow())
-    session.add(plan)
-    session.flush()
-    ptv = PlanTemplateVersionORM(
-        plan_id=plan.id,
-        price_cents=0,
-        billing_interval=BillingInterval.MONTHLY,
-        storage_bytes=0,
-        created_at=_utcnow(),
-    )
-    session.add(ptv)
-    session.flush()
-    plan.template_id = ptv.id
-    session.commit()
-    session.refresh(ptv)
-    return ptv.id
-
-
-def create_paid_plan_template(
-    session: Session, product_id: int, *, price_cents: int = 1000, name: str = "Pro",
-) -> int:
-    """Create a paid Plan + PlanTemplateVersion for a product.
-
-    Returns the plan_template_version ID.
-    """
-    plan = PlanORM(name=name, product_id=product_id, created_at=_utcnow())
-    session.add(plan)
-    session.flush()
-    ptv = PlanTemplateVersionORM(
-        plan_id=plan.id,
-        price_cents=price_cents,
-        billing_interval=BillingInterval.MONTHLY,
-        storage_bytes=0,
-        created_at=_utcnow(),
-    )
-    session.add(ptv)
-    session.flush()
-    plan.template_id = ptv.id
-    session.commit()
-    session.refresh(ptv)
-    return ptv.id
 
 
 def subject_for(email: str) -> str:
@@ -684,12 +588,11 @@ def make_accepted_user(session, email: str):
 
 @pytest.fixture
 def client(db_session):
-    """Test client authenticated as an admin user (no payment provider)."""
+    """Test client authenticated as an admin user."""
     def override_get_db():
         yield db_session
 
     app.dependency_overrides[get_session] = override_get_db
-    app.dependency_overrides[get_payment_provider] = lambda: None
 
     # Pre-create the default test user as admin so existing tests pass
     admin_user = UserORM(email=ADMIN_EMAIL, keycloak_subject=subject_for(ADMIN_EMAIL), is_admin=True,
@@ -702,40 +605,6 @@ def client(db_session):
         yield client
 
     app.dependency_overrides.clear()
-
-
-@pytest.fixture
-def fake_payment_provider():
-    """A FakePaymentProvider instance shared across a test."""
-    return FakePaymentProvider()
-
-
-@pytest.fixture
-def paid_client(db_session, fake_payment_provider, monkeypatch):
-    """Test client with FakePaymentProvider injected via dependency override."""
-    from app.config import get_settings
-
-    monkeypatch.setenv("CAELUS_MOLLIE_REDIRECT_URL", "https://test.example.com")
-    monkeypatch.setenv("CAELUS_MOLLIE_WEBHOOK_BASE_URL", "https://test.example.com/api")
-    get_settings.cache_clear()
-
-    def override_get_db():
-        yield db_session
-
-    app.dependency_overrides[get_session] = override_get_db
-    app.dependency_overrides[get_payment_provider] = lambda: fake_payment_provider
-
-    admin_user = UserORM(email=ADMIN_EMAIL, keycloak_subject=subject_for(ADMIN_EMAIL), is_admin=True,
-                         handle=handle_for(ADMIN_EMAIL),
-                         tos_accepted_version=CURRENT_TOS_VERSION, tos_accepted_at=_utcnow())
-    db_session.add(admin_user)
-    db_session.commit()
-
-    with TestClient(app, headers=AUTH_HEADER) as client:
-        yield client
-
-    app.dependency_overrides.clear()
-    get_settings.cache_clear()
 
 
 @pytest.fixture

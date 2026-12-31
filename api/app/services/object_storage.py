@@ -11,8 +11,8 @@ from dataclasses import dataclass
 import logging
 
 from app.config import CaelusSettings, get_settings
-from app.models import BucketUsageRead, DeploymentBucketRead, DeploymentORM
-from app.services.errors import IntegrityException, NotFoundException
+from app.models import BucketUsageRead, DeploymentBucketRead, DeploymentORM, ProductTemplateVersionORM
+from app.services.errors import NotFoundException
 from app.services.garage import GarageAdminClient
 
 logger = logging.getLogger(__name__)
@@ -105,8 +105,10 @@ def is_enabled(deployment: DeploymentORM) -> bool:
     ``placeholderImage`` — the other system values a tenant cannot set.
     """
     template = deployment.desired_template
-    if template is None:
-        return False
+    return template is not None and template_enables(template)
+
+
+def template_enables(template: ProductTemplateVersionORM) -> bool:
     storage = (template.system_values_json or {}).get("objectStorage")
     return bool(isinstance(storage, dict) and storage.get("enabled"))
 
@@ -119,32 +121,11 @@ def key_name(deployment: DeploymentORM) -> str:
     return f"{KEY_PREFIX}{deployment.id}"
 
 
-def resolve_quota_bytes(deployment: DeploymentORM) -> int:
-    """The deployment's storage allowance, from its plan.
-
-    Fail-closed and with no fallback. Every plan declares an allowance, so a
-    storage-enabled deployment always has one to read; a quota that cannot be
-    resolved is a misconfigured plan or a bug, and provisioning fails rather
-    than inventing an allowance no plan authorized.
-
-    This is deliberately the opposite of how the same field is projected into
-    Helm values, where absent means "the chart falls back to its own default".
-    That is safe because chart defaults are platform-written and bounded. An
-    unset quota on a shared object store is neither.
-    """
-    subscription = deployment.subscription
-    if subscription is None or subscription.plan_template is None:
-        raise IntegrityException(
-            f"Deployment {deployment.id} has object storage enabled but no subscription, "
-            "so no storage allowance can be resolved"
-        )
-    storage_bytes = subscription.plan_template.storage_bytes
-    if not storage_bytes or storage_bytes <= 0:
-        raise IntegrityException(
-            f"Deployment {deployment.id} has object storage enabled but its plan declares no "
-            "storage allowance; refusing to provision an unbounded bucket"
-        )
-    return int(storage_bytes)
+def resolve_quota_bytes(
+    deployment: DeploymentORM, settings: CaelusSettings | None = None
+) -> int:
+    """The deployment's object limit, or the platform's default. Never unlimited."""
+    return deployment.object_limit_bytes or (settings or get_settings()).default_object_limit_bytes
 
 
 def ensure_object_storage(
@@ -163,9 +144,7 @@ def ensure_object_storage(
     settings = settings or get_settings()
     client = client or GarageAdminClient.from_settings(settings)
 
-    # Resolved before anything is created, so a misconfigured plan fails without
-    # leaving a half-provisioned bucket behind.
-    quota_bytes = resolve_quota_bytes(deployment)
+    quota_bytes = resolve_quota_bytes(deployment, settings)
 
     alias = bucket_name(deployment)
     name = key_name(deployment)
@@ -203,7 +182,7 @@ def ensure_object_storage(
     client.allow_bucket_key(bucket_id=bucket_id, access_key_id=access_key_id)
 
     # 4. Quota, CORS and the default lifecycle rule, one call. Quota and CORS
-    #    are re-asserted so a plan change takes effect on the next reconcile
+    #    are re-asserted so a changed limit takes effect on the next reconcile
     #    with no separate migration; lifecycle only fills a gap.
     has_lifecycle = bool(client.get_bucket(bucket_id).get("lifecycleRules"))
     client.update_bucket(

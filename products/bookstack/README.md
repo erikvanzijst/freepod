@@ -12,7 +12,7 @@ uploads).
 |-----------|-----------|
 | BookStack (web) | Deployment `<release>-bookstack` (+ SSH sidecar, + wait-for-DB and setup inits), Service `:8080` |
 | MySQL | Deployment `<release>-mysql` + PVC `mysql-data` + Service `:3306` |
-| Uploads | PVC `uploads` (plan-sized): `public/` at `public/uploads` (images), `storage/` at `storage/uploads` (attachments) |
+| Uploads | PVC `uploads` (sized by the disk limit): `public/` at `public/uploads` (images), `storage/` at `storage/uploads` (attachments) |
 | Credentials | Secret `<release>-db` (database, `APP_KEY`), Secret `<release>-admin` (first-start owner password, standalone installs only); with SSO, the reconciler's OIDC Secret (`caelus.oidc.secretName`) |
 | Ingress | `<release>-ingress` (per-deployment TLS via `caelus.ingress.tls`) |
 | File access | Service `<release>-ssh` only (`ssh-sidecar`); session rooted at `volume:/uploads` |

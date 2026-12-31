@@ -11,7 +11,7 @@ with no dependencies.
 | Discourse (Pitchfork web server, Sidekiq forked from it) | Deployment `<release>-discourse`, init container `setup`; Service `:3000`                                                                          |
 | PostgreSQL 18 with pgvector                              | StatefulSet `<release>-postgres` + PVC `postgres-data` + Service `:5432`                                                                           |
 | Redis (Sidekiq queues, message bus, cache)               | StatefulSet `<release>-redis` + PVC `redis-data` + Service `:6379`                                                                                 |
-| Files                                                    | PVC `shared` (plan-sized) at `/shared`: `uploads/`, `backups/`, `tmp/`                                                                             |
+| Files                                                    | PVC `shared` (sized by the disk limit) at `/shared`: `uploads/`, `backups/`, `tmp/`                                                                             |
 | Credentials                                              | Secret `<release>-db` (database, `DISCOURSE_SECRET_KEY_BASE`), Secret `<release>-admin` (first-start owner password, standalone installs only)     |
 | Owner seed                                               | ConfigMap `<release>-seed` (`seed_owner.rb`)                                                                                                       |
 | Back-channel logout (SSO only)                           | ConfigMap `<release>-plugin` (`plugin.rb`), mounted as a plugin                                                                                    |
@@ -163,7 +163,7 @@ The chart renders no SSH sidecar and no `-ssh` Service: Discourse's own backup
 and restore is how data moves in and out.
 
 Backups are written to `/shared/backups`, on the same volume as the data they
-copy, and count toward the plan's storage. They are the tenant's export and
+copy, and count toward the deployment's storage. They are the tenant's export and
 self-service restore, not the platform's backup. Upstream backs up weekly
 with uploads, keeping five; the owner seed sets `backup_frequency` to 0 on
 first start, so nothing is backed up automatically until the tenant schedules

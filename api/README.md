@@ -91,8 +91,6 @@ session:
   `GET /api/products/{id}/templates/{tid}`,
   `GET /api/products/{id}/icon`, `GET /api/products/{id}/listing`,
   `GET /api/products/{id}/releases`, `GET /api/products/{slug}/project-schema`
-- Plans: `GET /api/products/{id}/plans`, `GET /api/plans/{id}`,
-  `GET /api/plans/{id}/templates`
 - CNAME target: `GET /api/cname-target`
 - SSH edge: `GET /api/ssh`
 - Docs & schema: `GET /api/docs`, `GET /api/redoc`,
@@ -205,8 +203,8 @@ back, failing the provision if `PUBLIC` still holds it; the role is created
 with every attribute negated, and session limits are re-applied on every
 reconcile so a tenant's `RESET` does not survive one.
 
-The database is bounded by the plan's `database_bytes` allowance — separate
-from `storage_bytes`, and neither is derived from the other — and
+The database is bounded by the deployment's `database_limit_bytes`, or
+`CAELUS_DEFAULT_DATABASE_LIMIT_BYTES` where it has none, and
 `caelus db-worker` escalates usage through warning, read-only and
 login-refusal states, re-asserting each on every evaluation. Deleting a
 deployment revokes access and records a `purge_after` deadline; the db-worker's
@@ -221,7 +219,7 @@ already exists: nothing is provisioned, rotated, or re-evaluated by it.
 Spec: [deployment-relational-storage](../openspec/specs/deployment-relational-storage/spec.md),
 [tenant-database-cluster](../openspec/specs/tenant-database-cluster/spec.md),
 [relational-storage-chart-contract](../openspec/specs/relational-storage-chart-contract/spec.md),
-[plan-database-enforcement](../openspec/specs/plan-database-enforcement/spec.md),
+[database-quota-enforcement](../openspec/specs/database-quota-enforcement/spec.md),
 [database-credentials-api](../openspec/specs/database-credentials-api/spec.md),
 [database-housekeeping-worker](../openspec/specs/database-housekeeping-worker/spec.md) ·
 Rationale:
@@ -409,9 +407,7 @@ Spec: [deployment-release-ledger](../openspec/specs/deployment-release-ledger/sp
 [deployment-namespace](../openspec/specs/deployment-namespace/spec.md),
 [build-data-model](../openspec/specs/build-data-model/spec.md),
 [deployment-vars-data-model](../openspec/specs/deployment-vars-data-model/spec.md),
-[plan-data-model](../openspec/specs/plan-data-model/spec.md),
-[subscription-data-model](../openspec/specs/subscription-data-model/spec.md),
-[mollie-payment-data-model](../openspec/specs/mollie-payment-data-model/spec.md),
+[deployment-storage-limits](../openspec/specs/deployment-storage-limits/spec.md),
 [ssh-key-data-model](../openspec/specs/ssh-key-data-model/spec.md) · Rationale:
 [add-deployment-logs](../openspec/changes/archive/2026-08-18-add-deployment-logs/design.md)
 
@@ -454,7 +450,6 @@ apply path ends `ready` with `applied_template_id = desired_template_id`; the
 delete path ends `deleted`; failure stores `error` and `last_error`.
 
 Spec: [deployment-create-contract](../openspec/specs/deployment-create-contract/spec.md),
-[deployment-payment-states](../openspec/specs/deployment-payment-states/spec.md),
 [deployment-release-api](../openspec/specs/deployment-release-api/spec.md)
 
 ## The Account Handle

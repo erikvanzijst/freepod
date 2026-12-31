@@ -103,7 +103,7 @@ function Dashboard() {
       // One update for everything the panel put in the URL, its install request
       // included: React Router builds each update from the last rendered URL, so
       // a second update in the same tick would restore what the first removed.
-      for (const key of ['q', 'category', 'open', 'install', 'plan']) next.delete(key)
+      for (const key of ['q', 'category', 'open', 'install']) next.delete(key)
       return next
     }, { replace: true })
   }

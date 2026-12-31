@@ -28,9 +28,6 @@ const DeploymentsPanel = lazy(() =>
 const UsersPanel = lazy(() =>
   import('./components/UsersPanel').then((m) => ({ default: m.UsersPanel })),
 )
-const PlansPanel = lazy(() =>
-  import('./components/PlansPanel').then((m) => ({ default: m.PlansPanel })),
-)
 const HandlePanel = lazy(() =>
   import('./components/handle/HandlePanel').then((m) => ({ default: m.HandlePanel })),
 )
@@ -128,7 +125,6 @@ function AuthedApp() {
             <Route path="products" element={<ProductsPanel />} />
             <Route path="deployments" element={<DeploymentsPanel />} />
             <Route path="users" element={<UsersPanel />} />
-            <Route path="plans" element={<PlansPanel />} />
             <Route path="usage" element={<AdminUsagePanel />} />
             <Route path="feedback" element={<FeedbackPanel />} />
             <Route path="feedback/:id" element={<FeedbackDetail />} />

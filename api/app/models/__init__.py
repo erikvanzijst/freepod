@@ -2,13 +2,10 @@
 Models package — re-exports all models so ``from app.models import X`` keeps
 working everywhere.
 
-The models are split across three modules:
+The models are split across these modules:
   - core.py:    User, Product, ProductTemplateVersion, Deployment,
                 DeploymentReconcileJob (and their Base/Create/Update/Read
                 variants).
-  - billing.py: Plan, PlanTemplateVersion, Subscription (and their
-                Base/Create/Update/Read variants), plus the BillingInterval,
-                SubscriptionStatus, and PaymentStatus enums.
   - build.py:   Build (and its Base/Create/Read variants). A build belongs to
                 a deployment, whose owner is the build's owner.
   - build_cache.py: BuildCacheVolume -- one build cache pool slot.
@@ -138,30 +135,8 @@ from app.models.usage import (  # noqa: F401
     UsageSubjectORM,
 )
 
-from app.models.billing import (  # noqa: F401
-    BillingInterval,
-    MolliePaymentORM,
-    MolliePaymentStatus,
-    PaymentStatus,
-    PlanBase,
-    PlanCreate,
-    PlanORM,
-    PlanRead,
-    PlanReadBase,
-    PlanTemplateVersionBase,
-    PlanTemplateVersionCreate,
-    PlanTemplateVersionORM,
-    PlanTemplateVersionRead,
-    PlanUpdate,
-    SubscriptionBase,
-    SubscriptionORM,
-    SubscriptionRead,
-    SubscriptionStatus,
-)
-
-# Rebuild DeploymentRead so Pydantic resolves the SubscriptionRead
-# forward reference (defined in billing.py, referenced in core.py) and the
-# DeploymentReleaseRead one (defined below it in core.py).
+# Rebuild DeploymentRead so Pydantic resolves the DeploymentReleaseRead forward
+# reference (defined below it in core.py).
 DeploymentRead.model_rebuild()
 # Same reason, other direction: DeploymentReleaseWithBuildRead names BuildRead,
 # which lives in build.py and is only imported above.

@@ -671,7 +671,7 @@ freepod status [OPTIONS]
 Show what this project's deployment is and what it is doing.
 
 Its name, address, product, whether it runs (and if stopped, why), the
-release it serves, its plan, sign-in, changes not yet rolled out, and
+release it serves, sign-in, changes not yet rolled out, and
 database and bucket usage.
 
 | Option | Description |

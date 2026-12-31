@@ -17,8 +17,6 @@ from app.models import (
     DeploymentORM,
     DeploymentReconcileJobORM,
     DeploymentReleaseORM,
-    MolliePaymentORM,
-    SubscriptionORM,
 )
 from app.services import deployment_identity
 from app.services.jobs import JobService
@@ -26,12 +24,8 @@ from tests.conftest import (
     OTHER_EMAIL,
     auth_header,
     client,  # noqa: F401
-    create_free_plan_template,
-    create_paid_plan_template,
     create_user,
     db_session,  # noqa: F401
-    fake_payment_provider,  # noqa: F401
-    paid_client,  # noqa: F401
 )
 
 OWNER = "owner@example.com"
@@ -52,35 +46,27 @@ SCHEMA = {
 }
 
 
-def _product(client, db_session, name="Nextcloud", *, paid=False):
+def _product(client, name="Nextcloud"):
     product_id = client.post("/api/products", json={"name": name, "description": "d"}).json()["id"]
     template_id = client.post(
         f"/api/products/{product_id}/templates",
         json={"chart_ref": "oci://example/chart", "chart_version": "1.0.0", "values_schema_json": SCHEMA},
     ).json()["id"]
     client.put(f"/api/products/{product_id}", json={"template_id": template_id})
-    plan_id = (
-        create_paid_plan_template(db_session, product_id)
-        if paid
-        else create_free_plan_template(db_session, product_id)
-    )
-    return template_id, plan_id
+    return template_id
 
 
 @pytest.fixture
-def setup(client, db_session):
-    user_id = create_user(client, OWNER)["id"]
-    template_id, plan_id = _product(client, db_session)
-    return user_id, template_id, plan_id
+def setup(client):
+    return create_user(client, OWNER)["id"], _product(client)
 
 
 def _create(client, setup, host, *, email=OWNER, **extra):
-    user_id, template_id, plan_id = setup
+    user_id, template_id = setup
     return client.post(
         f"/api/users/{user_id}/deployments",
         json={
             "desired_template_id": template_id,
-            "plan_template_id": plan_id,
             "user_values_json": {"host": host},
             **extra,
         },
@@ -164,7 +150,7 @@ def test_a_duplicate_name_is_refused_ignoring_case(client, setup):
 def test_two_owners_may_share_a_name(client, db_session, setup):
     _created(client, setup, "a.example.com", name="Arkanoid")
     other_id = create_user(client, OTHER_EMAIL)["id"]
-    other = (other_id, setup[1], setup[2])
+    other = (other_id, setup[1])
     assert _created(client, other, "b.example.com", email=OTHER_EMAIL, name="Arkanoid")["name"] == "Arkanoid"
 
 
@@ -180,26 +166,6 @@ def test_a_deleted_deployments_name_is_free(client, db_session, setup):
 def test_an_unnamed_deployment_is_named_after_its_product(client, setup):
     assert _created(client, setup, "a.example.com")["name"] == "Nextcloud"
     assert _created(client, setup, "b.example.com")["name"] == "Nextcloud 2"
-
-
-def test_a_taken_name_refuses_a_paid_create_before_checkout(
-    paid_client, db_session, fake_payment_provider
-):
-    user_id = create_user(paid_client, OWNER)["id"]
-    template_id, plan_id = _product(paid_client, db_session, "Paid", paid=True)
-    setup = (user_id, template_id, plan_id)
-    first = _create(paid_client, setup, "a.example.com", name="Arkanoid")
-    assert first.status_code == 201, first.text
-    payments = len(fake_payment_provider.payments)
-    subscriptions = len(db_session.exec(select(SubscriptionORM)).all())
-
-    resp = _create(paid_client, setup, "b.example.com", name="ARKANOID")
-
-    assert (resp.status_code, resp.json()["code"]) == (409, "name_in_use")
-    assert len(fake_payment_provider.payments) == payments
-    assert len(db_session.exec(select(SubscriptionORM)).all()) == subscriptions
-    assert len(db_session.exec(select(DeploymentORM)).all()) == 1
-    assert len(db_session.exec(select(MolliePaymentORM)).all()) == 1
 
 
 def test_a_rename_of_a_running_app_changes_nothing_else(client, db_session, setup):

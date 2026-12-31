@@ -89,7 +89,6 @@ def init(
 
     # The checks a first deploy makes, before anything is asked: no point
     # collecting a name for an account that cannot create anything.
-    plan = deploy_module.select_free_plan(api, product)
     suffix = handle_module.require(api)
     tos.require(api, interactive=interactive, echo=echo)
 
@@ -126,7 +125,7 @@ def init(
         extra["name"] = fields.get("name", chosen_name)
         try:
             record = deploy_module.create_deployment(
-                api, user_id, template["id"], plan["template"]["id"], values, extra
+                api, user_id, template["id"], values, extra
             )
             break
         except deploy_module.CreateConflict as conflict:

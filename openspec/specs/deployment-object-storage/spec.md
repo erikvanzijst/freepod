@@ -112,20 +112,11 @@ Each provisioned bucket SHALL carry a storage quota enforced by the object store
 that exceeding it is refused at write time rather than detected afterwards by platform
 accounting.
 
-The quota SHALL be derived from the deployment's plan. Every plan declares a storage
-allowance, so a storage-enabled deployment always has one to read.
+The quota SHALL be the deployment's `object_limit_bytes`, or the platform default where it
+records none, as deployment-storage-limits defines. A storage-enabled deployment SHALL never
+receive an unbounded bucket.
 
-There SHALL be no platform default standing in for a missing plan quota. A storage-enabled
-deployment whose quota cannot be resolved — the plan's allowance is absent or zero, or the
-deployment has no subscription at all — SHALL **fail to provision**, surfacing as a
-deployment error. It SHALL NOT receive an unbounded bucket, and it SHALL NOT silently receive
-a fallback allowance that no plan authorized.
-
-This is deliberately the opposite of how plan storage is projected into Helm values, where an
-absent quota means a chart falls back to its own default. A chart's default is written by the
-platform and is bounded; an unset quota on a shared object store is neither.
-
-Quotas SHALL be re-asserted on every apply, so that a plan change takes effect on the next
+Quotas SHALL be re-asserted on every apply, so that a changed limit takes effect on the next
 reconcile without a separate migration.
 
 Each bucket SHALL also be provisioned with a cross-origin policy permitting browser access,
@@ -135,33 +126,19 @@ uploads require and which is hidden from browsers by default.
 
 A tenant SHALL NOT be able to set this policy themselves, and SHALL NOT be required to.
 
-#### Scenario: Plan defines a storage quota
+#### Scenario: The deployment records a limit
 
-- **WHEN** a deployment whose plan defines a storage quota is applied
-- **THEN** its bucket carries a quota equal to the plan's value
+- **WHEN** a storage-enabled deployment that records an `object_limit_bytes` is applied
+- **THEN** its bucket carries a quota equal to it
 
-#### Scenario: Plan defines no storage quota
+#### Scenario: The deployment records no limit
 
-- **WHEN** a storage-enabled deployment whose plan has an absent or zero allowance is applied
-- **THEN** provisioning fails with an error naming the unresolvable quota
-- **AND** no bucket is left reachable by a credential without a quota on it
+- **WHEN** a storage-enabled deployment that records no `object_limit_bytes` is applied
+- **THEN** its bucket carries the platform's default quota
 
-#### Scenario: Deployment has no subscription
+#### Scenario: The limit changes
 
-- **WHEN** a storage-enabled deployment with no subscription at all is applied
-- **THEN** provisioning fails with an error naming the missing subscription
-- **AND** the deployment does not receive an unbounded bucket
-
-#### Scenario: A product that does not opt in is unaffected
-
-- **WHEN** a deployment whose product does not enable storage has no subscription, or a plan
-  with a zero allowance
-- **THEN** it reconciles normally
-- **AND** no quota is resolved for it, because no bucket is provisioned
-
-#### Scenario: Plan quota changes
-
-- **WHEN** a deployment's plan quota changes and the deployment is reconciled
+- **WHEN** a deployment's object limit changes and the deployment is reconciled
 - **THEN** the bucket's quota reflects the new value
 
 #### Scenario: A browser preflight against a provisioned bucket
@@ -316,4 +293,3 @@ it does not eliminate this exposure, which is inherent to automated provisioning
 - **WHEN** the provisioning credential is used to read cluster status or alter the cluster
   layout
 - **THEN** the request is denied
-

@@ -15,14 +15,10 @@ import pytest
 
 from app.config import CaelusSettings
 from app.models import (
-    BillingInterval,
     DeploymentCreate,
     DeploymentORM,
-    PlanORM,
-    PlanTemplateVersionORM,
     ProductORM,
 )
-from app.models.core import _utcnow
 from app.services import app_auth_oidc, deployments, products, template_values, templates
 from app.services.reconcile import DeploymentReconciler
 from tests.conftest import make_accepted_user
@@ -84,17 +80,6 @@ def _seed(db_session, *, system_auth: dict | None, user_auth: dict | None) -> De
     db_session.add(product_orm)
     db_session.commit()
 
-    plan = PlanORM(name="plan", product_id=product.id, created_at=_utcnow())
-    db_session.add(plan)
-    db_session.flush()
-    ptv = PlanTemplateVersionORM(
-        plan_id=plan.id, price_cents=0, billing_interval=BillingInterval.MONTHLY, created_at=_utcnow()
-    )
-    db_session.add(ptv)
-    db_session.flush()
-    plan.template_id = ptv.id
-    db_session.commit()
-
     user_values: dict = {"user": {"domain": "wiki.example.test"}}
     if user_auth is not None:
         user_values["auth"] = user_auth
@@ -104,9 +89,8 @@ def _seed(db_session, *, system_auth: dict | None, user_auth: dict | None) -> De
             user_id=user.id,
             desired_template_id=template.id,
             user_values_json=user_values,
-            plan_template_id=ptv.id,
         ),
-    ).deployment.id
+    ).id
     return db_session.get(DeploymentORM, deployment_id)
 
 

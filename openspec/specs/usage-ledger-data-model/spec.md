@@ -211,9 +211,8 @@ For each axis where an allowance exists, the system SHALL record both what was c
 and what was allowed, as separate catalogued quantities against the same subject and
 window, with two exceptions: object storage and volume storage.
 
-Object storage SHALL record consumption only. Its allowance, the plan's storage quota
-enforced by the object store, is constant per plan and derivable from the plan when
-needed. Recording it every window would double the rows of the axis with the most
+Object storage SHALL record consumption only. Its allowance, the quota enforced by
+the object store, rarely changes and is derivable from the deployment when needed. Recording it every window would double the rows of the axis with the most
 subjects.
 
 Volume storage SHALL record consumption only. Its allowance, the claim's provisioned

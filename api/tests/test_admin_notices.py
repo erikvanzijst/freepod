@@ -12,8 +12,6 @@ from app.services.notifications import md
 from tests.conftest import (
     ADMIN_EMAIL,
     auth_header,
-    create_free_plan_template,
-    create_paid_plan_template,
     create_user,
     subject_for,
 )
@@ -68,36 +66,30 @@ def test_a_returning_or_adopted_account_queues_nothing(client, db_session):
     assert _notices(db_session, "admin.account_created") == []
 
 
-def test_a_new_deployment_notifies_admins(paid_client, db_session, https_base_url):
-    product_id = paid_client.post("/api/products", json={"name": "notepad", "description": "d"}).json()["id"]
-    template_id = paid_client.post(
+def test_a_new_deployment_notifies_admins(client, db_session, https_base_url):
+    product_id = client.post("/api/products", json={"name": "notepad", "description": "d"}).json()["id"]
+    template_id = client.post(
         f"/api/products/{product_id}/templates",
         json={"chart_ref": "oci://test/chart", "chart_version": "1.0.0",
               "values_schema_json": {"type": "object", "additionalProperties": False}},
     ).json()["id"]
-    paid_client.put(f"/api/products/{product_id}", json={"template_id": template_id})
-    ana = create_user(paid_client, "ana@example.com")
-    paid = create_paid_plan_template(db_session, product_id, price_cents=450, name="Personal")
-    free = create_free_plan_template(db_session, product_id)
+    client.put(f"/api/products/{product_id}", json={"template_id": template_id})
+    ana = create_user(client, "ana@example.com")
 
-    for plan in (paid, free):
-        resp = paid_client.post(
-            f"/api/users/{ana['id']}/deployments",
-            json={"desired_template_id": template_id, "plan_template_id": plan},
-            headers={**auth_header("ana@example.com"), "X-Freepod-Name": "Ana%20Lima"},
-        )
-        assert resp.status_code == 201, resp.text
+    resp = client.post(
+        f"/api/users/{ana['id']}/deployments",
+        json={"desired_template_id": template_id},
+        headers={**auth_header("ana@example.com"), "X-Freepod-Name": "Ana%20Lima"},
+    )
+    assert resp.status_code == 201, resp.text
 
-    first, second = sorted(_notices(db_session, "admin.deployment_created"), key=lambda r: r.created_at)
-    assert first.recipient_user_id == _admin_id(db_session)
-    assert first.subject == "New deployment: notepad by Ana Lima (ana@example.com)"
-    assert "**Plan:** Personal, €4.50 a month" in first.body
-    assert "**Status:** awaiting payment" in first.body
-    assert f"**Owner:** Ana Lima ({md('ana@example.com')})" in first.body
-    assert "**Handle:** ana" in first.body
-    assert (first.action_label, first.action_url) == ("View deployments", "https://freepod.example/admin/deployments")
-    assert "**Plan:** Free, €0.00 a month" in second.body
-    assert "**Status:** provisioning" in second.body
+    [notice] = _notices(db_session, "admin.deployment_created")
+    assert notice.recipient_user_id == _admin_id(db_session)
+    assert notice.subject == "New deployment: notepad by Ana Lima (ana@example.com)"
+    assert "**Product:** notepad" in notice.body
+    assert f"**Owner:** Ana Lima ({md('ana@example.com')})" in notice.body
+    assert "**Handle:** ana" in notice.body
+    assert (notice.action_label, notice.action_url) == ("View deployments", "https://freepod.example/admin/deployments")
 
 
 def test_an_admins_own_deployment_notifies_only_the_other_admins(client, db_session):
@@ -112,7 +104,7 @@ def test_an_admins_own_deployment_notifies_only_the_other_admins(client, db_sess
 
     resp = client.post(
         f"/api/users/{_admin_id(db_session)}/deployments",
-        json={"desired_template_id": template_id, "plan_template_id": create_free_plan_template(db_session, product_id)},
+        json={"desired_template_id": template_id},
     )
     assert resp.status_code == 201, resp.text
     assert [r.recipient_user_id for r in _notices(db_session, "admin.deployment_created")] == [second.id]

@@ -6,7 +6,7 @@ import { appHref } from '../apppage/appHref'
 import { AppIcon } from '../apppage/AppIcon'
 import { accent, cardSurface, compareCategories, DISPLAY, fg, line, MONO, primaryButtonSx, SANS } from './landingTokens'
 import Reveal from './Reveal'
-import { formatEuro, usePricing, type ProductPrice } from './usePricing'
+import { useLandingProducts, type ProductSummary } from './useLandingProducts'
 
 interface PricingSectionProps {
   onSignup: () => void
@@ -14,7 +14,7 @@ interface PricingSectionProps {
 
 const included = ['A private pod for each app', 'Your own address', 'Hosted in the EU', 'No ads or tracking']
 
-function PriceRow({ product }: { product: ProductPrice }) {
+function PriceRow({ product }: { product: ProductSummary }) {
   return (
     <Stack
       component={RouterLink}
@@ -44,28 +44,15 @@ function PriceRow({ product }: { product: ProductPrice }) {
           </Typography>
         )}
       </Box>
-      {product.hasFree && !product.isFallback && (
-        <Typography sx={{ display: { xs: 'none', sm: 'block' }, fontFamily: SANS, fontSize: 13.5, color: fg.faint }}>Free plan</Typography>
-      )}
-      <Typography sx={{ fontFamily: SANS, fontSize: 15, color: fg.muted, whiteSpace: 'nowrap', minWidth: 112, textAlign: 'right' }}>
-        {product.isFallback ? (
-          product.hasFree ? 'Free' : '—'
-        ) : (
-          <>
-            from <b style={{ color: fg.primary }}>{formatEuro(product.fromCents)}</b>/mo
-          </>
-        )}
-      </Typography>
+      <Typography sx={{ fontFamily: SANS, fontSize: 15, color: fg.muted }}>Free</Typography>
     </Stack>
   )
 }
 
-/** Pricing per app, from the products and plans the API lists. */
+/** What each app costs, from the products the API lists. */
 export function PricingSection({ onSignup }: PricingSectionProps) {
-  const { data, isLoading } = usePricing()
-  const prices = [...(data ?? [])].sort((a, b) => compareCategories(a.category ?? '', b.category ?? '') || a.name.localeCompare(b.name))
-  const allFree = prices.length > 0 && prices.every((p) => p.hasFree)
-  const anyPaid = prices.some((p) => !p.isFallback)
+  const { data, isLoading } = useLandingProducts()
+  const products = [...(data ?? [])].sort((a, b) => compareCategories(a.category ?? '', b.category ?? '') || a.name.localeCompare(b.name))
 
   return (
     <Box component="section" id="pricing" sx={{ py: { xs: 9, md: 13 }, scrollMarginTop: 80 }}>
@@ -83,12 +70,10 @@ export function PricingSection({ onSignup }: PricingSectionProps) {
             component="h2"
             sx={{ fontFamily: DISPLAY, fontWeight: 500, fontSize: { xs: 34, md: 46 }, lineHeight: 1.08, letterSpacing: '-0.02em' }}
           >
-            Pay only for the apps you run.
+            Free
           </Typography>
           <Typography sx={{ fontFamily: SANS, fontSize: { xs: 16.5, md: 18 }, lineHeight: 1.6, color: fg.muted, mt: 2.5 }}>
-            Each app has its own plans, billed monthly.
-            {allFree && ' Every app has a free plan to start with.'}
-            {anyPaid && ' Paid plans give you more room as you grow.'}
+            Pick an app from the catalog and run it in a pod of your own.
           </Typography>
           <Stack spacing={1.25} sx={{ mt: 3.5 }}>
             {included.map((item) => (
@@ -109,13 +94,10 @@ export function PricingSection({ onSignup }: PricingSectionProps) {
               Array.from({ length: 6 }).map((_, i) => (
                 <Skeleton key={i} variant="rectangular" height={62} sx={{ bgcolor: 'rgba(255,255,255,0.03)', borderTop: i ? `1px solid ${line.softer}` : 'none' }} />
               ))}
-            {prices.map((product) => (
+            {products.map((product) => (
               <PriceRow key={product.id} product={product} />
             ))}
           </Box>
-          <Typography sx={{ fontFamily: SANS, fontSize: 13, color: fg.faint, mt: 1.5, textAlign: 'right' }}>
-            Lowest paid plan per app, per month.
-          </Typography>
         </Reveal>
       </Container>
     </Box>

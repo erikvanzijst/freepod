@@ -127,29 +127,17 @@ func (f *fixture) user(label string) int {
 	return id
 }
 
-// product creates the product/template/plan scaffolding a deployment needs.
-// `deployment` has NOT NULL foreign keys to a template and a subscription, so
-// there is no shorter path to one row in the table under test.
-func (f *fixture) template(userID int) (templateID, subscriptionID int) {
+// template creates the product and template a deployment needs.
+func (f *fixture) template() int {
 	f.t.Helper()
 	if f.productID == 0 {
 		f.productID = f.queryInt(
 			`INSERT INTO product (name, description, created_at) VALUES ($1, 'ssh-auth test', now()) RETURNING id`,
 			fmt.Sprintf("ssh-auth-%s", f.unique))
 	}
-	templateID = f.queryInt(
+	return f.queryInt(
 		`INSERT INTO product_template_version (product_id, chart_ref, chart_version, created_at)
 		 VALUES ($1, 'registry.home/test/', '1.0.0', now()) RETURNING id`, f.productID)
-	planID := f.queryInt(
-		`INSERT INTO plan (name, product_id, created_at) VALUES ($1, $2, now()) RETURNING id`,
-		fmt.Sprintf("free-%s-%d", f.unique, templateID), f.productID)
-	planTemplateID := f.queryInt(
-		`INSERT INTO plan_template_version (plan_id, price_cents, billing_interval, created_at)
-		 VALUES ($1, 0, 'monthly', now()) RETURNING id`, planID)
-	subscriptionID = f.queryInt(
-		`INSERT INTO subscription (plan_template_id, user_id, status, payment_status, created_at)
-		 VALUES ($1, $2, 'active', 'current', now()) RETURNING id`, planTemplateID, userID)
-	return templateID, subscriptionID
 }
 
 // deployment inserts a deployment and the release it names. The FK between them
@@ -157,7 +145,7 @@ func (f *fixture) template(userID int) (templateID, subscriptionID int) {
 // transaction and why this suite needs PostgreSQL.
 func (f *fixture) deployment(userID int, name, status string) (id string, namespace string) {
 	f.t.Helper()
-	templateID, subscriptionID := f.template(userID)
+	templateID := f.template()
 	namespace = name + "-ns"
 
 	ctx := context.Background()
@@ -180,9 +168,9 @@ func (f *fixture) deployment(userID int, name, status string) (id string, namesp
 	if _, err := tx.Exec(ctx,
 		`INSERT INTO deployment
 		   (id, user_id, desired_template_id, desired_release_id, name, display_name, namespace,
-		    status, generation, subscription_id, created_at)
-		 VALUES ($1, $2, $3, $4, $5, $5, $6, $7, 1, $8, now())`,
-		id, userID, templateID, releaseID, name, namespace, status, subscriptionID); err != nil {
+		    status, generation, created_at)
+		 VALUES ($1, $2, $3, $4, $5, $5, $6, $7, 1, now())`,
+		id, userID, templateID, releaseID, name, namespace, status); err != nil {
 		f.t.Fatal(err)
 	}
 	if _, err := tx.Exec(ctx,
@@ -252,7 +240,6 @@ func (f *fixture) cleanup() {
 		`DELETE FROM deployment_release WHERE deployment_id IN (SELECT id FROM deployment WHERE user_id = ANY($1))`,
 		`DELETE FROM deployment WHERE user_id = ANY($1)`,
 		`DELETE FROM user_ssh_key WHERE user_id = ANY($1)`,
-		`DELETE FROM subscription WHERE user_id = ANY($1)`,
 		`DELETE FROM "user" WHERE id = ANY($1)`,
 	} {
 		if _, err := f.pool.Exec(ctx, sql, f.userIDs); err != nil {
@@ -260,8 +247,6 @@ func (f *fixture) cleanup() {
 		}
 	}
 	if f.productID != 0 {
-		f.pool.Exec(ctx, `DELETE FROM plan_template_version WHERE plan_id IN (SELECT id FROM plan WHERE product_id = $1)`, f.productID)
-		f.pool.Exec(ctx, `DELETE FROM plan WHERE product_id = $1`, f.productID)
 		f.pool.Exec(ctx, `DELETE FROM product_template_version WHERE product_id = $1`, f.productID)
 		f.pool.Exec(ctx, `DELETE FROM product WHERE id = $1`, f.productID)
 	}

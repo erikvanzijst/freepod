@@ -2,7 +2,7 @@
 
 ## Context
 
-`user.id` is an `integer` primary key backed by `user_id_seq`. Four columns reference it: `deployment.user_id`, `subscription.user_id`, `user_ssh_key.user_id` (`ON DELETE CASCADE`) and `var.created_by`. No other table stores a user id. Usage reports reach the owner through `deployment`, and builds through their deployment.
+`user.id` is an `integer` primary key backed by `user_id_seq`. Three columns reference it: `deployment.user_id`, `user_ssh_key.user_id` (`ON DELETE CASCADE`) and `var.created_by`. No other table stores a user id. Usage reports reach the owner through `deployment`, and builds through their deployment.
 
 The id is also built into names and values outside the database:
 

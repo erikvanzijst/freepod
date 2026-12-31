@@ -605,7 +605,7 @@ def status(context: Context, as_json: bool) -> None:
     """Show what this project's deployment is and what it is doing.
 
     Its name, address, product, whether it runs (and if stopped, why), the
-    release it serves, its plan, sign-in, changes not yet rolled out, and
+    release it serves, sign-in, changes not yet rolled out, and
     database and bucket usage.
     """
     session = context.session()
@@ -880,7 +880,7 @@ def _refuse_unreachable(deployment, project_file, env_name) -> dict:
     if status not in deploy_module.SETTLED_STATUSES:
         hint = (
             "wait for the rollout to finish and try again"
-            if status in ("pending", "provisioning")
+            if status == "provisioning"
             else "it has no container to connect to"
         )
         raise FreepodError(

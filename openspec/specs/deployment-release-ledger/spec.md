@@ -270,11 +270,11 @@ it ended with an error:
 - ended without an error — succeeded
 
 A release that has been created but not yet applied SHALL be reported as queued rather than as
-missing or erroneous, including a deployment awaiting payment.
+missing or erroneous.
 
-#### Scenario: A deployment awaiting payment
+#### Scenario: A deployment not yet applied
 
-- **WHEN** a deployment has been created but cannot yet be applied
+- **WHEN** a deployment has been created and no worker has begun applying it
 - **THEN** its release is reported as queued
 
 #### Scenario: A rollout in progress

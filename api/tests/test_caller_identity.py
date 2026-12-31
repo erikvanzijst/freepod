@@ -12,7 +12,7 @@ from urllib.parse import quote
 from sqlalchemy import func
 from sqlmodel import select
 
-from app.models import DeploymentORM, SshKeyORM, SubscriptionORM, UserORM
+from app.models import DeploymentORM, SshKeyORM, UserORM
 from app.services import users as user_service
 from tests.conftest import (
     CURRENT_TOS_VERSION,
@@ -151,7 +151,6 @@ def test_an_address_change_keeps_everything_the_record_owns(client, db_session, 
     assert resp.json()["id"] == alice.id
     db_session.expire_all()
     assert db_session.get(DeploymentORM, deployment.id).user_id == alice.id
-    assert db_session.get(SubscriptionORM, deployment.subscription_id).user_id == alice.id
     assert db_session.exec(select(SshKeyORM).where(SshKeyORM.user_id == alice.id)).all()
     assert _reload(db_session, alice).tos_accepted_version == CURRENT_TOS_VERSION
     assert _live(db_session, ALICE) == []

@@ -4,8 +4,8 @@
 Defines the contract for creating and updating a deployment: which fields the
 API and CLI accept and return, how the hostname is derived from the template
 schema rather than supplied by the client, how vars are accepted as write-only
-input, and the preconditions — ToS acceptance, and checkout for paid plans —
-that a create must satisfy.
+input, and the preconditions — ToS acceptance and a claimed handle — that a
+create must satisfy.
 
 ## Requirements
 
@@ -104,93 +104,20 @@ as a downgrade.
 - **WHEN** a client sends a `PUT /deployments` request with `desired_template_id` equal to the current value
 - **THEN** the API accepts the request (previously rejected with "Can only upgrade to newer versions")
 
-### Requirement: Deployment creation response includes checkout URL for paid plans
+### Requirement: Deployment creation returns the deployment in an envelope
 
-The `POST /users/{user_id}/deployments` endpoint SHALL return an envelope response
-containing both the deployment resource and an optional checkout URL:
+`POST /users/{user_id}/deployments` SHALL answer 201 with an object whose `deployment` field
+holds the created deployment, in status `provisioning`. Every other deployment endpoint SHALL
+return the bare deployment resource.
 
-```json
-{
-  "deployment": { "id": "a1b2c3d4-...", "status": "pending", "subscription_id": 42, ... },
-  "checkout_url": "https://payments.mollie.com/checkout/..."
-}
-```
+#### Scenario: Creating a deployment
+- **WHEN** `POST /users/{user_id}/deployments` succeeds
+- **THEN** the response is 201 and its `deployment` field holds the deployment, with
+  `status` of `provisioning`
 
-For free plans (`price_cents = 0`) or when no payment provider is configured,
-`checkout_url` SHALL be `null` and the `deployment.status` SHALL be `"provisioning"`
-(existing behavior).
-
-For paid plans with a payment provider configured, `checkout_url` SHALL contain the
-Mollie hosted checkout URL and `deployment.status` SHALL be `"pending"`.
-
-This envelope response applies ONLY to the creation endpoint. All other deployment
-endpoints (`GET`, `PUT`, `DELETE`) SHALL continue to return the bare deployment
-resource unchanged.
-
-#### Scenario: Paid deployment creation returns checkout URL
-- **WHEN** `POST /users/{user_id}/deployments` is called with a paid plan template
-- **AND** a payment provider is configured
-- **THEN** the response is 201 with body:
-  - `deployment`: the deployment resource with `status = "pending"`
-  - `checkout_url`: a Mollie checkout URL string
-
-#### Scenario: Free deployment creation returns null checkout URL
-- **WHEN** `POST /users/{user_id}/deployments` is called with a free plan template
-- **THEN** the response is 201 with body:
-  - `deployment`: the deployment resource with `status = "provisioning"`
-  - `checkout_url`: `null`
-
-#### Scenario: No payment provider returns null checkout URL
-- **GIVEN** `CAELUS_MOLLIE_API_KEY` is not configured
-- **WHEN** `POST /users/{user_id}/deployments` is called with any plan template
-- **THEN** the response is 201 with `checkout_url: null`
-- **AND** the deployment is created as if the plan were free
-
-#### Scenario: GET deployment returns bare resource (no envelope)
+#### Scenario: GET deployment returns the bare resource
 - **WHEN** `GET /users/{user_id}/deployments/{id}` is called
-- **THEN** the response is the deployment resource directly (no `checkout_url` wrapper)
-
-### Requirement: Frontend redirects to Mollie checkout for paid plans
-
-The frontend SHALL redirect the user's browser to a non-null `checkout_url` from
-the deployment creation API response using `window.location.href = checkout_url`.
-This abandons the current SPA state.
-
-After payment (or cancellation), Mollie redirects the user back to the configured
-`CAELUS_MOLLIE_REDIRECT_URL` (the dashboard). The app reloads and shows the
-deployment card in its current state.
-
-#### Scenario: Frontend redirect on paid plan
-- **GIVEN** the user clicks "Launch" on a paid plan
-- **WHEN** the API response includes `checkout_url = "https://payments.mollie.com/..."`
-- **THEN** the browser navigates to the checkout URL
-- **AND** the DeployDialog does not close normally (browser leaves the page)
-
-#### Scenario: Frontend closes dialog on free plan
-- **GIVEN** the user clicks "Launch" on a free plan
-- **WHEN** the API response includes `checkout_url = null`
-- **THEN** the DeployDialog closes normally (existing behavior)
-- **AND** the deployment card appears on the dashboard
-
-### Requirement: CLI refuses paid plan deployment creation
-
-The `deploy create` CLI command SHALL refuse to create deployments for paid plans
-when a payment provider is configured, because the CLI cannot redirect a browser
-for Mollie checkout.
-
-Free plan deployments via CLI SHALL continue to work as before.
-
-#### Scenario: CLI create with paid plan
-- **GIVEN** a payment provider is configured
-- **AND** the plan template has `price_cents > 0`
-- **WHEN** `deploy create --plan-template-id <paid_id> --template-id <id>` is run
-- **THEN** the CLI exits with an error message indicating that paid deployments
-  must be created via the web dashboard
-
-#### Scenario: CLI create with free plan
-- **GIVEN** a plan template with `price_cents = 0`
-- **WHEN** `deploy create --plan-template-id <free_id> --template-id <id>` is run
-- **THEN** the deployment is created successfully (existing behavior)
+- **THEN** the response is the deployment resource itself
 
 ### Requirement: Deployment create requires prior ToS acceptance
 
@@ -375,8 +302,7 @@ unaffected.
 The create contract SHALL accept optional `name`, `description`, `icon` and
 `managed_fields`, as the update does, validated as deployment-identity and
 deployment-project-file require. A name in use SHALL refuse the create with `409` and
-code `name_in_use` before anything is provisioned or charged, including before a
-checkout is opened for a paid plan.
+code `name_in_use` before anything is provisioned.
 
 #### Scenario: Creating with a name
 
@@ -387,7 +313,7 @@ checkout is opened for a paid plan.
 
 - **WHEN** the owner already has a live deployment named `Arkanoid` and creates another with that name
 - **THEN** the request is refused with `409` and code `name_in_use`
-- **AND** no deployment, subscription or checkout is created
+- **AND** no deployment is created
 
 #### Scenario: Creating with managed fields
 

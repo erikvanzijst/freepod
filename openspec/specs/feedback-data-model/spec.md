@@ -40,8 +40,8 @@ Each submission SHALL hold the page it was sent from as a path with its query, w
 
 #### Scenario: Sent from an app page
 
-- **WHEN** feedback is sent from `https://freepod.eu/apps/immich?tab=plans#pricing`
-- **THEN** the submission records the page `/apps/immich?tab=plans`
+- **WHEN** feedback is sent from `https://freepod.eu/apps/immich?tab=details#pricing`
+- **THEN** the submission records the page `/apps/immich?tab=details`
 
 #### Scenario: No diagnostics
 

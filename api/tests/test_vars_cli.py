@@ -29,7 +29,6 @@ from app.services.reconcile_constants import DEPLOYMENT_STATUS_READY
 from tests.conftest import (  # noqa: F401
     CURRENT_TOS_VERSION,
     cli_runner,
-    create_free_plan_template,
     handle_for,
 )
 
@@ -87,16 +86,15 @@ def world(cli_runner):
         session.commit()
         session.refresh(template)
         product.template_id = template.id
+        template_id = template.id
         session.add(product)
         session.commit()
-        plan_template_id = create_free_plan_template(session, product.id)
     runner, app = cli_runner
     return {
         "runner": runner,
         "app": app,
         "user_id": user_id,
-        "template_id": template.id,
-        "plan_template_id": plan_template_id,
+        "template_id": template_id,
     }
 
 
@@ -110,7 +108,6 @@ def _create(world, *extra, input=None):
         "create-deployment",
         "--user-id", str(world["user_id"]),
         "--desired-template-id", str(world["template_id"]),
-        "--plan-template-id", str(world["plan_template_id"]),
         "--user-values-json", '{"host": "vault.example.test"}',
         *extra,
         input=input,

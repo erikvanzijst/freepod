@@ -79,8 +79,8 @@ acts for and whether that account can deploy.
 
 ### Requirement: The account scopes cover the account itself
 
-`account:read` SHALL open the account's profile, subscriptions and usage. `account:write`
-SHALL be required to claim a handle, accept terms of service, change a subscription,
+`account:read` SHALL open the account's profile and usage. `account:write`
+SHALL be required to claim a handle, accept terms of service,
 delete the account, connect or disconnect GitHub, and submit feedback.
 
 #### Scenario: Accepting new terms needs account write

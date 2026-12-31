@@ -11,7 +11,7 @@ directly; its only dependency is Freepod's own `ssh-sidecar` library chart
 |-----------|-----------|
 | PhotoPrism (web/API) | Deployment `<release>-photoprism` (+ SSH sidecar, + wait-for-DB init, + `owner` init under sign-in), Service `:2342` |
 | MariaDB | Deployment `<release>-mariadb` + PVC `mariadb-data` + Service `:3306` |
-| Pictures | PVC `originals` (plan-sized), mounted at `/photoprism/originals` |
+| Pictures | PVC `originals` (sized by the disk limit), mounted at `/photoprism/originals` |
 | Derived data | PVC `storage`, mounted at `/photoprism/storage` (thumbnails, sidecars, backups, logs) |
 | Credentials | Secret `<release>-db` (database), Secret `<release>-admin` (first-start admin password, standalone installs without sign-in only) |
 | Ingress | `<release>-ingress` (per-deployment TLS via `caelus.ingress.tls`) |
@@ -26,7 +26,7 @@ re-adopted on upgrade rather than replaced by a fresh, empty one.
 
 **The two data volumes are separate because upstream requires it:** the storage
 tree must not live inside `originals`, or PhotoPrism indexes its own
-thumbnails. Only `originals` is sized from the plan; `storage` holds derived
+thumbnails. Only `originals` is sized from the disk limit; `storage` holds derived
 data whose footprint tracks thumbnail settings rather than the tenant's
 allowance.
 

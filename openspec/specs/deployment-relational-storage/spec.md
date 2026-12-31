@@ -134,16 +134,11 @@ run rather than being treated as finished.
 - **THEN** the next reconcile creates the database rather than concluding from the role that provisioning is done
 
 ### Requirement: Provisioning fails closed
-If the tenant cluster cannot be reached or the deployment's plan declares no database
-allowance, the reconcile SHALL fail rather than deploying a pod without a database.
+If the tenant cluster cannot be reached, the reconcile SHALL fail rather than deploying a pod without a database.
 
 #### Scenario: Tenant cluster is unreachable
 - **WHEN** the tenant cluster cannot be reached during a reconcile of a relational-storage deployment
 - **THEN** the reconcile fails and no workload is deployed
-
-#### Scenario: Plan declares no allowance
-- **WHEN** a relational-storage deployment's plan declares no database allowance
-- **THEN** provisioning fails rather than creating an unbounded database
 
 ### Requirement: Deletion revokes access immediately and defers destruction
 On deployment deletion the system SHALL revoke the role's ability to log in and record

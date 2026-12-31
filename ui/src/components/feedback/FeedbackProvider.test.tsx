@@ -95,7 +95,7 @@ describe('linkedPage', () => {
 
 describe('cleanPage', () => {
   it('drops the fragment and secret-looking parameters, keeping the rest in order', () => {
-    expect(cleanPage('/apps/immich?tab=plans#pricing')).toBe('/apps/immich?tab=plans')
+    expect(cleanPage('/apps/immich?tab=details#pricing')).toBe('/apps/immich?tab=details')
     expect(cleanPage('/x?state=1&a=1&id_token=2&client_secret=3&b=2')).toBe('/x?a=1&b=2')
   })
 })

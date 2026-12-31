@@ -1,7 +1,6 @@
 import { Fragment, useState, type ReactNode } from 'react'
 import { Box, Container, Stack, Typography } from '@mui/material'
 import { cardSurface, DISPLAY, fg, line, MONO, SANS } from '../landing/landingTokens'
-import { formatEuro } from '../landing/usePricing'
 import { AppIcon } from './AppIcon'
 import { AppFacts } from './AppFacts'
 import { AppLinks } from './AppLinks'
@@ -9,29 +8,16 @@ import { AppDocsLink } from './AppDocsLink'
 import { CatalogBar } from './CatalogBar'
 import { FeatureList } from './FeatureList'
 import { InstallButton } from './InstallButton'
-import { PlanPicker } from './PlanPicker'
 import { RelatedApps } from './RelatedApps'
 import { ReleaseNotes } from './ReleaseNotes'
 import { ScreenshotLightbox } from './ScreenshotLightbox'
 import { ScreenshotStrip } from './ScreenshotStrip'
 import { Markdown } from './Markdown'
-import { planPrice, planSummary } from './listingFormat'
-import { defaultPlanIndex, fromPriceCents, type AppListing } from './listing'
-import { findPlan } from '../useInstallRequest'
+import type { AppListing } from './listing'
 
 const divider = <Box sx={{ borderTop: `1px solid ${line.soft}`, my: { xs: 4, md: 5 } }} />
 
 const h2Sx = { fontFamily: DISPLAY, fontWeight: 500, fontSize: { xs: 24, md: 28 }, letterSpacing: '-0.01em', mb: 2.5 } as const
-
-/** Headline and small print for the price, from whichever plans exist. */
-function priceSummary(listing: AppListing): { headline: string; sub: string } | null {
-  if (listing.plans.length === 0) return null
-  const hasFree = listing.plans.some((p) => p.priceCents === 0)
-  const from = fromPriceCents(listing)
-  if (hasFree && from) return { headline: 'Free', sub: `or from ${formatEuro(from)}/mo` }
-  if (from) return { headline: `From ${formatEuro(from)} / month`, sub: 'Cancel anytime' }
-  return { headline: 'Free', sub: '' }
-}
 
 /** Quick facts under the header: a ruled row on desktop, a swipeable rail on phones. */
 function StatBar({ listing }: { listing: AppListing }) {
@@ -39,13 +25,12 @@ function StatBar({ listing }: { listing: AppListing }) {
     listing.links.some((l) => l.kind === 'ios') && 'iOS',
     listing.links.some((l) => l.kind === 'android') && 'Android',
   ].filter(Boolean)
-  const from = fromPriceCents(listing)
   const stats = [
     listing.version && { value: listing.version, label: 'Version', mono: true },
     listing.license && { value: listing.license, label: 'License' },
     { value: 'EU', label: 'Hosted in' },
     platforms.length > 0 && { value: platforms.join(' · '), label: 'Mobile apps' },
-    listing.plans.length > 0 && (from ? { value: `${formatEuro(from)}/mo`, label: 'Plans from' } : { value: 'Free', label: 'Price' }),
+    { value: 'Free', label: 'Price' },
   ].filter((s): s is { value: string; label: string; mono?: boolean } => Boolean(s))
 
   return (
@@ -74,30 +59,13 @@ function StatBar({ listing }: { listing: AppListing }) {
 
 /**
  * An app's store listing: identity header, stat bar and screenshot strip on
- * top; features, description, release notes and details beside a sticky plan
+ * top; features, description, release notes and details beside a sticky install
  * card beneath. On phones the header shrinks to a title row so screenshots
  * show at once, and the install action moves to a bar pinned to the bottom.
  * Every section is optional, so a sparsely described app still renders cleanly.
- * `initialPlan` names a plan to preselect instead of the default, as from a
- * `?plan=<name>` deep link; an unknown name falls back to the default.
  */
-export function AppListingView({
-  listing,
-  initialPlan,
-  onInstall,
-}: {
-  listing: AppListing
-  initialPlan?: string
-  onInstall: (plan?: string) => void
-}) {
+export function AppListingView({ listing, onInstall }: { listing: AppListing; onInstall: () => void }) {
   const [shot, setShot] = useState<number | null>(null)
-  const [plan, setPlan] = useState(() => {
-    const requested = findPlan(listing.plans, initialPlan)
-    return requested ? listing.plans.indexOf(requested) : defaultPlanIndex(listing)
-  })
-  const selected = listing.plans[plan]
-  const price = priceSummary(listing)
-  const hasFreePlan = listing.plans.some((p) => p.priceCents === 0)
   const meta = [listing.category, listing.replaces.length > 0 && `An alternative to ${listing.replaces.join(' · ')}`].filter(Boolean).join(' · ')
 
   const sections: ReactNode[] = [
@@ -113,7 +81,7 @@ export function AppListingView({
       <Box>
         <Typography component="h2" sx={{ ...h2Sx, fontSize: 22 }}>Details</Typography>
         <AppFacts listing={listing} />
-        {/* Phones have no plan card; the docs link moves here. */}
+        {/* Phones have no install card; the docs link moves here. */}
         <Box sx={{ display: { md: 'none' } }}>
           <AppDocsLink slug={listing.slug} name={listing.name} />
         </Box>
@@ -154,9 +122,9 @@ export function AppListingView({
             )}
           </Box>
           <Stack alignItems="flex-end" spacing={1} sx={{ display: { xs: 'none', md: 'flex' } }}>
-            <InstallButton onClick={() => onInstall(selected?.name)}>Install {listing.name}</InstallButton>
+            <InstallButton onClick={onInstall}>Install {listing.name}</InstallButton>
             <Typography sx={{ fontSize: 13, color: fg.faint }}>
-              {hasFreePlan ? 'Free plan available · cancel anytime' : 'Cancel anytime'}
+              Free
             </Typography>
           </Stack>
         </Stack>
@@ -197,7 +165,7 @@ export function AppListingView({
             ))}
           </Box>
 
-          {/* Sticky plan card */}
+          {/* Sticky install card */}
           <Box
             sx={{
               display: { xs: 'none', md: 'block' },
@@ -209,24 +177,12 @@ export function AppListingView({
               boxShadow: '0 30px 80px rgba(0,0,0,0.45)',
             }}
           >
-            {selected && (
-              <>
-                <Stack direction="row" alignItems="baseline" spacing={0.75} sx={{ mb: 2.5 }}>
-                  <Typography sx={{ fontFamily: DISPLAY, fontWeight: 600, fontSize: 36, lineHeight: 1 }}>{planPrice(selected)}</Typography>
-                  {selected.priceCents > 0 && <Typography sx={{ color: fg.muted }}>/ month</Typography>}
-                </Stack>
-                {listing.plans.length > 1 ? (
-                  <PlanPicker plans={listing.plans} selected={plan} onSelect={setPlan} />
-                ) : (
-                  <Typography sx={{ mt: -1.5, fontSize: 14.5, color: fg.muted }}>{planSummary(selected)}</Typography>
-                )}
-              </>
-            )}
-            <InstallButton fullWidth onClick={() => onInstall(selected?.name)} sx={{ mt: selected ? 2.5 : 0 }}>
-              {selected && listing.plans.length > 1 ? `Install with ${selected.name}` : `Install ${listing.name}`}
+            <Typography sx={{ fontFamily: DISPLAY, fontWeight: 600, fontSize: 36, lineHeight: 1 }}>Free</Typography>
+            <InstallButton fullWidth onClick={onInstall} sx={{ mt: 2.5 }}>
+              Install {listing.name}
             </InstallButton>
             <Typography sx={{ mt: 1.5, textAlign: 'center', fontSize: 13, color: fg.faint }}>
-              Automatic updates · cancel anytime
+              Automatic updates · remove anytime
             </Typography>
             <AppDocsLink slug={listing.slug} name={listing.name} />
           </Box>
@@ -254,15 +210,8 @@ export function AppListingView({
           borderTop: `1px solid ${line.soft}`,
         }}
       >
-        <Box sx={{ flex: 1 }}>
-          {price && (
-            <>
-              <Typography sx={{ fontWeight: 600, fontSize: 16 }}>{price.headline}</Typography>
-              {price.sub && <Typography sx={{ fontSize: 13, color: fg.faint }}>{price.sub}</Typography>}
-            </>
-          )}
-        </Box>
-        <InstallButton onClick={() => onInstall(selected?.name)} sx={{ px: 3, py: 1.1, fontSize: 15.5 }}>Install</InstallButton>
+        <Typography sx={{ flex: 1, fontWeight: 600, fontSize: 16 }}>Free</Typography>
+        <InstallButton onClick={onInstall} sx={{ px: 3, py: 1.1, fontSize: 15.5 }}>Install</InstallButton>
       </Stack>
 
       <ScreenshotLightbox shots={listing.screenshots} index={shot} onIndexChange={setShot} onClose={() => setShot(null)} />

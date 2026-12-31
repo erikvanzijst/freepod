@@ -2,7 +2,6 @@ import type { Deployment } from '../../api/types'
 import { resolveApiPath } from '../../api/client'
 import { ensureUrl } from '../../utils/format'
 import { underMaintenance } from '../../utils/deploymentStatus'
-import { formatEuro } from '../landing/usePricing'
 import { supportMailto } from '../../content/contact'
 
 export type Tone = 'ok' | 'busy' | 'waiting' | 'problem' | 'muted'
@@ -27,10 +26,6 @@ export interface DeploymentView {
   docsUrl: string | null
   status: { label: string; tone: Tone; hint?: string; progress: boolean }
   problem?: DeploymentProblem
-  plan?: string
-  price?: string
-  /** Plan and price in one phrase, without repeating "Free". */
-  planLine?: string
   version?: string
   /** e.g. "v1.120.2". */
   versionLabel?: string
@@ -63,8 +58,6 @@ function status(d: Deployment): DeploymentView['status'] {
   const applied = d.applied_template?.version
   const desired = d.desired_template?.version
   switch (d.status) {
-    case 'pending':
-      return { label: 'Waiting for payment', tone: 'waiting', hint: 'Setup starts once your payment is confirmed.', progress: false }
     case 'provisioning':
       if ((d.generation ?? 1) <= 1) return { label: 'Setting up', tone: 'busy', hint: 'This usually takes a minute or two.', progress: true }
       if (desired && applied && desired !== applied) return { label: `Updating to ${desired}`, tone: 'busy', progress: true }
@@ -147,20 +140,7 @@ function problem(d: Deployment): DeploymentProblem | undefined {
       support: supportRequest(d),
     }
   }
-  if (d.subscription?.payment_status === 'arrears' && d.status !== 'pending') {
-    return {
-      title: 'Payment failed',
-      message: "Your last payment didn't go through. Update your payment method to keep this app running.",
-    }
-  }
   return undefined
-}
-
-function price(d: Deployment): string | undefined {
-  const plan = d.subscription?.plan_template
-  if (!plan) return undefined
-  if (plan.price_cents === 0) return 'Free'
-  return `${formatEuro(plan.price_cents)}/${plan.billing_interval === 'annual' ? 'yr' : 'mo'}`
 }
 
 function signIn(d: Deployment, productName: string): string | undefined {
@@ -173,13 +153,10 @@ function signIn(d: Deployment, productName: string): string | undefined {
 
 export function deploymentView(d: Deployment): DeploymentView {
   const product = d.desired_template?.product
-  const plan = d.subscription?.plan_template?.plan?.name
-  const cost = price(d)
-  const planLine = plan && cost && plan.toLowerCase() === cost.toLowerCase() ? plan : [plan, cost].filter(Boolean).join(' · ') || undefined
   const version = d.applied_template?.version ?? d.desired_template?.version ?? undefined
   const openable = Boolean(
     d.hostname &&
-      !(d.status === 'pending' || d.status === 'deleting' || (d.status === 'provisioning' && (d.generation ?? 1) <= 1)),
+      !(d.status === 'deleting' || (d.status === 'provisioning' && (d.generation ?? 1) <= 1)),
   )
   const appName = d.name || product?.name || 'App'
   const iconUrl = d.icon_url ?? product?.icon_url
@@ -191,9 +168,6 @@ export function deploymentView(d: Deployment): DeploymentView {
     docsUrl: docsUrl(product?.slug),
     status: status(d),
     problem: problem(d),
-    plan,
-    price: cost,
-    planLine,
     version,
     versionLabel: version ? `v${version.replace(/^v/i, '')}` : undefined,
     since: shortDate(d.created_at),

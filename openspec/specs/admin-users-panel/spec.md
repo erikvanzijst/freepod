@@ -9,7 +9,7 @@ operators can see who is on the platform without database access.
 
 ### Requirement: Users tab in admin navigation
 The admin sidebar SHALL include a "Users" tab alongside the existing
-Products, Deployments, and Plans tabs. Selecting it SHALL navigate to
+Products and Deployments tabs. Selecting it SHALL navigate to
 `/admin/users` and display the users panel. Access to the tab SHALL be gated
 the same way as the rest of the admin surface (visible to admins only).
 

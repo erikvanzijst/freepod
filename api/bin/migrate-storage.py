@@ -31,12 +31,12 @@ from sqlmodel import select
 from app import post_render
 from app.config import get_settings
 from app.db import get_engine, session_scope
-from app.models import DeploymentORM, PlanTemplateVersionORM, SubscriptionORM
+from app.models import DeploymentORM
 from app.provisioner import _with_optional_digest
 from app.services import power
 from app.services.errors import CaelusException
 from app.services.jobs import JobService
-from app.services.reconcile import plan_values
+from app.services.reconcile import disk_limit_values
 from app.services.reconcile_constants import (
     DEPLOYMENT_STATUS_DELETED,
     DEPLOYMENT_STATUS_ERROR,
@@ -48,6 +48,7 @@ from app.services.reconcile_constants import (
     POWER_STATE_RUNNING,
     POWER_STATE_STOPPED,
 )
+from app.services.template_values import bytes_to_k8s_size
 
 LABEL = "caelus.dev/migration"
 ROLE = "caelus.dev/migration-role"
@@ -83,6 +84,16 @@ def quantity(value: str) -> int:
     if not match:
         raise Fail(f"unreadable quantity {value!r}")
     return int(float(match[1]) * _UNITS[match[2] or ""])
+
+
+def disk_limit_argument(value: str) -> int:
+    try:
+        size = quantity(value)
+    except Fail as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
+    if size <= 0:
+        raise argparse.ArgumentTypeError("the disk limit must be positive")
+    return size
 
 
 def human(size: int) -> str:
@@ -174,8 +185,7 @@ class Snapshot:
     chart_ref: str
     chart_version: str
     chart_digest: str | None
-    plan_template_id: int | None
-    plan: dict[str, Any] | None
+    disk_limit_bytes: int | None
 
     @property
     def under_maintenance(self) -> bool:
@@ -190,7 +200,6 @@ def _snapshot(session, deployment: DeploymentORM) -> Snapshot:
     template = deployment.desired_template
     product = template.product
     desired, applied = deployment.desired_power, deployment.applied_power
-    subscription = deployment.subscription
     open_jobs = JobService(session).list_jobs(
         statuses=[JOB_STATUS_QUEUED, JOB_STATUS_RUNNING], deployment_id=deployment.id
     )
@@ -211,8 +220,7 @@ def _snapshot(session, deployment: DeploymentORM) -> Snapshot:
         chart_ref=template.chart_ref,
         chart_version=template.chart_version,
         chart_digest=template.chart_digest,
-        plan_template_id=subscription.plan_template_id if subscription else None,
-        plan=plan_values(subscription.plan_template) if subscription and subscription.plan_template else None,
+        disk_limit_bytes=deployment.disk_limit_bytes,
     )
 
 
@@ -252,32 +260,15 @@ def set_storage_class(deployment_id: UUID, storage_class: str | None) -> None:
     log(f"recorded storage class {storage_class or 'none'}")
 
 
-def plan_change(snap: Snapshot, template_id: int | None) -> dict[str, Any] | None:
-    """The `caelus.plan` values of `template_id`, which the subscription moves
-    to once the old claims are gone. None when it is there already. Only
-    another version of the same plan at the same price: billing never notices."""
-    if template_id is None or template_id == snap.plan_template_id:
-        return None
-    with session_scope() as session:
-        new = session.get(PlanTemplateVersionORM, template_id)
-        old = session.get(PlanTemplateVersionORM, snap.plan_template_id) if snap.plan_template_id else None
-        if new is None or new.deleted_at is not None:
-            raise Fail(f"no plan template {template_id}")
-        if old is None:
-            raise Fail("the deployment has no plan to change")
-        if new.plan_id != old.plan_id:
-            raise Fail(f"plan template {template_id} belongs to plan {new.plan_id}, not the deployment's plan {old.plan_id}")
-        if (new.price_cents, new.billing_interval) != (old.price_cents, old.billing_interval):
-            raise Fail(f"plan template {template_id} has another price than {old.id}")
-        return plan_values(new)
+def human_limit(disk_limit: int | None) -> str:
+    return bytes_to_k8s_size(disk_limit) if disk_limit else "the chart's default"
 
 
-def set_plan_template(deployment_id: UUID, template_id: int) -> None:
+def set_disk_limit(deployment_id: UUID, disk_limit: int) -> None:
     with session_scope() as session:
-        sub = session.get(DeploymentORM, deployment_id).subscription
-        session.get(SubscriptionORM, sub.id).plan_template_id = template_id
+        session.get(DeploymentORM, deployment_id).disk_limit_bytes = disk_limit
         session.commit()
-    log(f"moved the subscription to plan template {template_id}")
+    log(f"recorded a disk limit of {human_limit(disk_limit)}")
 
 
 def enqueue_reconcile(deployment_id: UUID) -> None:
@@ -349,16 +340,14 @@ class Inspection:
         return [c for c in self.claims if c.live is not None]
 
 
-def render(snap: Snapshot, plan: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+def render(snap: Snapshot, disk_limit: int | None = None) -> list[dict[str, Any]]:
     """The release as the next reconcile renders it: its applied values, with
-    `plan`, or else the subscription's, as `caelus.plan`."""
+    `disk_limit`, or else the deployment's own, as `caelus.plan`."""
     got = run(["helm", "get", "values", snap.release, "-n", snap.namespace, "-o", "json"])
     if got.returncode:
         raise Fail(f"helm get values: {got.stderr.strip()}")
     values = json.loads(got.stdout or "null") or {}
-    plan = plan if plan is not None else snap.plan
-    if plan is not None:
-        values.setdefault("caelus", {})["plan"] = plan
+    values.setdefault("caelus", {})["plan"] = disk_limit_values(disk_limit or snap.disk_limit_bytes)
     with tempfile.NamedTemporaryFile("w", suffix=".json") as f:
         json.dump(values, f)
         f.flush()
@@ -376,13 +365,13 @@ def render(snap: Snapshot, plan: dict[str, Any] | None = None) -> list[dict[str,
 
 
 def inspect(
-    snap: Snapshot, allowed: set[str], known: set[str] = frozenset(), plan: dict[str, Any] | None = None
+    snap: Snapshot, allowed: set[str], known: set[str] = frozenset(), disk_limit: int | None = None
 ) -> Inspection:
     """The release's claims, with what the namespace holds for each. A live
     claim must be on one of `allowed`; `known` names claims an earlier run
     removed, which count although nothing holds them now."""
     out = Inspection()
-    docs = render(snap, plan)
+    docs = render(snap, disk_limit)
     try:
         post_render.refuse_shared_claims(docs)
     except post_render.SharedClaim as exc:
@@ -613,11 +602,11 @@ def switch(
     volumes: dict[str, str],
     storage_class: str | None,
     timeout: float,
-    plan_template: int | None = None,
+    disk_limit: int | None = None,
 ) -> None:
     """With the deployment stopped and every volume reserved for its claim:
     record the class, remove what pins the old volumes, and have the release
-    claim the reserved ones, on `plan_template` if given. The plan moves only
+    claim the reserved ones, with `disk_limit` if given. The limit moves only
     once the old claims are gone, because a class that cannot grow a claim
     fails the release that tries."""
     if snap.storage_class != storage_class:
@@ -638,8 +627,8 @@ def switch(
                     f"claim {claim.name} is still not deleted; pods naming it: "
                     f"{', '.join(live_pods + finished) or 'none'}. Run the same command again once they're gone."
                 ) from None
-    if plan_template is not None:
-        set_plan_template(snap.id, plan_template)
+    if disk_limit is not None:
+        set_disk_limit(snap.id, disk_limit)
     enqueue_reconcile(snap.id)
     settle(snap.id, "re-rendering the release", timeout)
     for claim in claims:
@@ -805,7 +794,7 @@ def cmd_plan(args: argparse.Namespace) -> None:
                 f"  {meta(pv)['name']:<42} {meta(pv)['labels'].get(ROLE):<6} {pv['status']['phase']:<9} "
                 f"{meta(pv)['labels'][LABEL]} {ann.get(CLAIM)} released {ann.get(RELEASED_AT, '-')}"
             )
-    print("\nStatus and plan of one deployment, changing nothing: migrate --dry-run DEPLOYMENT_ID")
+    print("\nStatus of one deployment, changing nothing: migrate --dry-run DEPLOYMENT_ID")
 
 
 def cmd_migrate(args: argparse.Namespace) -> None:
@@ -819,13 +808,12 @@ def cmd_migrate(args: argparse.Namespace) -> None:
         if snap.storage_class == target and not snap.under_maintenance:
             finish(snap, target)
             return
-        plan = plan_change(snap, args.plan_template)
-        regrade = args.plan_template if plan is not None else None
-        if regrade is not None:
-            log(f"the subscription moves from plan template {snap.plan_template_id} to {regrade} at the switch")
+        disk_limit = args.disk_limit if args.disk_limit != snap.disk_limit_bytes else None
+        if disk_limit is not None:
+            log(f"the disk limit moves from {human_limit(snap.disk_limit_bytes)} to {human_limit(disk_limit)} at the switch")
         copies = tagged(snap.id, COPY)
         resuming = snap.under_maintenance
-        found = inspect(snap, {LOCAL_PATH} if snap.storage_class is None else {LOCAL_PATH, target}, set(copies), plan)
+        found = inspect(snap, {LOCAL_PATH} if snap.storage_class is None else {LOCAL_PATH, target}, set(copies), disk_limit)
         for claim in found.claims:
             where = f"{claim.live_class} {claim.volume}" if claim.live else "not created yet"
             log(f"  {claim.name}: {claim.size}, {where}"
@@ -834,7 +822,7 @@ def cmd_migrate(args: argparse.Namespace) -> None:
             if copy is not None and quantity(spec(copy)["capacity"]["storage"]) < quantity(claim.size):
                 found.problems.append(
                     f"the copy of {claim.name}, {meta(copy)['name']}, holds {spec(copy)['capacity']['storage']}, "
-                    f"less than {claim.size}; finish without --plan-template, or rollback and migrate again"
+                    f"less than {claim.size}; finish without --disk-limit, or rollback and migrate again"
                 )
         if found.problems:
             raise Fail("refusing:\n  " + "\n  ".join(found.problems))
@@ -848,8 +836,8 @@ def cmd_migrate(args: argparse.Namespace) -> None:
                 log(f"would record {target}: nothing to copy")
                 return
             set_storage_class(snap.id, target)
-            if regrade is not None:
-                set_plan_template(snap.id, regrade)
+            if disk_limit is not None:
+                set_disk_limit(snap.id, disk_limit)
             log("no volumes to move; new ones will be created on the new class")
             return
 
@@ -859,7 +847,7 @@ def cmd_migrate(args: argparse.Namespace) -> None:
                 log(f"  {claim.name}: {human(used)} used of {claim.size}")
                 if used > FILL_LIMIT * quantity(claim.size):
                     raise Fail(f"{claim.name} uses {human(used)}, over {FILL_LIMIT:.0%} of its {claim.size}; "
-                               "grow the claim in the chart or plan first")
+                               "grow the claim first")
             if args.dry_run:
                 log("dry run: would stop for maintenance, copy and switch the volumes above")
                 return
@@ -886,7 +874,7 @@ def cmd_migrate(args: argparse.Namespace) -> None:
                 if claim.name not in copies:
                     raise Fail(f"class already recorded, but no copy of {claim.name}; run rollback")
                 volumes[claim.name] = meta(copies[claim.name])["name"]
-        switch(snap, moving, volumes, target, args.timeout, regrade)
+        switch(snap, moving, volumes, target, args.timeout, disk_limit)
         lift(snap, args.timeout)
         finish(load(snap.id), target)
 
@@ -902,7 +890,7 @@ def finish(snap: Snapshot, target: str) -> None:
 
 def fit(pv: dict[str, Any], claim: Claim) -> None:
     """Record a local-path volume as big as `claim` asks, so the claim binds
-    it after its plan grew. local-path enforces no size."""
+    it after its disk limit grew. local-path enforces no size."""
     capacity = spec(pv)["capacity"]["storage"]
     if quantity(capacity) < quantity(claim.size):
         patch("pv", meta(pv)["name"], {"spec": {"capacity": {"storage": claim.size}}})
@@ -976,8 +964,8 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument("--to", help="target class; defaults to the environment's class for new deployments")
             p.add_argument("--dry-run", action="store_true", help="check and measure, change nothing")
             p.add_argument("--copy-timeout", type=float, default=7200, help="seconds to allow each copy")
-            p.add_argument("--plan-template", type=int,
-                           help="move the subscription to this version of its plan, sizing the new volumes by it")
+            p.add_argument("--disk-limit", type=disk_limit_argument,
+                           help="record this disk limit, such as 10Gi, sizing the new volumes by it")
 
     cleanup = sub.add_parser("cleanup", help="delete volumes runs released longer ago than --older-than")
     cleanup.add_argument("--older-than", type=float, default=14, help="days (default 14)")

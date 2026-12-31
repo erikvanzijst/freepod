@@ -21,7 +21,7 @@ from app.services.loki import LogEntry, LokiException
 from app.services.jobs import JobService
 from sqlmodel import select
 from tests.conftest import client, db_session  # noqa: F401
-from tests.conftest import create_free_plan_template, create_user
+from tests.conftest import create_user
 
 
 SCHEMA = {
@@ -98,7 +98,7 @@ def _log_settings(monkeypatch):
 
 
 def _setup(client, db_session, email, chart="custom"):
-    """A user, product, canonical template, free plan and one deployment.
+    """A user, product, canonical template and one deployment.
 
     Product names must be unique, so they are derived from the caller's email.
     """
@@ -116,13 +116,11 @@ def _setup(client, db_session, email, chart="custom"):
         },
     ).json()["id"]
     client.put(f"/api/products/{product_id}", json={"template_id": template_id})
-    plan_id = create_free_plan_template(db_session, product_id)
     deployment_id = UUID(
         client.post(
             f"/api/users/{user_id}/deployments",
             json={
                 "desired_template_id": template_id,
-                "plan_template_id": plan_id,
                 "user_values_json": {"host": f"{email.split('@')[0]}.example.com"},
             },
         ).json()["deployment"]["id"]

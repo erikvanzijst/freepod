@@ -39,15 +39,15 @@ memory over any period.
 ### Requirement: The database's allowance is recorded alongside its size
 
 For every window in which a database's size is recorded, the system SHALL also record
-the database allowance of the deployment's plan, integrated over the window in
+the deployment's database allowance, integrated over the window in
 byte-hours, as an allowance rather than as consumption.
 
-The allowance is the plan in effect when the window is recorded.
+The allowance is the one in effect when the window is recorded.
 
 #### Scenario: Size and allowance are both present
 
 - **WHEN** a database's size is recorded for a window
-- **THEN** its plan's allowance is recorded for the same subject and window, and the two
+- **THEN** its allowance is recorded for the same subject and window, and the two
   can be summed independently
 
 ### Requirement: A window is recorded only if it was measured
@@ -137,7 +137,7 @@ NOT be priced.
 
 The usage the system reports per account, across accounts and through the operator CLI
 SHALL include priced database usage with no change to how those reports are requested.
-The plan's database allowance MUST NOT be netted out of it.
+The database allowance MUST NOT be netted out of it.
 
 In the usage UI's breakdown by resource, database usage SHALL appear as a resource named
 "Database", alongside CPU and Memory.
@@ -149,7 +149,7 @@ In the usage UI's breakdown by resource, database usage SHALL appear as a resour
 
 #### Scenario: Usage within the allowance is still priced
 
-- **WHEN** a database is smaller than its plan's allowance
+- **WHEN** a database is smaller than its allowance
 - **THEN** its full size is priced, not only the part above the allowance
 
 #### Scenario: Database appears next to CPU and Memory

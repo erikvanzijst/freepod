@@ -388,7 +388,7 @@ Every route from the edge to the API, with or without authentication, SHALL remo
 
 #### Scenario: Spoofed header on a webhook
 
-- **WHEN** a request to `/api/webhooks/mollie` carries `X-Freepod-User: 3f2a…`
+- **WHEN** a request to `/api/webhooks/example` carries `X-Freepod-User: 3f2a…`
 - **THEN** the API receives no `X-Freepod-User` header
 
 #### Scenario: Spoofed old header
@@ -531,9 +531,9 @@ Every public path pattern SHALL correspond to an endpoint that has no required-c
 - **WHEN** a studio posts to `/api/oauth/token` with `X-Freepod-User` set and `Authorization: Basic …`
 - **THEN** the API receives that `Authorization` header unchanged and no `X-Freepod-User` header
 
-#### Scenario: Mollie webhook
+#### Scenario: Webhook
 
-- **WHEN** Mollie posts to `/api/webhooks/mollie` without any credential
+- **WHEN** a service posts to a path under `/api/webhooks` without any credential
 - **THEN** the request reaches the API
 
 #### Scenario: The verifier is down
@@ -566,8 +566,8 @@ The SPA SHALL start sign-in and registration by navigating to `/.freepod/auth/lo
 
 #### Scenario: Return to a deep link
 
-- **WHEN** sign-in is started from `/apps/nextcloud?plan=3`
-- **THEN** the return target is `/apps/nextcloud?plan=3`
+- **WHEN** sign-in is started from `/apps/nextcloud?install=1`
+- **THEN** the return target is `/apps/nextcloud?install=1`
 
 ### Requirement: The SPA recovers a lost session once
 

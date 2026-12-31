@@ -15,11 +15,8 @@ import pytest
 
 from app.config import CaelusSettings
 from app.models import (
-    BillingInterval,
     DeploymentCreate,
     DeploymentORM,
-    PlanORM,
-    PlanTemplateVersionORM,
     ProductORM,
 )
 from app.models.core import _utcnow
@@ -67,7 +64,7 @@ def stub_garage(monkeypatch):
     return calls
 
 
-def _seed(db_session, *, storage_enabled: bool, storage_bytes: int = 1073741824) -> int:
+def _seed(db_session, *, storage_enabled: bool) -> int:
     user = make_accepted_user(db_session, "storage-user@example.com")
     product = products.create_product(
         db_session, payload=products.ProductCreate(name="storage-product", description="d")
@@ -100,30 +97,14 @@ def _seed(db_session, *, storage_enabled: bool, storage_bytes: int = 1073741824)
     db_session.add(product_orm)
     db_session.commit()
 
-    plan = PlanORM(name="plan", product_id=product.id, created_at=_utcnow())
-    db_session.add(plan)
-    db_session.flush()
-    ptv = PlanTemplateVersionORM(
-        plan_id=plan.id,
-        price_cents=0,
-        billing_interval=BillingInterval.MONTHLY,
-        storage_bytes=storage_bytes,
-        created_at=_utcnow(),
-    )
-    db_session.add(ptv)
-    db_session.flush()
-    plan.template_id = ptv.id
-    db_session.commit()
-
     return deployments.create_deployment(
         db_session,
         payload=DeploymentCreate(
             user_id=user.id,
             desired_template_id=template.id,
             user_values_json={"user": {"domain": "storage.example.test"}},
-            plan_template_id=ptv.id,
         ),
-    ).deployment.id
+    ).id
 
 
 def _helm_values(provisioner: FakeProvisioner) -> dict:

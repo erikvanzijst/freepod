@@ -4,7 +4,7 @@ title: Usage and billing
 
 # Usage and billing
 
-Freepod is in beta. Prices and billing are subject to change; the [pricing page](app:/#pricing) shows current prices.
+Freepod is in beta. Prices and billing are subject to change; the [pricing page](app:/dev#pricing) shows current prices.
 
 Deployments are billed by usage: the CPU and memory they use, measured hourly.
 

@@ -219,7 +219,7 @@ SHALL fail the command, naming the option, before anything is created.
 ### Requirement: Initialization creates the deployment
 
 After collecting its answers, initialization SHALL perform the checks a first deploy
-performs: terms, handle and a free plan. It SHALL then create the deployment on the
+performs: terms and handle. It SHALL then create the deployment on the
 canonical template, with no image, so that it serves the product's placeholder. It SHALL
 return once the creation is accepted, without waiting for the first reconcile, and SHALL
 say that the deployment is being provisioned in the background.
