@@ -290,7 +290,7 @@ export function DeployDialog({ product, userId, onClose, deployment, onLaunched,
           namePrefill={isEditMode ? undefined : namePrefill}
           usernamePrefill={isEditMode ? undefined : usernamePrefill}
           submitLabel={isEditMode ? 'Update' : 'Launch'}
-          intro={isEditMode ? undefined : <AppOffer productId={product.id} />}
+          intro={isEditMode ? undefined : <AppOffer productId={product.id} userId={userId} />}
           showTosAgreement={!tosAcceptanceQuery.isLoading && !hasAcceptedTos}
           tosChanged={tosChanged}
           tosAccepted={tosAccepted}

@@ -100,12 +100,6 @@ variable "legacy_tenant_redirects" {
   default     = []
 }
 
-variable "mollie_api_key" {
-  description = "Mollie API Key"
-  type        = string
-  sensitive   = true
-}
-
 variable "github_app" {
   description = "This environment's GitHub App: its ID, slug and client ID"
   type = object({

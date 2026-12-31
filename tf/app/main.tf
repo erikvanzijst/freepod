@@ -141,7 +141,6 @@ module "caelus" {
   reserved_handles = var.reserved_handles
 
   legacy_tenant_redirects = lookup(var.legacy_tenant_redirects, terraform.workspace, [])
-  mollie_api_key          = var.mollie_api_key
   github_app              = local.github_app
   github_app_secrets      = var.github_apps[terraform.workspace]
   sshpiper_namespace      = kubernetes_namespace.sshpiper.metadata[0].name

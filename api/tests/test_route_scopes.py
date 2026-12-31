@@ -94,6 +94,10 @@ CLASSIFICATION = {
     ("DELETE", "/users/{user_id}/deployments/{deployment_id}/source"): DW,
     ("GET", "/users/{user_id}/usage"): AR,
     ("GET", "/usage"): ADMIN,
+    ("GET", "/users/{user_id}/billing"): AR,
+    ("GET", "/users/{user_id}/bills"): AR,
+    ("POST", "/users/{user_id}/credit"): ADMIN,
+    ("GET", "/billing"): ADMIN,
 }
 
 

@@ -24,8 +24,10 @@ Without a host or sender address every notification is marked `suppressed`.
 Insert one row per recipient in the producer's own transaction. Escape every
 interpolated value as Markdown (backslash before each ASCII punctuation
 character, as `app.services.notifications.md` does); the body's own links stay
-links. The body is CommonMark plus GitHub-style tables. A new kind is a row in
-`notification_kind`, added by a migration.
+links. The body is CommonMark plus GitHub-style tables, and `<br>` for a line
+break in a table cell; all other HTML is left out. In a table cell, `*text*` is
+small and gray instead of italic. A new kind is a row in `notification_kind`,
+added by a migration.
 
 A kind with `unsubscribable` set gets an unsubscribe link in the footer when it
 is sent to a user, and is `suppressed` for a user who unsubscribed. Producers do

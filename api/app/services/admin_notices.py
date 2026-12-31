@@ -1,30 +1,35 @@
-"""Notices to every administrator about new accounts and new deployments."""
+"""Notices to every administrator about new accounts, new deployments and billing."""
 
 from __future__ import annotations
 
 from sqlmodel import Session, select
 
-from app.config import get_settings
-from app.models import DeploymentORM, UserORM
+from app.models import DeploymentORM, MonthTotals, UserORM
 from app.services import notifications
 
 md = notifications.md
 
 
 def _notify_admins(
-    session: Session, *, kind: str, subject: str, heading: str, body: str, panel: str, actor_id: int
+    session: Session,
+    *,
+    kind: str,
+    subject: str,
+    heading: str,
+    body: str,
+    panel: str,
+    actor_id: int | None = None,
+    dedupe_key: str | None = None,
 ) -> None:
-    admins = session.exec(
-        select(UserORM.id).where(
-            UserORM.is_admin.is_(True),  # type: ignore[attr-defined]
-            UserORM.deleted_at.is_(None),  # type: ignore[union-attr]
-            UserORM.id != actor_id,
-        )
-    ).all()
-    url = f"{get_settings().base_url.rstrip('/')}/admin/{panel}"
-    # Local development serves the dashboard over plain HTTP, which an action may not link.
-    action = notifications.Action(f"View {panel}", url) if url.startswith("https://") else None
-    for admin_id in admins:
+    """Queue a notice to every administrator but the one who caused it, if anyone did."""
+    admins = select(UserORM.id).where(
+        UserORM.is_admin.is_(True),  # type: ignore[attr-defined]
+        UserORM.deleted_at.is_(None),  # type: ignore[union-attr]
+    )
+    if actor_id is not None:
+        admins = admins.where(UserORM.id != actor_id)
+    action = notifications.link(f"View {panel}", f"/admin/{panel}")
+    for admin_id in session.exec(admins).all():
         notifications.queue(
             session,
             kind=kind,
@@ -34,6 +39,7 @@ def _notify_admins(
             body=body,
             action=action,
             reason="You received this email because you are a Freepod administrator.",
+            dedupe_key=dedupe_key,
         )
 
 
@@ -87,4 +93,66 @@ def deployment_created(
         body=f"{who} deployed {md(product)}{at}.\n\n{details}",
         panel="deployments",
         actor_id=owner.id,
+    )
+
+
+def _count(n: int, noun: str) -> str:
+    return f"{n} {noun}" if n == 1 else f"{n} {noun}s"
+
+
+def month_billed(session: Session, totals: MonthTotals, *, month: str, dedupe_key: str) -> None:
+    """Queue the notice that every bill of a month has been made."""
+    euro = notifications.euro
+    not_charged = euro(totals.not_charged_cents)
+    if totals.not_charged_accounts:
+        not_charged += f", for {_count(totals.not_charged_accounts, 'account')}"
+    details = _details([
+        ("Used", euro(totals.used_cents)),
+        ("Free allowance", euro(totals.allowance_cents)),
+        ("Credit", euro(totals.credit_cents)),
+        ("Not charged", not_charged),
+    ])
+    _notify_admins(
+        session,
+        kind="admin.billing_summary",
+        subject=f"{month} is billed: {_count(totals.bills, 'bill')}",
+        heading=f"{month} is billed",
+        body=f"All bills for {month} have been made.\n\n{details}",
+        panel="billing",
+        dedupe_key=dedupe_key,
+    )
+
+
+def month_delayed(session: Session, totals: MonthTotals, *, month: str, dedupe_key: str) -> None:
+    """Queue the notice that a month's bills are still missing, and why."""
+    if totals.behind:
+        usage = " and ".join(source.usage for source in totals.behind)
+        why = f"{usage} {'is' if len(totals.behind) == 1 else 'are'} behind"
+        text = (
+            f"Not all of {month}'s usage has been recorded, so no bills have been made. "
+            "Billing tries again every hour."
+        )
+        recorded = min(
+            (s.recorded_through for s in totals.behind if s.recorded_through), default=None
+        )
+    else:
+        usage, recorded = None, None
+        why = f"{_count(totals.missing, 'bill')} failed"
+        text = (
+            f"All of {month}'s usage has been recorded, but some bills couldn't be made. "
+            "Billing tries again every hour, and the worker's log says why."
+        )
+    details = _details([
+        ("Behind", usage),
+        ("Recorded up to", f"{recorded:%B %-d, %Y, %H:%M} UTC" if recorded else None),
+        ("Accounts waiting", str(totals.missing)),
+    ])
+    _notify_admins(
+        session,
+        kind="admin.billing_delayed",
+        subject=f"{month} can't be billed yet: {why}",
+        heading=f"{month} can't be billed yet",
+        body=f"{text}\n\n{details}",
+        panel="usage",
+        dedupe_key=dedupe_key,
     )

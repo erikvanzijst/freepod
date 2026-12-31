@@ -14,6 +14,7 @@ product:
   replaces: Google Photos · iCloud Photos
   icon: icon.png
   license: AGPL-3.0
+  typical_cost_cents: 700
   features:
   - icon: sync
     title: Automatic backup

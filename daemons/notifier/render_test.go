@@ -243,6 +243,62 @@ func TestTable(t *testing.T) {
 	}
 }
 
+func TestLineBreakInTableCell(t *testing.T) {
+	m := full()
+	m.Body = "| January | Amount |\n|---|--:|\n| Matrix (deleted)<br>matrix\\.example\\.com | −€1.25 |\n" +
+		"| a \\<br\\> b | €0.00 |"
+	text, html := mustRender(t, m)
+	for _, want := range []string{
+		">Matrix (deleted)<br>\nmatrix.example.com</td>",
+		">a &lt;br&gt; b</td>",
+		"vertical-align:top;",
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("missing %s:\n%s", want, html)
+		}
+	}
+	if got := strings.Count(html, "white-space:nowrap;"); got != 3 {
+		t.Errorf("%d cells don't wrap, want the 3 right-aligned ones:\n%s", got, html)
+	}
+	want := "January             Amount\n" +
+		"--------------------------\n" +
+		"Matrix (deleted)    −€1.25\n" +
+		"matrix.example.com\n" +
+		"a <br> b             €0.00\n"
+	if !strings.Contains(text, want) {
+		t.Errorf("text part:\n%s\nwant:\n%s", text, want)
+	}
+}
+
+func TestEmphasisIsSmallAndGrayInTableCells(t *testing.T) {
+	m := full()
+	m.Body = "Some *stress*.\n\n| January | Amount |\n|---|--:|\n| Matrix<br>*matrix\\.example\\.com* | **€1.25** |"
+	text, html := mustRender(t, m)
+	for _, want := range []string{
+		"Some <em>stress</em>.",
+		`<em style="font-style:normal; font-size:13px; color:#6B7488;">matrix.example.com</em></td>`,
+		"<strong>€1.25</strong>",
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("missing %s:\n%s", want, html)
+		}
+	}
+	if strings.Contains(text, "*") || !strings.Contains(text, "\nmatrix.example.com\n") {
+		t.Errorf("text part:\n%s", text)
+	}
+}
+
+func TestOnlyAPlainLineBreakIsKept(t *testing.T) {
+	for _, tag := range []string{"<br onclick=alert(1)>", "<br/>", "<BR>", "</br>", "<b>", "<!-- x -->"} {
+		m := full()
+		m.Body = "| a |\n|---|\n| one" + tag + "two |"
+		text, html := mustRender(t, m)
+		if !strings.Contains(html, ">one<!-- raw HTML omitted -->two</td>") || !strings.Contains(text, "onetwo") {
+			t.Errorf("%s got through:\n%s\n%s", tag, text, html)
+		}
+	}
+}
+
 func TestDisallowedLinkInTableIsUnlinked(t *testing.T) {
 	m := full()
 	m.Body = "| a |\n|---|\n| [click](javascript:alert(1)) <img src=x onerror=alert(1)> |"

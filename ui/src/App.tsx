@@ -40,6 +40,12 @@ const FeedbackPanel = lazy(() =>
 const FeedbackDetail = lazy(() =>
   import('./components/feedback/admin/FeedbackDetail').then((m) => ({ default: m.FeedbackDetail })),
 )
+const BillingPanel = lazy(() =>
+  import('./components/billing/BillingPanel').then((m) => ({ default: m.BillingPanel })),
+)
+const AdminBillingPanel = lazy(() =>
+  import('./components/billing/AdminBillingPanel').then((m) => ({ default: m.AdminBillingPanel })),
+)
 const UsagePanel = lazy(() =>
   import('./components/UsagePanel').then((m) => ({ default: m.UsagePanel })),
 )
@@ -117,6 +123,7 @@ function AuthedApp() {
             <Route path="git" element={<GitPanel />} />
             <Route path="api-access" element={<ApiAccessPanel />} />
             <Route path="api-access/:deploymentId" element={<DelegatePage />} />
+            <Route path="billing" element={<BillingPanel />} />
             <Route path="usage" element={<UsagePanel />} />
             <Route path="terms" element={<TermsPanel />} />
           </Route>
@@ -125,6 +132,7 @@ function AuthedApp() {
             <Route path="products" element={<ProductsPanel />} />
             <Route path="deployments" element={<DeploymentsPanel />} />
             <Route path="users" element={<UsersPanel />} />
+            <Route path="billing" element={<AdminBillingPanel />} />
             <Route path="usage" element={<AdminUsagePanel />} />
             <Route path="feedback" element={<FeedbackPanel />} />
             <Route path="feedback/:id" element={<FeedbackDetail />} />

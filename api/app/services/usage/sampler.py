@@ -18,7 +18,7 @@ from sqlalchemy import Select
 from sqlmodel import Session, select
 
 from app.config import CaelusSettings, get_settings
-from app.models import UsageMetricORM, UsageSampleORM
+from app.models import BuildORM, SourceBehind, UsageMetricORM, UsageSampleORM
 from app.services.usage import ledger
 from app.services.usage.buckets import BucketSizeSource
 from app.services.usage.containers import POSITION_METRICS as CONTAINER_POSITION_METRICS
@@ -208,25 +208,64 @@ def record_window(
     )
 
 
-def default_sources(
-    client: OpenCostClient, settings: CaelusSettings
-) -> list[Source]:
+def configured_sources(settings: CaelusSettings) -> list[type[Source]]:
     """OpenCost always; database, bucket and volume sizes when their namespaces are
     configured."""
-    sources: list[Source] = [
+    sources: list[type[Source]] = [OpenCostSource]
+    if settings.usage_tenant_db_namespace:
+        sources.append(DatabaseSizeSource)
+    if settings.usage_bucket_namespace:
+        sources.append(BucketSizeSource)
+    if settings.usage_volume_namespace:
+        sources.append(VolumeSizeSource)
+    return sources
+
+
+def default_sources(client: OpenCostClient, settings: CaelusSettings) -> list[Source]:
+    """The configured sources, ready to read."""
+    return [
         OpenCostSource(
             client,
             environment=settings.environment,
             builds_namespace=settings.builds_namespace,
         )
+        if source is OpenCostSource
+        else source.from_settings(settings)
+        for source in configured_sources(settings)
     ]
-    if settings.usage_tenant_db_namespace:
-        sources.append(DatabaseSizeSource.from_settings(settings))
-    if settings.usage_bucket_namespace:
-        sources.append(BucketSizeSource.from_settings(settings))
-    if settings.usage_volume_namespace:
-        sources.append(VolumeSizeSource.from_settings(settings))
-    return sources
+
+
+_USAGE_OF = {
+    OpenCostSource: "CPU and memory usage",
+    DatabaseSizeSource: "database usage",
+    BucketSizeSource: "object storage usage",
+    VolumeSizeSource: "disk usage",
+}
+
+
+def usage_behind(
+    session: Session, *, until: datetime, settings: CaelusSettings
+) -> list[SourceBehind]:
+    """The usage from before `until` that isn't all recorded, and up to when it is.
+
+    A source that never recorded anything isn't behind: there is nothing to wait for.
+    """
+    window = timedelta(seconds=settings.usage_window_seconds)
+    behind = []
+    for source in configured_sources(settings):
+        recorded = last_recorded_window(session, source.position_metrics)
+        if recorded is not None and recorded < until - window:
+            behind.append(
+                SourceBehind(usage=_USAGE_OF[source], recorded_through=recorded + window)
+            )
+    unrecorded_build = select(BuildORM.id).where(
+        BuildORM.started_at < until,
+        BuildORM.job_id.is_not(None),
+        BuildORM.usage_recorded_at.is_(None),
+    )
+    if session.exec(unrecorded_build.limit(1)).first() is not None:
+        behind.append(SourceBehind(usage="build usage"))
+    return behind
 
 
 def _sample_source(

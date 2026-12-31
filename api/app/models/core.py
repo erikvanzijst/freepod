@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field as PydanticField, field_validator, model_serializer, model_validator
 from sqlmodel import Field, SQLModel, Relationship
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy import (
     BigInteger,
     Boolean,
@@ -66,6 +67,11 @@ class UserORM(UserBase, table=True):
             unique=True,
             postgresql_where=Column("deleted_at").is_(None),
         ),
+        CheckConstraint("spending_limit_cents > 0", name="ck_user_spending_limit_cents"),
+        CheckConstraint(
+            "mollie_customer_id IS NULL OR invoice_recipient IS NOT NULL",
+            name="ck_user_mollie_customer_has_recipient",
+        ),
     )
     id: Optional[int] = Field(default=None, primary_key=True)
     email: str = Field(nullable=False, unique=False)
@@ -85,6 +91,13 @@ class UserORM(UserBase, table=True):
     tos_accepted_version: Optional[str] = Field(default=None, nullable=True)
     tos_accepted_at: Optional[datetime] = Field(default=None, nullable=True)
     handle: Optional[str] = Field(default=None, nullable=True)
+    # Set once the account has a payment method.
+    mollie_customer_id: Optional[str] = Field(default=None, sa_column=Column(Text(), nullable=True))
+    invoice_recipient: Optional[dict[str, Any]] = Field(
+        default=None, sa_column=Column(JSONB(none_as_null=True), nullable=True)
+    )
+    # Null for the default limit.
+    spending_limit_cents: Optional[int] = Field(default=None, nullable=True)
     created_at: datetime = Field(default_factory=_utcnow, nullable=False)
     deployments: list["DeploymentORM"] = Relationship(back_populates="user")
     deleted_at: Optional[datetime] = Field(default=None)
@@ -264,6 +277,7 @@ class ProductORM(ProductBase, table=True):
             unique=True,
             postgresql_where=Column("deleted_at").is_(None),
         ),
+        CheckConstraint("typical_cost_cents > 0", name="ck_product_typical_cost_cents"),
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)
@@ -308,6 +322,13 @@ class ProductORM(ProductBase, table=True):
             server_default=ProductVisibility.ADMIN.value,
         ),
     )
+    # Whether the monthly free allowance pays for this product's apps.
+    free_allowance: bool = Field(
+        default=True,
+        sa_column=Column(Boolean, nullable=False, server_default=text("true")),
+    )
+    # Shown to people, never used for a bill. Written only by the catalog reconciler.
+    typical_cost_cents: Optional[int] = Field(default=None, nullable=True)
     template: "ProductTemplateVersionORM" = Relationship(
         back_populates="products",
         sa_relationship_kwargs={"foreign_keys": "ProductORM.template_id", "lazy": "joined"},
@@ -488,6 +509,9 @@ class ProductListingRead(SQLModel):
     screenshots: list[ScreenshotRead] = PydanticField(default_factory=list)
     version: Optional[str] = None
     version_available_at: Optional[datetime] = None
+    # What the app costs in a typical month, excluding VAT.
+    typical_cost_cents: Optional[int] = None
+    free_allowance: bool = True
 
 
 class ProductReleaseRead(SQLModel):

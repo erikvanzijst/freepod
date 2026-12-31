@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import ByteSize, PositiveInt, field_validator, model_validator
+from pydantic import ByteSize, NonNegativeInt, PositiveInt, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -283,6 +284,14 @@ class CaelusSettings(BaseSettings):
     # rest return immediately, and a failed pass recovers in minutes.
     usage_worker_interval_seconds: float = 600.0
 
+    # ── Billing ───────────────────────────────────────────────────────────
+    # What each account may use per calendar month before its credit is used, and
+    # the credit a new account starts with. Euro cents excluding VAT.
+    free_allowance_cents: NonNegativeInt = 200
+    starting_credit_cents: NonNegativeInt = 1000
+    # Usage before this day is never billed. The first of a month, UTC.
+    billing_start: date = date(2027, 1, 1)
+
     # ── Deployment logs (Loki) ────────────────────────────────────────────
     loki_base_url: str = ""
     loki_query_timeout_seconds: float = 30.0
@@ -434,6 +443,13 @@ class CaelusSettings(BaseSettings):
                 f"storage_class {self.storage_class!r} is not in storage_classes {self.storage_classes}"
             )
         return self
+
+    @field_validator("billing_start")
+    @classmethod
+    def _billing_starts_with_a_month(cls, v: date) -> date:
+        if v.day != 1:
+            raise ValueError("billing_start must be the 1st of a month")
+        return v
 
     @field_validator("deployment_credential_keys")
     @classmethod

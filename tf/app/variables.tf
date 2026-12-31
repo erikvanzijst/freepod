@@ -157,12 +157,6 @@ variable "var_encryption_keys" {
   sensitive   = true
 }
 
-variable "mollie_api_key" {
-  description = "Mollie API Key"
-  type        = string
-  sensitive   = true
-}
-
 # The SSH edge's upstream keypair, keyed by Terraform workspace.
 #
 # Generate one with:
@@ -331,7 +325,7 @@ variable "ssh_resolver_image" {
 variable "notifier_image" {
   description = "Daemons image (daemons/) that the notifier runs from, pinned to an immutable version"
   type        = string
-  default     = "ghcr.io/erikvanzijst/freepod/daemons:0.27.0"
+  default     = "ghcr.io/erikvanzijst/freepod/daemons:0.28.0"
 }
 
 variable "bucket_exporter_image" {

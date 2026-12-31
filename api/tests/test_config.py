@@ -1,4 +1,5 @@
 import os
+from datetime import date
 
 import pytest
 from app.config import CaelusSettings
@@ -22,6 +23,20 @@ def test_default_values(monkeypatch):
     assert settings.storage_class is None
     assert settings.feedback_email == ""
     assert settings.feedback_per_day == 20
+    assert (settings.free_allowance_cents, settings.starting_credit_cents) == (200, 1000)
+    assert settings.billing_start == date(2027, 1, 1)
+
+
+def test_billing_settings(monkeypatch):
+    monkeypatch.setenv("CAELUS_FREE_ALLOWANCE_CENTS", "10000")
+    monkeypatch.setenv("CAELUS_STARTING_CREDIT_CENTS", "0")
+    monkeypatch.setenv("CAELUS_BILLING_START", "2026-12-01")
+    settings = CaelusSettings(_env_file=None)
+    assert (settings.free_allowance_cents, settings.starting_credit_cents) == (10000, 0)
+    assert settings.billing_start == date(2026, 12, 1)
+
+    with pytest.raises(ValueError, match="1st of a month"):
+        CaelusSettings(_env_file=None, billing_start="2026-12-02")
 
 
 def test_retired_hostname_settings_are_gone():

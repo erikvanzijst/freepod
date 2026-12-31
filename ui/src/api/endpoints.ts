@@ -1,6 +1,6 @@
 import { requestBlob, requestForm, requestJson, requestMultipart } from './client'
 import type { Feedback, FeedbackList, FeedbackState, FeedbackSubmission, FeedbackTopic, UnsubscribeState } from './types'
-import type { AccessEntry, AccessList, Delegations, Deployment, DeploymentCreateResponse, DeploymentDatabase, GitConnection, GitHubConnectStart, GitHubInstallation, HostnameCheckResult, Product, ProductListing, ProductRelease, ProductTemplate, ProductVisibility, SftpCredentials, SshKey, Handle, TosAcceptance, UsageQuery, UsageReport, User, VarWrite } from './types'
+import type { AccessEntry, AccessList, Bill, Billing, BillingOverview, Delegations, Deployment, DeploymentCreateResponse, DeploymentDatabase, GitConnection, GitHubConnectStart, GitHubInstallation, HostnameCheckResult, Product, ProductListing, ProductRelease, ProductTemplate, ProductVisibility, SftpCredentials, SshKey, Handle, TosAcceptance, UsageQuery, UsageReport, User, VarWrite } from './types'
 
 export function getMe() {
   return requestJson<User>('/me')
@@ -289,6 +289,28 @@ export function listGitHubInstallations(userId: number) {
 
 export function disconnectGitHub(userId: number) {
   return requestJson<null>(`/users/${userId}/git/github`, { method: 'DELETE' })
+}
+
+export function getBilling(userId: number) {
+  return requestJson<Billing>(`/users/${userId}/billing`)
+}
+
+/** An account's bills, newest first. */
+export function listBills(userId: number) {
+  return requestJson<Bill[]>(`/users/${userId}/bills`)
+}
+
+/** Every account's billing. Admin only. */
+export function getBillingOverview() {
+  return requestJson<BillingOverview>('/billing')
+}
+
+/** Admin only. Emails the account's owner. */
+export function grantCredit(userId: number, credit: { amount_cents: number; reason: string }) {
+  return requestJson<{ credit_left_cents: number }>(`/users/${userId}/credit`, {
+    method: 'POST',
+    body: JSON.stringify(credit),
+  })
 }
 
 function usageParams(query: UsageQuery) {

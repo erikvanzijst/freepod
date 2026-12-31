@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+import yaml
+
 from app.models import (
     DeploymentRead,
     ProductORM,
@@ -91,6 +93,22 @@ def test_deployments_nest_templates_with_the_summary():
 # ---------------------------------------------------------------------------
 # Listing endpoint
 # ---------------------------------------------------------------------------
+
+
+def test_listing_carries_the_typical_cost_and_the_allowance(client, db_session, cli_runner):
+    product = create_product(client)
+    url = f"/api/products/{product['id']}/listing"
+    listing = client.get(url, headers=ANONYMOUS).json()
+    assert (listing["typical_cost_cents"], listing["free_allowance"]) == (None, True)
+
+    row = db_session.get(ProductORM, product["id"])
+    row.typical_cost_cents, row.free_allowance = 600, False
+    db_session.commit()
+    runner, cli_app = cli_runner
+    printed = runner.invoke(cli_app, ["get-product-listing", str(product["id"])]).output
+    for listing in (client.get(url, headers=ANONYMOUS).json(), yaml.safe_load(printed)):
+        assert (listing["typical_cost_cents"], listing["free_allowance"]) == (600, False)
+    assert not {"typical_cost_cents", "free_allowance"} & client.get("/api/products").json()[0].keys()
 
 
 def test_anonymous_listing_returns_content_in_declared_order(client, db_session):

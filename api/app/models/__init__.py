@@ -27,6 +27,9 @@ The models are split across these modules:
                 per deployment and day; UsageRate, what each quantity costs from
                 when; and UsageReport, the priced read-back.
                 Samples are written only by `caelus usage-worker`.
+  - billing.py: Bill, Credit, AuditLog -- one bill per account per month, the
+                credit that pays for it, and the record of what happened to an
+                account; and the reads the billing API serves.
 """
 
 from app.models.core import (  # noqa: F401
@@ -180,4 +183,20 @@ from app.models.delegation import (  # noqa: F401,E402
     DelegationRead,
     DelegationsRead,
     DeploymentDelegationORM,
+)
+
+from app.models.billing import (  # noqa: F401
+    AccountBilling,
+    AuditAction,
+    AuditLogORM,
+    BillingOverview,
+    BillingRead,
+    BillLine,
+    BillORM,
+    BillRead,
+    CreditGrant,
+    CreditORM,
+    CreditRead,
+    MonthTotals,
+    SourceBehind,
 )

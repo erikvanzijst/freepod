@@ -16,6 +16,7 @@ product:
   replaces: Facebook Groups · Google Groups
   icon: icon.png
   license: GPL-2.0
+  typical_cost_cents: 600
   features:
   - icon: forum
     title: Categories and tags

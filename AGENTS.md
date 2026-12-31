@@ -60,18 +60,19 @@ This repository is a monorepo with:
   [registry-chart-contract](openspec/specs/registry-chart-contract/spec.md) ·
   Rationale:
   [authenticated-tenant-registry](openspec/changes/archive/2026-09-14-authenticated-tenant-registry/design.md)
-- **Four worker processes.** `caelus worker` (reconcile queue), `caelus
+- **Five worker processes.** `caelus worker` (reconcile queue), `caelus
   build-worker` (builds), `caelus db-worker` (tenant-database housekeeping:
   quota measurement, purging deleted deployments' databases after their grace
-  period, reclaiming orphaned cluster objects), and `caelus usage-worker`
-  (usage sampling). Spec:
+  period, reclaiming orphaned cluster objects), `caelus usage-worker` (usage
+  sampling), and `caelus billing-worker` (monthly bills). Spec:
   [worker-process-pool](openspec/specs/worker-process-pool/spec.md),
   [build-worker](openspec/specs/build-worker/spec.md),
   [database-housekeeping-worker](openspec/specs/database-housekeeping-worker/spec.md),
-  [usage-sampler-worker](openspec/specs/usage-sampler-worker/spec.md).
+  [usage-sampler-worker](openspec/specs/usage-sampler-worker/spec.md),
+  [monthly-bills](openspec/specs/monthly-bills/spec.md).
   A new worker must also be added to `scripts/rollout.sh`, which restarts a
   hardcoded list and silently skips anything absent from it.
-- **Usage is recorded and priced for display, but nothing is billed.** `caelus
+- **Usage is recorded in a ledger, and priced when it is read.** `caelus
   usage-worker` samples OpenCost hourly and writes one row per subject, metric
   and window into a ledger. Tenant databases are a second source, each with its
   own resume position: their sizes are read from Prometheus directly
@@ -102,8 +103,7 @@ This repository is a monorepo with:
   accounts for admins (`GET /api/usage`, Admin → Usage), plus `caelus
   get-usage [--all]`.
   No dimension may grow with the customer base: accounts are a filter only,
-  and deployments are a dimension only within one account. Nothing invoices
-  or enforces it. Spec:
+  and deployments are a dimension only within one account. Spec:
   [usage-ledger-data-model](openspec/specs/usage-ledger-data-model/spec.md),
   [usage-sampler-worker](openspec/specs/usage-sampler-worker/spec.md),
   [build-usage-recording](openspec/specs/build-usage-recording/spec.md),
@@ -117,6 +117,19 @@ This repository is a monorepo with:
   [record-build-usage](openspec/changes/archive/2026-09-26-record-build-usage/design.md),
   [meter-relational-storage](openspec/changes/archive/2026-10-06-meter-relational-storage/design.md),
   [meter-object-storage](openspec/changes/archive/2026-10-07-meter-object-storage/design.md)
+- **Accounts are billed monthly for their usage.** `caelus billing-worker` makes
+  one bill per account and calendar month (UTC) once that month's usage is
+  recorded: a line per app, then what pays for it. That is the free allowance,
+  for products with `product.free_allowance`, and then the account's credit.
+  The rest isn't charged. One query prices the ledger's daily totals, and the
+  bill, Account → Billing, the emails and Admin → Billing are all calculated from
+  it (`app/services/billing.py`). Settings: `free_allowance_cents`,
+  `starting_credit_cents` and `billing_start`. Spec:
+  [monthly-bills](openspec/specs/monthly-bills/spec.md),
+  [account-credit](openspec/specs/account-credit/spec.md),
+  [billing-api](openspec/specs/billing-api/spec.md),
+  [billing-ui](openspec/specs/billing-ui/spec.md),
+  [audit-log](openspec/specs/audit-log/spec.md)
 - **Account SSH keys are the SSH credential.** A user registers SSH public keys
   on their account; they are owned by the user, scoped to no deployment, and are
   what authenticates every SSH connection. Adds are owner-only even for
@@ -432,7 +445,8 @@ For details, see `tf/README.md`, `tf/app/README.md`, `tf/deps/README.md`.
 ## Conventions
 - Keep CLI and REST functionality in lockstep. **Exception**: the `caelus
   catalog` command group (`apply`, `curate`, `lint`), the long-running worker
-  entry points (`caelus worker`, `caelus build-worker`, `caelus db-worker`),
+  entry points (`caelus worker`, `caelus build-worker`, `caelus db-worker`,
+  `caelus billing-worker`),
   `caelus keyring-rotate`, and `caelus registry-keygen` / `caelus
   registry-token` are intentionally CLI-only and require no REST equivalent.
   Conversely, feedback (`/api/feedback`) is intentionally REST- and UI-only:

@@ -531,6 +531,14 @@ def test_listing_fields_load(tmp_path):
     assert entry.screenshots[0].source.startswith(b"RIFF")
 
 
+def test_typical_cost_is_optional_and_above_zero(tmp_path):
+    for cost, loaded in ((600, 600), (None, None)):
+        doc = listing() if cost is None else listing(typical_cost_cents=cost)
+        (entry,) = load_catalog(write_catalog(tmp_path, {"immich.yaml": doc}))
+        assert entry.document.product.typical_cost_cents == loaded
+    _expect_error(tmp_path, listing(typical_cost_cents=0), "typical_cost_cents")
+
+
 def test_unknown_feature_icon_is_accepted(tmp_path):
     doc = listing(features=[{"title": "Sync", "body": "Body", "icon": "sparkles-unknown"}])
     (entry,) = load_catalog(write_catalog(tmp_path, {"immich.yaml": doc}))

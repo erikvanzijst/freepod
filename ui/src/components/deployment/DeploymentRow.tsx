@@ -21,6 +21,8 @@ import { useDeploymentAccess } from './useDeploymentAccess'
 import { AccessDialog } from '../access/AccessDialog'
 import { StopAppDialog } from './StopAppDialog'
 import { useDeploymentPower } from './useDeploymentPower'
+import { useAppCost } from '../billing/useAppCost'
+import { formatCents } from '../../utils/money'
 
 /** A deployment as a row like the catalog's; it expands in place to everything else about the app. */
 export function DeploymentRow({ deployment, userId, deletePending, onEdit, onDelete }: DeploymentCardProps) {
@@ -31,7 +33,11 @@ export function DeploymentRow({ deployment, userId, deletePending, onEdit, onDel
   const power = useDeploymentPower(userId, deployment)
   const [confirmStop, setConfirmStop] = useState(false)
 
+  const cents = useAppCost(userId, deployment.id)
+  const cost = cents !== undefined && formatCents(cents)
+
   const facts = [
+    { label: 'Cost this month', value: cost },
     { label: 'Version', value: view.version },
     { label: 'Added', value: view.since },
   ].filter((f) => f.value)
@@ -63,8 +69,10 @@ export function DeploymentRow({ deployment, userId, deletePending, onEdit, onDel
               )}
             </Stack>
             <Typography noWrap sx={{ fontSize: 14, color: fg.faint }}>{view.address}</Typography>
+            {cost && <Typography sx={{ display: { md: 'none' }, fontSize: 14, color: fg.muted }}>{cost} this month</Typography>}
           </Box>
           <Box sx={{ display: { xs: 'none', md: 'block' }, textAlign: 'right' }}>
+            {cost && <Typography sx={{ fontSize: 14, whiteSpace: 'nowrap' }}>{cost} this month</Typography>}
             {view.versionLabel && <Typography sx={{ fontSize: 13, color: fg.faint, whiteSpace: 'nowrap' }}>{view.versionLabel}</Typography>}
           </Box>
           <ExpandMoreRounded sx={{ color: fg.faint, transition: 'transform 0.2s', transform: open ? 'rotate(180deg)' : 'none' }} />
@@ -79,7 +87,7 @@ export function DeploymentRow({ deployment, userId, deletePending, onEdit, onDel
           {view.problem && <ProblemNotice problem={view.problem} />}
           {power.error && <Alert severity="warning">{power.error}</Alert>}
 
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(5, auto)' }, justifyContent: 'start', columnGap: 5, rowGap: 2 }}>
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(6, auto)' }, justifyContent: 'start', columnGap: 5, rowGap: 2 }}>
             {view.address && (
               <Box sx={{ gridColumn: { xs: '1 / -1', sm: 'auto' } }}>
                 <Typography sx={{ fontSize: 12.5, color: fg.faint }}>Address</Typography>

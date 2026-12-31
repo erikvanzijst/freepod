@@ -2,6 +2,7 @@ import { Box } from '@mui/material'
 import { Outlet } from 'react-router-dom'
 import LanguageOutlinedIcon from '@mui/icons-material/LanguageOutlined'
 import VpnKeyOutlinedIcon from '@mui/icons-material/VpnKeyOutlined'
+import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined'
 import InsightsOutlinedIcon from '@mui/icons-material/InsightsOutlined'
 import CommitRoundedIcon from '@mui/icons-material/CommitRounded'
 import GavelRoundedIcon from '@mui/icons-material/GavelRounded'
@@ -20,6 +21,7 @@ const navItems: SectionNavItem[] = [
   { label: 'SSH keys', path: '/settings/ssh-keys', icon: <VpnKeyOutlinedIcon /> },
   { label: 'Git', path: '/settings/git', icon: <CommitRoundedIcon /> },
   { label: 'API access', path: '/settings/api-access', icon: <VerifiedUserOutlinedIcon /> },
+  { label: 'Billing', path: '/settings/billing', icon: <ReceiptLongOutlinedIcon /> },
   { label: 'Usage', path: '/settings/usage', icon: <InsightsOutlinedIcon /> },
   { label: 'Terms', path: '/settings/terms', icon: <GavelRoundedIcon /> },
 ]

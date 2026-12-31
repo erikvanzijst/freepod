@@ -12,7 +12,7 @@
 
 set -euo pipefail
 
-DEPLOYMENTS=("caelus-api" "caelus-ui" "caelus-worker" "caelus-build-worker" "caelus-db-worker" "caelus-usage-worker")
+DEPLOYMENTS=("caelus-api" "caelus-ui" "caelus-worker" "caelus-build-worker" "caelus-db-worker" "caelus-usage-worker" "caelus-billing-worker")
 
 usage() {
   cat <<'EOF'

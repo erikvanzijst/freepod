@@ -14,6 +14,7 @@ product:
   replaces: 1Password · LastPass
   icon: icon.png
   license: AGPL-3.0
+  typical_cost_cents: 100
   features:
   - icon: apps
     title: Bitwarden apps

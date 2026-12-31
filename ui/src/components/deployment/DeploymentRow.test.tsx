@@ -10,12 +10,14 @@ const getDeploymentDatabaseMock = vi.fn()
 const getDeploymentSftpMock = vi.fn()
 const stopDeploymentMock = vi.fn()
 const startDeploymentMock = vi.fn()
+const getBillingMock = vi.fn()
 
 vi.mock('../../api/endpoints', () => ({
   getDeploymentDatabase: (...args: unknown[]) => getDeploymentDatabaseMock(...args),
   getDeploymentSftp: (...args: unknown[]) => getDeploymentSftpMock(...args),
   stopDeployment: (...args: unknown[]) => stopDeploymentMock(...args),
   startDeployment: (...args: unknown[]) => startDeploymentMock(...args),
+  getBilling: (...args: unknown[]) => getBillingMock(...args),
 }))
 
 const DETAILS: DeploymentDatabase = {
@@ -65,7 +67,43 @@ function renderRow(status: Deployment['status'], { expand = true } = {}) {
 beforeEach(() => {
   getDeploymentDatabaseMock.mockReset()
   getDeploymentSftpMock.mockReset()
+  getBillingMock.mockReset().mockResolvedValue({ lines: [] })
   getDeploymentSftpMock.mockRejectedValue(new ApiError('no sftp', 404))
+})
+
+describe('DeploymentRow cost', () => {
+  beforeEach(() => {
+    getDeploymentDatabaseMock.mockRejectedValue(new ApiError('no database', 404))
+  })
+
+  it('shows what the app cost this month, in the row and in its details', async () => {
+    getBillingMock.mockResolvedValue({
+      lines: [
+        { description: 'Other', deployment_id: 'd2', net_cents: 99 },
+        { description: 'Immich', deployment_id: 'd1', net_cents: 58 },
+      ],
+    })
+    renderRow('ready')
+
+    expect((await screen.findAllByText('€0.58 this month')).length).toBeGreaterThan(0)
+    expect(screen.getByText('Cost this month').parentElement).toHaveTextContent('€0.58')
+    expect(getBillingMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows €0.00 for an app without usage', async () => {
+    renderRow('ready')
+    expect((await screen.findAllByText('€0.00 this month')).length).toBeGreaterThan(0)
+  })
+
+  it('leaves the cost out when it cannot be loaded', async () => {
+    getBillingMock.mockRejectedValue(new ApiError('down', 500))
+    renderRow('ready')
+    await waitFor(() => expect(getBillingMock).toHaveBeenCalled())
+    await act(async () => {})
+
+    expect(screen.queryByText(/this month/i)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Settings' })).toBeInTheDocument()
+  })
 })
 
 describe('DeploymentRow access requests', () => {
