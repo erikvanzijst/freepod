@@ -130,7 +130,7 @@ Every setting belongs to exactly one of:
 - **The catalog**, through `system_values`: the version pin and every
   deliberate configuration choice.
 - **The reconciler**, through the injected `caelus.*` values: hostname and TLS,
-  plan sizing, and the other platform contracts.
+  volume sizing, and the other platform contracts.
 
 Secrets the tenant chooses go through the sensitive runtime-var markers,
 modeled on an existing product that uses them, so they never land in chart
@@ -153,10 +153,10 @@ been deployed on dev and used.
    local helm or docker may be authenticated and show a false green, so fetch
    without credentials. A newly created registry package can start out private;
    making it public is a human's action, so stop and ask.
-3. **Create the product, template, and plan by hand** on dev with the `caelus`
+3. **Create the product and template by hand** on dev with the `caelus`
    CLI inside the dev API pod (`kubectl exec -n caelus-dev deploy/caelus-api
    -c api -- caelus --as-user <email> …`). Use the CLI, never SQL against the
-   database. A single free plan is enough.
+   database.
 4. **Deploy it and use it through the browser.** Drive the freshly deployed
    application with Playwright, as a tenant would: sign in with the credentials
    the deploy dialog collected, and exercise its core features with real data,
@@ -166,8 +166,8 @@ been deployed on dev and used.
    Then read every datastore's logs for permission errors. A cache that can't
    persist can leave every pod Running while the application fails.
 5. **Iterate freely.** During onboarding nothing on dev related to the new
-   product needs preserving: delete and recreate the deployment, product,
-   template, and plan whenever that's simpler, and rename or restructure as you
+   product needs preserving: delete and recreate the deployment, product
+   and template whenever that's simpler, and rename or restructure as you
    like.
 
 ## 9. Hand off the pull request

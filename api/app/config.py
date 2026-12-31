@@ -4,12 +4,16 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import ByteSize, field_validator, model_validator
+from pydantic import ByteSize, PositiveInt, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class CaelusSettings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="CAELUS_", env_file=(".env", ".env.local"))
+    # A dotenv file may name a setting this version doesn't have, just as the
+    # process environment may.
+    model_config = SettingsConfigDict(
+        env_prefix="CAELUS_", env_file=(".env", ".env.local"), extra="ignore"
+    )
 
     base_url: str = "http://localhost:5173"
     base_url_api: str = "http://localhost:8000/api"
@@ -174,13 +178,20 @@ class CaelusSettings(BaseSettings):
     s3_secret_access_key: str = ""
     s3_presigned_url_expiry_seconds: int = 900
 
+    # ── Storage limits ────────────────────────────────────────────────────
+    # The disk default is recorded on a deployment when it is created. The other
+    # two apply for as long as the deployment has no limit of its own.
+    default_disk_limit_bytes: PositiveInt = 10 * 1024**3
+    default_database_limit_bytes: PositiveInt = 1000 * 1024**2
+    default_object_limit_bytes: PositiveInt = 100 * 1024**3
+
     # ── Per-deployment object storage ─────────────────────────────────────
     # The API provisions a private bucket and access key for every deployment
     # whose product template opts in, so it holds a Garage admin credential.
     garage_admin_url: str = ""
     garage_admin_token: str = ""
 
-    # Companion to the plan's byte allowance, which Garage requires to be set
+    # Companion to the deployment's byte limit, which Garage requires to be set
     # alongside it — one cannot be changed without the other.
     deployment_bucket_max_objects: int = 1_000_000
 
@@ -408,10 +419,6 @@ class CaelusSettings(BaseSettings):
     # mistyped bracket or quote costs the readability of every stored value.
     # A Fernet key is urlsafe base64, so it never contains a comma.
     var_encryption_keys: Annotated[list[str], NoDecode] = []
-
-    mollie_api_key: str | None = None
-    mollie_redirect_url: str | None = None
-    mollie_webhook_base_url: str | None = None
 
     # The environment's GitHub App. Unset leaves the GitHub integration off.
     github_app_id: int | None = None

@@ -101,15 +101,12 @@ def test_the_same_name_in_two_namespaces_is_permitted(db_session, scenario):
 def _create_via_service(db_session, user, template):
     from app.models.core import DeploymentCreate
     from app.services import deployments as deployments_service
-    from tests.conftest import create_free_plan_template
 
-    plan_template_id = create_free_plan_template(db_session, template.product_id)
     return deployments_service.create_deployment(
         db_session,
         payload=DeploymentCreate(
             user_id=user.id,
             desired_template_id=template.id,
-            plan_template_id=plan_template_id,
             user_values_json={},
         ),
     )
@@ -130,7 +127,7 @@ def test_a_colliding_candidate_is_regenerated(db_session, scenario, monkeypatch)
 
     result = _create_via_service(db_session, user, template)
 
-    assert result.deployment.namespace == "free-ns"
+    assert result.namespace == "free-ns"
 
 
 def test_a_deleted_deployments_namespace_is_treated_as_taken(db_session, scenario, monkeypatch):
@@ -154,7 +151,7 @@ def test_a_deleted_deployments_namespace_is_treated_as_taken(db_session, scenari
 
     result = _create_via_service(db_session, user, template)
 
-    assert result.deployment.namespace == "fresh-ns"
+    assert result.namespace == "fresh-ns"
 
 
 def test_exhausted_attempts_fail_without_writing_a_row(db_session, scenario, monkeypatch):

@@ -14,7 +14,7 @@ directly; its only dependency is Freepod's own `ssh-sidecar` library chart
 | hocuspocus (real-time editing of Documents) | Deployment `<release>-hocuspocus`, Service `:1234`, routed at `/hocuspocus` |
 | PostgreSQL | StatefulSet `<release>-postgres` (init container `upgrade`) + PVC `postgres-data` + Service `:5432` |
 | memcached (Rails cache) | Deployment `<release>-memcached`, Service `:11211`, no volume |
-| Files | PVC `assets` (plan-sized) at `/var/openproject/assets` |
+| Files | PVC `assets` (sized by the disk limit) at `/var/openproject/assets` |
 | Credentials | Secret `<release>-db` (database, `SECRET_KEY_BASE`, hocuspocus secret), Secret `<release>-admin` (first-start owner password, standalone installs only) |
 | Ingress | `<release>-ingress` (per-deployment TLS via `caelus.ingress.tls`) |
 | File access | Service `<release>-ssh` only (`ssh-sidecar`); session rooted at `volume:/assets` |

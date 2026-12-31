@@ -55,7 +55,7 @@ The database SHALL NOT generate user identifiers. It SHALL reject a user row who
 - **THEN** the database rejects the insert
 
 ### Requirement: The API carries user identifiers as strings
-Every user identifier the API accepts or returns SHALL be a string. This covers the `user_id` path parameter, `id` on user representations including `/api/me`, `user_id` on deployment, subscription and usage representations, and the admin `user_id` usage filter. An identifier SHALL be matched exactly, with no numeric interpretation.
+Every user identifier the API accepts or returns SHALL be a string. This covers the `user_id` path parameter, `id` on user representations including `/api/me`, `user_id` on deployment and usage representations, and the admin `user_id` usage filter. An identifier SHALL be matched exactly, with no numeric interpretation.
 
 #### Scenario: Identifier in a response
 - **WHEN** a client reads a deployment

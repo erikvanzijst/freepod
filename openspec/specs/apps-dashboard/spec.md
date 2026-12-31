@@ -35,14 +35,13 @@ to `/apps`.
 ### Requirement: Each deployment is a row with a plain-language status
 Each deployment SHALL be shown as a row with the deployment's own name and its
 effective icon (its own, or else its product's), a status in plain words, the
-deployment's address, its plan and price, its running version and an Open
+deployment's address, its running version and an Open
 action. A deployment in progress SHALL show a progress indicator. Open SHALL be
 disabled until the app can be reached.
 
 #### Scenario: Statuses in plain words
-- **WHEN** deployments are `ready`, `pending`, `error` and `deleting`
-- **THEN** their statuses read Running, Waiting for payment, Needs attention
-  and Removing
+- **WHEN** deployments are `ready`, `error` and `deleting`
+- **THEN** their statuses read Running, Needs attention and Removing
 
 #### Scenario: Applying changes
 - **WHEN** a deployment is `provisioning` without changing version
@@ -57,12 +56,8 @@ disabled until the app can be reached.
 - **THEN** its status reads "Setting up" and Open is disabled
 
 #### Scenario: Not reachable yet
-- **WHEN** a deployment is waiting for payment or being removed
+- **WHEN** a deployment is being removed
 - **THEN** Open is disabled
-
-#### Scenario: Plan and price
-- **WHEN** a deployment is on the Personal plan at 4.99 euros a month
-- **THEN** its row reads "Personal · €4.99/mo"
 
 #### Scenario: Custom deployments are told apart
 - **WHEN** an owner has Custom deployments named `Arkanoid` and `Recipes`, one with an icon of its own
@@ -71,7 +66,7 @@ disabled until the app can be reached.
 
 ### Requirement: A row expands to the deployment's details and actions
 Selecting a row SHALL expand it in place to the deployment's address (with a
-copy action), plan, version and date added, and its actions: Settings, Files
+copy action), version and date added, and its actions: Settings, Files
 when the deployment offers file access (described as browse and download,
 read-only), Database when it has a database, API access when its read model
 carries a non-empty `api_scopes`, Docs when its product has a
@@ -108,8 +103,7 @@ the app could not finish its last change, that saving its settings again may
 resolve it, and that support can help otherwise. The raw error SHALL be
 hidden behind a "Show details" control, and the notice SHALL offer an email
 link to support@freepod.eu prefilled with the deployment's id, address and
-error. A running deployment whose subscription is in arrears SHALL show a
-separate payment notice.
+error.
 
 #### Scenario: Failed change
 - **WHEN** a deployment's status is `error` with a Helm timeout as its error
@@ -118,14 +112,9 @@ separate payment notice.
 - **AND** the support link opens an email to support@freepod.eu whose body
   names the deployment and the timeout
 
-#### Scenario: Failed payment
-- **WHEN** a `ready` deployment's subscription has `payment_status` `arrears`
-- **THEN** its row shows a "Payment failed" notice
-
 ### Requirement: The list can be searched and sorted
 The dashboard SHALL offer a search over each deployment's name, its app (the
-same fields as the catalog search), address and plan name, and a sort by newest
-first (the default), oldest first, name, or most recently updated. Both SHALL
+same fields as the catalog search) and address, and a sort by newest first (the default), oldest first, name, or most recently updated. Both SHALL
 be kept in the address (`search` and `sort`). Pressing `/` outside a text field
 SHALL focus the search.
 

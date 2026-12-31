@@ -159,7 +159,7 @@ Spec: [cli-environments](../openspec/specs/cli-environments/spec.md) · Rational
 | `apply`  | Send `.freepod.json` to the deployment without building; rolls out staged vars.                              |                                     |
 | `deploy` | Preflight → pack → upload → build → release, with `.freepod.json` in the same release.                       | `--no-build` (= `apply`), `--no-gitignore` |
 | `delete` | Tear down the project's deployment, and follow the teardown to gone.                                         | `--yes/-y`, `--no-wait`             |
-| `status` | Report the project's deployment: identity, state (status × power × stop reason), release, plan, sign-in, drift, storage. | `--json`                            |
+| `status` | Report the project's deployment: identity, state (status × power × stop reason), release, sign-in, drift, storage. | `--json`                            |
 | `builds` | List the project's builds, marking the one this project runs. `builds log` prints one build's log.           | `--limit`, `--all`; `-f` (log)      |
 | `log`    | Stream the project deployment's application output.                                                          | `-f`, `-n`, `-r`, `-t`              |
 | `db`     | Group holding the deployment's database. `db status` reports identity, credential (masked), and quota state. | `--show-password` (status)          |
@@ -168,7 +168,7 @@ Spec: [cli-environments](../openspec/specs/cli-environments/spec.md) · Rational
 `status --json` prints the summary object the table is rendered from, so the two
 forms cannot disagree. Its top-level keys are pinned by `tests/test_status.py`;
 keys are added, never renamed or removed, within a major version. `state` is the
-derived word (`running`, `stopping`, `starting`, `stopped`, `pending`,
+derived word (`running`, `stopping`, `starting`, `stopped`,
 `provisioning`, `failed`, `deleting`) and `status`/`power` carry the platform's
 raw values beside it. A storage read that fails becomes `{"error": …}` rather than
 failing the command; an absent database or bucket is `null`. The report never
@@ -422,8 +422,7 @@ Things worth knowing about each step:
 the directory's or the first free `<name> N`, then the hostname, offering the
 name as a label or the first usable `-2` to `-5` of it. `--name` and
 `--hostname` skip the prompts. Before asking it makes the checks a create
-needs: a free plan (`select_free_plan`: anything priced puts the deployment
-behind a checkout page this client cannot drive), the handle and the terms. It
+needs: the handle and the terms. It
 creates with no image, records only the pointer, and returns without waiting
 for provisioning. An unlinked file's keys go in the create as
 `managed_fields`.
@@ -1283,7 +1282,7 @@ because a real credential happened to be lying around) and `no_sleep` patches
 | `test_surface.py`                                                     | Streams, `--quiet`, color, the exit-code table, timeout semantics.          |
 | `test_package.py`                                                     | The package's shape: modules, console script, no `api/` import, deps.       |
 | `test_archive.py`                                                     | Git parity, layering, pruning, negation anchoring, special files.           |
-| `test_deploy.py`                                                      | Preflight ordering, plan selection, conflict readings, rollout waits.       |
+| `test_deploy.py`                                                      | Preflight ordering, conflict readings, rollout waits.       |
 | `test_auth.py`                                                        | Both flows, PKCE, `state`, polling, the cache.                              |
 | `test_api.py`                                                         | The 401/403 contract, single refresh, retries.                              |
 | `test_build.py`                                                       | Slot minting, upload retry, log ranging, re-attachment.                     |

@@ -13,17 +13,13 @@ from sqlmodel import select
 from app.config import CaelusSettings, get_settings
 from app.models import (
     DeploymentDatabaseORM,
-    PlanORM,
-    PlanTemplateVersionORM,
     ProductORM,
     ProductTemplateVersionORM,
-    SubscriptionORM,
     UsageMetricORM,
     UsageSampleORM,
     UsageSubjectORM,
     UserORM,
 )
-from app.models.billing import BillingInterval
 from app.services import relational_storage
 from app.services.usage import sampler
 from app.services.usage.databases import DatabaseSizeSource
@@ -88,11 +84,11 @@ class FakePrometheus:
         client = PrometheusClient(
             "http://prometheus", client=httpx.Client(transport=httpx.MockTransport(self.handler))
         )
-        return DatabaseSizeSource(client, namespace=namespace)
+        return DatabaseSizeSource(client, namespace=namespace, default_limit_bytes=GIB)
 
 
 def _deployment_with_database(session, *, database_bytes: int | None = 100 * 2**20):
-    """A deployment, its plan and its `deployment_database` row."""
+    """A deployment and its `deployment_database` row."""
     token = uuid4().hex[:8]
     user = UserORM(email=f"{token}@example.com")
     product = ProductORM(name=f"custom-{token}")
@@ -102,29 +98,15 @@ def _deployment_with_database(session, *, database_bytes: int | None = 100 * 2**
     template = ProductTemplateVersionORM(
         product_id=product.id, chart_ref="oci://example/custom", chart_version="1.0.0"
     )
-    plan = PlanORM(name=f"plan-{token}", product_id=product.id)
     session.add(template)
-    session.add(plan)
-    session.flush()
-    ptv = PlanTemplateVersionORM(
-        plan_id=plan.id,
-        price_cents=0,
-        billing_interval=BillingInterval.MONTHLY,
-        storage_bytes=0,
-        database_bytes=database_bytes,
-    )
-    session.add(ptv)
-    session.flush()
-    subscription = SubscriptionORM(plan_template_id=ptv.id, user_id=user.id)
-    session.add(subscription)
     session.flush()
     deployment = make_deployment_with_release(
         session,
         user_id=user.id,
         desired_template_id=template.id,
-        subscription_id=subscription.id,
         name=f"app-{token}",
         namespace=f"ns-{token}",
+        database_limit_bytes=database_bytes,
     )
     session.commit()
     session.add(
@@ -179,7 +161,7 @@ def test_both_queries_are_scoped_to_the_configured_namespace(db_session, seeded_
 
 def test_the_source_refuses_to_run_unscoped():
     with pytest.raises(ValueError):
-        DatabaseSizeSource(PrometheusClient("http://prometheus"), namespace="")
+        DatabaseSizeSource(PrometheusClient("http://prometheus"), namespace="", default_limit_bytes=GIB)
 
 
 # values (3.3)
@@ -331,7 +313,7 @@ def test_catch_up_records_the_windows_before_deletion(db_session, seeded_catalog
 # allowance (3.5)
 
 
-def test_the_plans_allowance_is_recorded_beside_the_size(db_session, seeded_catalog, settings):
+def test_the_deployments_limit_is_recorded_beside_the_size(db_session, seeded_catalog, settings):
     deployment = _deployment_with_database(db_session, database_bytes=100 * 2**20)
     name = relational_storage.database_name(deployment)
     prometheus = FakePrometheus(sizes=lambda end: {name: GIB})
@@ -343,7 +325,7 @@ def test_the_plans_allowance_is_recorded_beside_the_size(db_session, seeded_cata
     assert _samples(db_session, "db_byte_hours")[window] == Decimal(GIB)
 
 
-def test_a_plan_without_an_allowance_still_records_the_size(db_session, seeded_catalog, settings):
+def test_without_a_limit_the_platform_default_is_recorded(db_session, seeded_catalog, settings):
     deployment = _deployment_with_database(db_session, database_bytes=None)
     name = relational_storage.database_name(deployment)
     prometheus = FakePrometheus(sizes=lambda end: {name: GIB})
@@ -351,7 +333,8 @@ def test_a_plan_without_an_allowance_still_records_the_size(db_session, seeded_c
     sample_once(db_session, None, now=NOW, settings=settings, sources=[prometheus.source()])
 
     assert _samples(db_session, "db_byte_hours")
-    assert not _samples(db_session, "db_allowance_byte_hours")
+    window = (name, datetime(2026, 10, 6, 13))
+    assert _samples(db_session, "db_allowance_byte_hours")[window] == Decimal(GIB)
 
 
 # per-source positions (2.1)

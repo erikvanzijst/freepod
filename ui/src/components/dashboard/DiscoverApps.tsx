@@ -96,7 +96,7 @@ export function StarterApps({ onPick, onBrowse }: { onPick: (app: GalleryApp) =>
 /** The catalog in a side panel, so installing never leaves the dashboard. */
 export function AddAppDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const g = useGallery()
-  const { install, flow, close } = useGalleryInstall(() => {})
+  const { install, product, close } = useGalleryInstall(() => {})
 
   return (
     <>
@@ -125,7 +125,7 @@ export function AddAppDrawer({ open, onClose }: { open: boolean; onClose: () => 
           <CatalogList g={g} onInstall={install} />
         </Box>
       </Drawer>
-      {flow && <InstallFlow product={flow.product} plan={flow.plan} onClose={close} onLaunched={onClose} />}
+      {product && <InstallFlow product={product} onClose={close} onLaunched={onClose} />}
     </>
   )
 }

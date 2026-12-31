@@ -22,7 +22,7 @@ const navLinks = [
 export function AppsGallery() {
   const g = useGallery()
   const { start, dialogOpen, setDialogOpen, setEmail, returnTo } = useStartSignup()
-  const { install, flow, close } = useGalleryInstall(start)
+  const { install, product, close } = useGalleryInstall(start)
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -41,7 +41,7 @@ export function AppsGallery() {
       </Box>
       <LandingFooter />
 
-      {flow && <InstallFlow product={flow.product} plan={flow.plan} onClose={close} onLaunched={() => navigate('/')} />}
+      {product && <InstallFlow product={product} onClose={close} onLaunched={() => navigate('/')} />}
 
       <EmailDialog
         open={dialogOpen}

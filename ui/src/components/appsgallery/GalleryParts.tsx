@@ -5,7 +5,6 @@ import CloseRounded from '@mui/icons-material/CloseRounded'
 import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded'
 import { Link as RouterLink } from 'react-router-dom'
 import { accent, categoryIcon, DISPLAY, fg, line, MONO, SANS } from '../landing/landingTokens'
-import { formatEuro } from '../landing/usePricing'
 import { FeatureIcon } from '../apppage/FeatureList'
 import InstallButton from '../apppage/InstallButton'
 import ScreenshotStrip from '../apppage/ScreenshotStrip'
@@ -202,13 +201,8 @@ function Count({ n }: { n: number }) {
   return <Box component="span" sx={{ fontSize: 12, color: fg.faint, fontFamily: MONO }}>{n}</Box>
 }
 
-export function PriceTag({ app }: { app: GalleryApp }) {
-  if (app.fromCents === undefined) return null
-  return (
-    <Typography sx={{ fontSize: 13.5, color: fg.muted, whiteSpace: 'nowrap' }}>
-      {app.fromCents === null ? 'Free' : <>from <b style={{ color: fg.primary }}>{formatEuro(app.fromCents)}</b>/mo</>}
-    </Typography>
-  )
+export function PriceTag() {
+  return <Typography sx={{ fontSize: 13.5, color: fg.muted, whiteSpace: 'nowrap' }}>Free</Typography>
 }
 
 export function RunningBadge({ count }: { count: number }) {
@@ -284,22 +278,12 @@ export function NoResults({ q, onReset }: { q: string; onReset: () => void }) {
   )
 }
 
-function planLine(plans: { priceCents: number }[]): string {
-  const paid = plans.map((p) => p.priceCents).filter((c) => c > 0)
-  const parts = [
-    plans.some((p) => p.priceCents === 0) && 'Free plan available',
-    paid.length > 0 && `paid plans from ${formatEuro(Math.min(...paid))}/mo`,
-  ].filter(Boolean) as string[]
-  const line = parts.join(' · ')
-  return line.charAt(0).toUpperCase() + line.slice(1)
-}
-
 /**
- * An expanded row's store content at a glance: screenshots, features and
- * plans, with install and a link to the full page.
+ * An expanded row's store content at a glance: screenshots and features,
+ * with install and a link to the full page.
  */
-export function AppPreviewBody({ app, onInstall }: { app: GalleryApp; onInstall: (plan?: string) => void }) {
-  const { screenshots, features, plans } = usePreview(app.id)
+export function AppPreviewBody({ app, onInstall }: { app: GalleryApp; onInstall: () => void }) {
+  const { screenshots, features } = usePreview(app.id)
   const [shot, setShot] = useState<number | null>(null)
 
   return (
@@ -323,9 +307,9 @@ export function AppPreviewBody({ app, onInstall }: { app: GalleryApp; onInstall:
       )}
 
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ xs: 'stretch', sm: 'center' }}>
-        <Typography sx={{ flex: 1, fontSize: 14, color: fg.muted }}>{planLine(plans)}</Typography>
+        <Typography sx={{ flex: 1, fontSize: 14, color: fg.muted }}>Free</Typography>
         <Stack direction="row" spacing={1.5} alignItems="center">
-          <InstallButton size="medium" onClick={() => onInstall()} sx={{ px: 2.5, py: 1, fontSize: 15, boxShadow: 'none', flex: { xs: 1, sm: 'none' } }}>
+          <InstallButton size="medium" onClick={onInstall} sx={{ px: 2.5, py: 1, fontSize: 15, boxShadow: 'none', flex: { xs: 1, sm: 'none' } }}>
             Install
           </InstallButton>
           <Button component={RouterLink} to={app.href} endIcon={<ArrowForwardRounded />} sx={{ color: fg.muted, textTransform: 'none', fontSize: 15 }}>

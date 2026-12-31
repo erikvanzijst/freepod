@@ -168,8 +168,7 @@ def test_database_attribution_is_one_query_per_chunk_however_many_are_measured(
     joins = [q for q in sent if "deployment_database" in q]
     assert len(joins) == 3
     assert all("unnest" in q for q in joins)
-    assert not any("FROM subscription" in q or "FROM plan_template_version" in q for q in sent)
-    # Three known databases, each with its size and its plan's allowance.
+    # Three known databases, each with its size and its allowance.
     assert written == 6
     refs = {s.ref for s in db_session.exec(select(UsageSubjectORM)).all()}
     assert refs == set(names)

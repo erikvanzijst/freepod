@@ -19,7 +19,7 @@ from freepod.vars import (
 )
 
 from conftest import json_response
-from test_deploy import deployment, plan, product, project_at
+from test_deploy import deployment, product, project_at
 
 DEPLOYMENT_ID = "40bd8dea-0000-4000-8000-000000000001"
 POINTER = {"id": DEPLOYMENT_ID, "name": "custom-d8dtx4"}
@@ -80,8 +80,6 @@ class VarPlatform:
             )
         if path == "/api/products":
             return json_response(200, [product()])
-        if re.fullmatch(r"/api/products/\d+/plans", path):
-            return json_response(200, [plan()])
         if path == "/api/me/handle":
             return json_response(
                 200, {"handle": "dev0", "suffix": "-dev0.freepod.app", "domain": "freepod.app"}

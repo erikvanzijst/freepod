@@ -6,7 +6,7 @@ import type { Deployment, Product, ProductTemplate } from '../api/types'
 import { ApiError } from '../api/client'
 
 const listTemplatesMock = vi.fn()
-const listPlansMock = vi.fn()
+const getProductListingMock = vi.fn()
 const createDeploymentMock = vi.fn()
 const updateDeploymentMock = vi.fn()
 const getDeploymentMock = vi.fn()
@@ -23,7 +23,7 @@ const recordTosAcceptanceMock = vi.fn().mockResolvedValue({ version: '2026-07-01
 
 vi.mock('../api/endpoints', () => ({
   listTemplates: (...args: unknown[]) => listTemplatesMock(...args),
-  listPlans: (...args: unknown[]) => listPlansMock(...args),
+  getProductListing: (...args: unknown[]) => getProductListingMock(...args),
   createDeployment: (...args: unknown[]) => createDeploymentMock(...args),
   updateDeployment: (...args: unknown[]) => updateDeploymentMock(...args),
   getDeployment: (...args: unknown[]) => getDeploymentMock(...args),
@@ -33,24 +33,6 @@ vi.mock('../api/endpoints', () => ({
   getTosAcceptance: (...args: unknown[]) => getTosAcceptanceMock(...args),
   recordTosAcceptance: (...args: unknown[]) => recordTosAcceptanceMock(...args),
 }))
-
-const freePlan = {
-  id: 1,
-  name: 'Free',
-  product_id: 1,
-  template_id: 100,
-  sort_order: 1000,
-  created_at: '2026-01-01T00:00:00Z',
-  template: {
-    id: 100,
-    plan_id: 1,
-    price_cents: 0,
-    billing_interval: 'monthly',
-    storage_bytes: 0,
-    description: 'Everything for free',
-    created_at: '2026-01-01T00:00:00Z',
-  },
-}
 
 function renderWithQuery(ui: React.ReactNode) {
   const client = new QueryClient({
@@ -107,6 +89,7 @@ vi.mock('./handle/useMyHandle', () => ({
 beforeEach(() => {
   vi.useFakeTimers()
   getTosAcceptanceMock.mockResolvedValue(NOT_ACCEPTED)
+  getProductListingMock.mockReset().mockResolvedValue({ features: [] })
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -116,7 +99,6 @@ afterEach(() => {
 describe('DeployDialog', () => {
   it('introduces the product with its tagline, never the long description', async () => {
     listTemplatesMock.mockResolvedValue([helloTemplate])
-    listPlansMock.mockResolvedValue([freePlan])
     getMyHandleMock.mockResolvedValue({ handle: 'erik', suffix: '-erik.freepod.app', domain: 'freepod.app' })
 
     renderWithQuery(
@@ -130,7 +112,6 @@ describe('DeployDialog', () => {
 
   it('shows no subtitle for a product without a tagline', async () => {
     listTemplatesMock.mockResolvedValue([helloTemplate])
-    listPlansMock.mockResolvedValue([freePlan])
     getMyHandleMock.mockResolvedValue({ handle: 'erik', suffix: '-erik.freepod.app', domain: 'freepod.app' })
 
     renderWithQuery(<DeployDialog product={helloWorld} userId={1} onClose={vi.fn()} />)
@@ -139,41 +120,30 @@ describe('DeployDialog', () => {
     expect(screen.queryByText('The obligatory hello world')).toBeNull()
   })
 
-  it('preselects the requested plan', async () => {
-    const proPlan = {
-      ...freePlan,
-      id: 2,
-      name: 'Pro',
-      template_id: 200,
-      template: { ...freePlan.template, id: 200, plan_id: 2, price_cents: 900 },
-    }
+  it('lists what the app offers, on an install only', async () => {
     listTemplatesMock.mockResolvedValue([helloTemplate])
-    listPlansMock.mockResolvedValue([freePlan, proPlan])
-    getMyHandleMock.mockResolvedValue({ handle: 'erik', suffix: '-erik.freepod.app', domain: 'freepod.app' })
-    checkHostnameMock.mockResolvedValue({ fqdn: 'test.example.com', usable: true, reason: null })
-    createDeploymentMock.mockResolvedValue({ deployment: { id: '1' }, checkout_url: null })
+    getProductListingMock.mockResolvedValue({ features: [{ title: 'Greetings', body: 'Says hello.', icon: 'chat' }] })
 
-    renderWithQuery(<DeployDialog product={helloWorld} userId={42} onClose={vi.fn()} initialPlan="pro" />)
+    renderWithQuery(<DeployDialog product={helloWorld} userId={1} onClose={vi.fn()} />)
 
-    await waitFor(() => {
-      expect(screen.getByText('App settings:')).toBeInTheDocument()
-    })
-    fireEvent.change(screen.getByRole('textbox', { name: /hostname/i }), { target: { value: 'test.example.com' } })
-    fireEvent.click(screen.getByRole('checkbox'))
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Launch' })).toBeEnabled()
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Launch' }))
+    const features = await screen.findByRole('list', { name: 'Features' })
+    expect(features).toHaveTextContent('Greetings')
+    expect(features).not.toHaveTextContent('Says hello.')
+  })
 
-    await waitFor(() => {
-      expect(createDeploymentMock).toHaveBeenCalledWith(42, expect.objectContaining({ plan_template_id: 200 }))
-    })
+  it('shows no feature list for an app that lists none', async () => {
+    listTemplatesMock.mockResolvedValue([helloTemplate])
+
+    renderWithQuery(<DeployDialog product={helloWorld} userId={1} onClose={vi.fn()} />)
+
+    await waitFor(() => expect(getProductListingMock).toHaveBeenCalled())
+    expect(await screen.findByText('App settings:')).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Features' })).toBeNull()
   })
 
   it('prefills the hostname with the app name', async () => {
     handleMock.suffix = '-erik.freepod.app'
     listTemplatesMock.mockResolvedValue([helloTemplate])
-    listPlansMock.mockResolvedValue([freePlan])
     checkHostnameMock.mockResolvedValue({ fqdn: 'hello-world-erik.freepod.app', usable: true, reason: null })
 
     renderWithQuery(<DeployDialog product={helloWorld} userId={1} onClose={vi.fn()} />)
@@ -185,7 +155,6 @@ describe('DeployDialog', () => {
 
   it('shows Cancel and disabled Launch buttons', async () => {
     listTemplatesMock.mockResolvedValue([helloTemplate])
-    listPlansMock.mockResolvedValue([freePlan])
     getMyHandleMock.mockResolvedValue({ handle: 'erik', suffix: '-erik.freepod.app', domain: 'freepod.app' })
 
     renderWithQuery(
@@ -200,7 +169,6 @@ describe('DeployDialog', () => {
 
   it('calls onClose when Cancel is clicked', async () => {
     listTemplatesMock.mockResolvedValue([helloTemplate])
-    listPlansMock.mockResolvedValue([freePlan])
     getMyHandleMock.mockResolvedValue({ handle: 'erik', suffix: '-erik.freepod.app', domain: 'freepod.app' })
     const onClose = vi.fn()
 
@@ -228,10 +196,9 @@ describe('DeployDialog', () => {
 
   it('enables Launch when hostname is valid and submits deployment', async () => {
     listTemplatesMock.mockResolvedValue([helloTemplate])
-    listPlansMock.mockResolvedValue([freePlan])
     getMyHandleMock.mockResolvedValue({ handle: 'erik', suffix: '-erik.freepod.app', domain: 'freepod.app' })
     checkHostnameMock.mockResolvedValue({ fqdn: 'test.example.com', usable: true, reason: null })
-    createDeploymentMock.mockResolvedValue({ deployment: { id: '1' }, checkout_url: null })
+    createDeploymentMock.mockResolvedValue({ deployment: { id: '1' } })
     const onClose = vi.fn()
 
     renderWithQuery(
@@ -265,7 +232,6 @@ describe('DeployDialog', () => {
       expect(createDeploymentMock).toHaveBeenCalledWith(42, {
         desired_template_id: 10,
         user_values_json: { hostname: 'test.example.com' },
-        plan_template_id: 100,
       })
     })
 
@@ -276,10 +242,9 @@ describe('DeployDialog', () => {
 
   it('already-accepted user sees no ToS checkbox and deploys without recording again', async () => {
     listTemplatesMock.mockResolvedValue([helloTemplate])
-    listPlansMock.mockResolvedValue([freePlan])
     getMyHandleMock.mockResolvedValue({ handle: 'erik', suffix: '-erik.freepod.app', domain: 'freepod.app' })
     checkHostnameMock.mockResolvedValue({ fqdn: 'accepted.example.com', usable: true, reason: null })
-    createDeploymentMock.mockResolvedValue({ deployment: { id: '1' }, checkout_url: null })
+    createDeploymentMock.mockResolvedValue({ deployment: { id: '1' } })
     // This user already accepted the current Terms.
     getTosAcceptanceMock.mockResolvedValue(ACCEPTED)
     recordTosAcceptanceMock.mockClear()
@@ -310,7 +275,6 @@ describe('DeployDialog', () => {
       expect(createDeploymentMock).toHaveBeenCalledWith(7, {
         desired_template_id: 10,
         user_values_json: { hostname: 'accepted.example.com' },
-        plan_template_id: 100,
       })
     })
     // No acceptance recorded — the user had already accepted.
@@ -319,7 +283,6 @@ describe('DeployDialog', () => {
 
   it('shows error alert on deployment failure', async () => {
     listTemplatesMock.mockResolvedValue([helloTemplate])
-    listPlansMock.mockResolvedValue([freePlan])
     getMyHandleMock.mockResolvedValue({ handle: 'erik', suffix: '-erik.freepod.app', domain: 'freepod.app' })
     checkHostnameMock.mockResolvedValue({ fqdn: 'test.example.com', usable: true, reason: null })
     createDeploymentMock.mockRejectedValue(new Error('Server error'))
@@ -349,7 +312,6 @@ describe('DeployDialog', () => {
 
   it('opening and closing the ToS modal preserves the entered hostname', async () => {
     listTemplatesMock.mockResolvedValue([helloTemplate])
-    listPlansMock.mockResolvedValue([freePlan])
     getMyHandleMock.mockResolvedValue({ handle: 'erik', suffix: '-erik.freepod.app', domain: 'freepod.app' })
     checkHostnameMock.mockResolvedValue({ fqdn: 'keep.example.com', usable: true, reason: null })
 
@@ -610,7 +572,6 @@ describe('DeployDialog', () => {
 
   it('puts a rejected var beside its field, not in the dialog alert', async () => {
     listTemplatesMock.mockResolvedValue([varsTemplate])
-    listPlansMock.mockResolvedValue([{ ...freePlan, product_id: 2 }])
     getMyHandleMock.mockResolvedValue({
       handle: 'erik',
       suffix: '-erik.freepod.app',
@@ -652,7 +613,6 @@ describe('DeployDialog', () => {
 
   it('keeps Launch disabled until every required field holds a value', async () => {
     listTemplatesMock.mockResolvedValue([varsTemplate])
-    listPlansMock.mockResolvedValue([{ ...freePlan, product_id: 2 }])
     getMyHandleMock.mockResolvedValue({
       handle: 'erik',
       suffix: '-erik.freepod.app',
@@ -673,7 +633,7 @@ describe('DeployDialog', () => {
     })
     const password = screen.getByLabelText(/password/i)
     fireEvent.change(password, { target: { value: 'long-enough' } })
-    // Everything else Launch waits on -- plan, hostname check, ToS -- is settled.
+    // Everything else Launch waits on -- hostname check, ToS -- is settled.
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Launch' })).toBeEnabled()
     })

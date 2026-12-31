@@ -166,17 +166,17 @@ SHALL show administrators what it shows everyone else.
 
 ### Requirement: Unlisted products are deployable like public ones
 A product whose `visibility` is `unlisted` SHALL be readable by id, and its
-templates and plans SHALL resolve, and a deployment of it SHALL be created,
+templates SHALL resolve, and a deployment of it SHALL be created,
 exactly as for a `public` product.
 
 #### Scenario: End user deploys an unlisted product
 - **WHEN** a non-admin user creates a deployment of an `unlisted` product's
-  canonical template on one of its plans
+  canonical template
 - **THEN** the deployment SHALL be created as it would be for a `public`
   product
 
-#### Scenario: Unlisted product's plans are readable anonymously
-- **WHEN** an anonymous visitor reads an `unlisted` product's plans
+#### Scenario: Unlisted product's templates are readable anonymously
+- **WHEN** an anonymous visitor reads an `unlisted` product's templates
 - **THEN** they SHALL be returned as for a `public` product
 
 ### Requirement: Adding the unlisted value changes no existing product

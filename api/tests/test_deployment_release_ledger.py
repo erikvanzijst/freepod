@@ -56,31 +56,10 @@ def parents(engine):
                 "VALUES (:pid, 'oci://example/chart', '1.0.0', now()) RETURNING id"
             ).bindparams(pid=product_id)
         ).one()[0]
-        plan_id = session.exec(
-            text(
-                "INSERT INTO plan (product_id, name, created_at) "
-                "VALUES (:pid, :name, now()) RETURNING id"
-            ).bindparams(pid=product_id, name=f"free-{token}")
-        ).one()[0]
-        plan_template_id = session.exec(
-            text(
-                "INSERT INTO plan_template_version "
-                "(plan_id, price_cents, billing_interval, storage_bytes, created_at) "
-                "VALUES (:plid, 0, 'monthly', 0, now()) RETURNING id"
-            ).bindparams(plid=plan_id)
-        ).one()[0]
-        subscription_id = session.exec(
-            text(
-                "INSERT INTO subscription "
-                "(plan_template_id, user_id, status, payment_status, created_at) "
-                "VALUES (:ptid, :uid, 'active', 'current', now()) RETURNING id"
-            ).bindparams(ptid=plan_template_id, uid=user_id)
-        ).one()[0]
         session.commit()
         return {
             "user_id": user_id,
             "template_id": template_id,
-            "subscription_id": subscription_id,
             "token": token,
         }
 
@@ -90,14 +69,13 @@ def _insert_deployment(session, parents, *, deployment_id, desired_release_id, s
         text(
             "INSERT INTO deployment "
             "(id, user_id, desired_template_id, hostname, name, display_name, namespace, status, "
-            " generation, created_at, desired_release_id, subscription_id) "
+            " generation, created_at, desired_release_id) "
             "VALUES (:id, :uid, :tid, :host, :name, :name, :ns, 'provisioning', 1, now(), "
-            "        :rid, :sid)"
+            "        :rid)"
         ).bindparams(
             id=deployment_id,
             uid=parents["user_id"],
             tid=parents["template_id"],
-            sid=parents["subscription_id"],
             host=f"{parents['token']}{suffix}.example.test",
             name=f"app-{parents['token']}{suffix}",
             ns=f"ns-{parents['token']}{suffix}",

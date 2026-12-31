@@ -7,8 +7,7 @@ from uuid import uuid4
 import pytest
 
 from app.config import CaelusSettings
-from app.models import DeploymentCreate, DeploymentORM, ProductORM, PlanORM, PlanTemplateVersionORM, BillingInterval
-from app.models.core import _utcnow
+from app.models import DeploymentCreate, DeploymentORM, ProductORM
 from app.services import deployments, products, template_values, templates, users
 from tests.conftest import make_accepted_user
 from app.services.reconcile import DeploymentReconciler
@@ -29,33 +28,8 @@ def _reconcile_tls_settings(monkeypatch):
     )
 
 
-def _create_plan_template(db_session, product_id: int, storage_bytes: int | None) -> int:
-    """Create a Plan + PlanTemplateVersion with a specific storage_bytes value."""
-    plan = PlanORM(name=f"plan-{storage_bytes}", product_id=product_id, created_at=_utcnow())
-    db_session.add(plan)
-    db_session.flush()
-    ptv = PlanTemplateVersionORM(
-        plan_id=plan.id,
-        price_cents=0,
-        billing_interval=BillingInterval.MONTHLY,
-        storage_bytes=storage_bytes,
-        created_at=_utcnow(),
-    )
-    db_session.add(ptv)
-    db_session.flush()
-    plan.template_id = ptv.id
-    db_session.commit()
-    db_session.refresh(ptv)
-    return ptv.id
-
-
-def _seed_deployment(db_session, *, storage_bytes: int | None = 0) -> int:
-    """Seed a deployment with a plan template.
-
-    ``storage_bytes`` defaults to 0 (free-plan behaviour used by existing tests).
-    Pass an explicit int to test plan storage injection, or ``None`` for a plan
-    with no storage quota.
-    """
+def _seed_deployment(db_session, *, disk_limit_bytes: int | None = None) -> int:
+    """Seed a deployment with this disk limit, by default none."""
     user = make_accepted_user(db_session, "reconcile-user@example.com")
     product = products.create_product(
         db_session,
@@ -90,16 +64,16 @@ def _seed_deployment(db_session, *, storage_bytes: int | None = 0) -> int:
     product_orm.template_id = template.id
     db_session.add(product_orm)
     db_session.commit()
-    ptv_id = _create_plan_template(db_session, product.id, storage_bytes)
     deployment = deployments.create_deployment(
         db_session,
         payload=DeploymentCreate(
             user_id=user.id,
             desired_template_id=template.id,
             user_values_json={"user": {"message": "hello", "domain": "reconcile.example.test"}},
-            plan_template_id=ptv_id,
         ),
-    ).deployment
+    )
+    db_session.get(DeploymentORM, deployment.id).disk_limit_bytes = disk_limit_bytes
+    db_session.commit()
     return deployment.id
 
 
@@ -220,9 +194,9 @@ def test_reconcile_schema_validation_failure_returns_error_result(db_session) ->
     assert deployment.status == "error"
 
 
-def test_reconcile_injects_plan_storage_into_helm_values(db_session) -> None:
-    """Plan storage_bytes is projected into caelus.plan namespace in Helm values."""
-    deployment_id = _seed_deployment(db_session, storage_bytes=10737418240)  # 10 GiB
+def test_reconcile_injects_the_disk_limit_into_helm_values(db_session) -> None:
+    """The disk limit is projected into the caelus.plan namespace in Helm values."""
+    deployment_id = _seed_deployment(db_session, disk_limit_bytes=10737418240)  # 10 GiB
     fake_provisioner = FakeProvisioner()
     reconciler = DeploymentReconciler(session=db_session, provisioner=fake_provisioner)
 
@@ -249,9 +223,9 @@ def test_reconcile_injects_plan_storage_into_helm_values(db_session) -> None:
     assert values["user"]["message"] == "hello"
 
 
-def test_reconcile_injects_empty_caelus_plan_when_no_storage_quota(db_session) -> None:
-    """When plan has no storage quota, caelus.plan is injected but empty."""
-    deployment_id = _seed_deployment(db_session, storage_bytes=None)
+def test_reconcile_injects_empty_caelus_plan_without_a_disk_limit(db_session) -> None:
+    """Without a limit the chart sizes its own volume, and caelus.plan is present but empty."""
+    deployment_id = _seed_deployment(db_session)
     fake_provisioner = FakeProvisioner()
     reconciler = DeploymentReconciler(session=db_session, provisioner=fake_provisioner)
 

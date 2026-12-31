@@ -72,14 +72,14 @@ export function DatabaseFields({ database }: { database: DeploymentDatabase }) {
         <Alert severity="warning" sx={{ mb: 1.5 }}>
           This database is over its allowance and has been made read-only. Your
           app can still read, but every write is rejected until usage drops back
-          under the allowance or the plan grows.
+          under the allowance.
         </Alert>
       )}
       {database.quota_state === 'blocked' && (
         <Alert severity="error" sx={{ mb: 1.5 }}>
           This database is suspended for being far over its allowance. Your app
-          cannot connect to it at all until usage drops back under the allowance
-          or the plan grows.
+          cannot connect to it at all until usage drops back under the
+          allowance.
         </Alert>
       )}
 

@@ -38,17 +38,16 @@ ALLOWANCE_METRIC = "db_allowance_byte_hours"
 SECONDS_PER_HOUR = Decimal(3600)
 
 # One chunk of measured sizes, kept to the databases this environment's records hold
-# and whose deployment was not deleted before the window ended, with the plan's
-# allowance. A name the records do not know is not this environment's, or not a
-# deployment's at all. Set-based, so one round trip per chunk however many databases.
+# and whose deployment was not deleted before the window ended, with its limit. A name
+# the records do not know is not this environment's, or not a deployment's at all.
+# Set-based, so one round trip per chunk however many databases.
 _KNOWN_DATABASES = text(
     """
-    SELECT m.db_name, dd.deployment_id, m.size_bytes, ptv.database_bytes
+    SELECT m.db_name, dd.deployment_id, m.size_bytes,
+           COALESCE(d.database_limit_bytes, :default_limit)
     FROM unnest(CAST(:names AS text[]), CAST(:sizes AS numeric[])) AS m(db_name, size_bytes)
     JOIN deployment_database dd ON dd.db_name = m.db_name
     JOIN deployment d ON d.id = dd.deployment_id
-    LEFT JOIN subscription s ON s.id = d.subscription_id
-    LEFT JOIN plan_template_version ptv ON ptv.id = s.plan_template_id
     WHERE d.deleted_at IS NULL OR d.deleted_at >= :window_end
     """
 )
@@ -60,12 +59,15 @@ class DatabaseSizeSource:
     name = "databases"
     position_metrics = frozenset({SIZE_METRIC})
 
-    def __init__(self, prometheus: PrometheusClient, *, namespace: str) -> None:
+    def __init__(
+        self, prometheus: PrometheusClient, *, namespace: str, default_limit_bytes: int
+    ) -> None:
         if not namespace:
             # Unscoped, the other environment's exporter would vouch for this one.
             raise ValueError("the tenant database namespace is required")
         self.prometheus = prometheus
         self.namespace = namespace
+        self.default_limit_bytes = default_limit_bytes
 
     @classmethod
     def from_settings(cls, settings: CaelusSettings) -> "DatabaseSizeSource":
@@ -75,6 +77,7 @@ class DatabaseSizeSource:
                 timeout_seconds=settings.opencost_timeout_seconds,
             ),
             namespace=settings.usage_tenant_db_namespace,
+            default_limit_bytes=settings.default_database_limit_bytes,
         )
 
     def covers(self, window_start: datetime, window_seconds: int) -> bool:
@@ -154,14 +157,18 @@ class DatabaseSizeSource:
             names, values = zip(*chunk)
             rows = session.execute(
                 _KNOWN_DATABASES,
-                {"names": list(names), "sizes": list(values), "window_end": window_end},
+                {
+                    "names": list(names),
+                    "sizes": list(values),
+                    "window_end": window_end,
+                    "default_limit": self.default_limit_bytes,
+                },
             ).all()
             for db_name, deployment_id, size_bytes, allowance_bytes in rows:
-                quantities = {SIZE_METRIC: size_bytes * hours}
-                # A plan without an allowance costs the window its allowance row,
-                # not its size.
-                if allowance_bytes and allowance_bytes > 0:
-                    quantities[ALLOWANCE_METRIC] = Decimal(allowance_bytes) * hours
+                quantities = {
+                    SIZE_METRIC: size_bytes * hours,
+                    ALLOWANCE_METRIC: Decimal(allowance_bytes) * hours,
+                }
                 yield Observation(
                     subject=SubjectSpec(
                         kind=SubjectKind.DATABASE,

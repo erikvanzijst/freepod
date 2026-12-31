@@ -1,14 +1,14 @@
 import { Dialog, DialogContent } from '@mui/material'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useMemo, useState } from 'react'
-import { createDeployment, updateDeployment, listTemplates, listPlans, getDeployment, getTosAcceptance, recordTosAcceptance } from '../api/endpoints'
+import { createDeployment, updateDeployment, listTemplates, getDeployment, getTosAcceptance, recordTosAcceptance } from '../api/endpoints'
 import { ApiError } from '../api/client'
 import { acceptedCurrentTos } from '../api/types'
-import type { Deployment, Plan, ProductSummary, ProductTemplate } from '../api/types'
+import type { Deployment, ProductSummary, ProductTemplate } from '../api/types'
 import { validateUserValues } from './UserValuesForm'
 import type { VarSubmission } from './UserValuesForm'
+import { AppOffer } from './AppOffer'
 import { DeployDialogContent } from './DeployDialogContent'
-import { findPlan } from './useInstallRequest'
 import { LEGAL_DOCS } from '../content/legal'
 import { DeploymentIdentityFields } from './deployment/DeploymentIdentityFields'
 import { identityDraft, identityPayload, withManagedValues, type IdentityDraft } from './deployment/identityDraft'
@@ -30,8 +30,6 @@ interface DeployDialogProps {
   userId: number
   onClose: () => void
   deployment?: Deployment
-  /** The name of a plan to preselect, e.g. the one chosen on the app's public page. */
-  initialPlan?: string
   /** Called instead of `onClose` once a new deployment launches. */
   onLaunched?: () => void
   /** The owner's name, for an install's "Your name" field. */
@@ -40,7 +38,7 @@ interface DeployDialogProps {
   usernamePrefill?: string
 }
 
-export function DeployDialog({ product, userId, onClose, deployment, initialPlan, onLaunched, namePrefill, usernamePrefill }: DeployDialogProps) {
+export function DeployDialog({ product, userId, onClose, deployment, onLaunched, namePrefill, usernamePrefill }: DeployDialogProps) {
   const queryClient = useQueryClient()
   const [userValues, setUserValues] = useState<Record<string, unknown> | null>(null)
   const [vars, setVars] = useState<Record<string, VarSubmission>>({})
@@ -48,7 +46,6 @@ export function DeployDialog({ product, userId, onClose, deployment, initialPlan
   const [userValuesErrors, setUserValuesErrors] = useState<string[]>([])
   const [hostnameValid, setHostnameValid] = useState(true)
   const [requiredFilled, setRequiredFilled] = useState(true)
-  const [selectedPlanTemplateId, setSelectedPlanTemplateId] = useState<number | null>(null)
   const [tosAccepted, setTosAccepted] = useState(false)
   const [identity, setIdentity] = useState<IdentityDraft | null>(deployment ? identityDraft(deployment) : null)
   const [nameError, setNameError] = useState<string | undefined>()
@@ -58,12 +55,6 @@ export function DeployDialog({ product, userId, onClose, deployment, initialPlan
   const templatesQuery = useQuery({
     queryKey: ['templates', product.id],
     queryFn: () => listTemplates(product.id),
-    enabled: !isEditMode,
-  })
-
-  const plansQuery = useQuery({
-    queryKey: ['plans', product.id],
-    queryFn: () => listPlans(product.id),
     enabled: !isEditMode,
   })
 
@@ -108,45 +99,22 @@ export function DeployDialog({ product, userId, onClose, deployment, initialPlan
     ? deployment!.desired_template
     : canonicalTemplate
 
-  const plans: Plan[] = useMemo(() => {
-    if (isEditMode) {
-      // Show the deployment's current plan as a read-only display
-      const plan = deployment?.subscription?.plan_template?.plan
-      return plan ? [{ ...plan, template: deployment?.subscription?.plan_template ?? null }] : []
-    }
-    return (plansQuery.data ?? []).filter((p) => p.template_id != null)
-  }, [isEditMode, deployment, plansQuery.data])
-
-  // The user's choice wins, then a requested plan, then the only plan there is.
-  const effectivePlanTemplateId = useMemo(() => {
-    if (isEditMode) return null
-    if (selectedPlanTemplateId) return selectedPlanTemplateId
-    const requested = findPlan(plans, initialPlan)
-    if (requested?.template_id) return requested.template_id
-    if (plans.length === 1 && plans[0].template_id) return plans[0].template_id
-    return null
-  }, [isEditMode, selectedPlanTemplateId, plans, initialPlan])
-
   const createMutation = useMutation({
     mutationFn: async (payload: {
       templateId: number
       userValuesJson?: object
-      planTemplateId?: number
       vars?: Record<string, VarSubmission>
     }) => {
       await settleTos()
       return createDeployment(userId, {
         desired_template_id: payload.templateId,
         user_values_json: payload.userValuesJson,
-        plan_template_id: payload.planTemplateId,
         vars: payload.vars,
       })
     },
-    onSuccess: (data) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['deployments'] })
-      if (data.checkout_url) {
-        window.location.href = data.checkout_url
-      } else if (onLaunched) {
+      if (onLaunched) {
         onLaunched()
       } else {
         onClose()
@@ -266,11 +234,10 @@ export function DeployDialog({ product, userId, onClose, deployment, initialPlan
       createMutation.mutate({
         templateId,
         userValuesJson: valuesToSend,
-        planTemplateId: effectivePlanTemplateId ?? undefined,
         vars: varsToSend,
       })
     }
-  }, [product.template_id, deployment, current, identity, isEditMode, activeTemplate, userValues, vars, effectivePlanTemplateId, createMutation, updateMutation])
+  }, [product.template_id, deployment, current, identity, isEditMode, activeTemplate, userValues, vars, createMutation, updateMutation])
 
   // Applying staged vars is an ordinary redeploy: the release the platform
   // mints captures whatever the deployment's vars currently are. Nothing about
@@ -285,11 +252,8 @@ export function DeployDialog({ product, userId, onClose, deployment, initialPlan
     ? (deployment!.user_values_json as Record<string, unknown> | null) ?? null
     : null
 
-  // Widen dialog when there are multiple plans
-  const dialogMaxWidth = !isEditMode && plans.length > 2 ? 'md' as const : 'sm' as const
-
   return (
-    <Dialog open onClose={onClose} maxWidth={dialogMaxWidth} fullWidth>
+    <Dialog open onClose={onClose} maxWidth="sm" fullWidth>
       <DialogContent sx={{ pt: 3 }}>
         <DeployDialogContent
           product={product}
@@ -312,7 +276,6 @@ export function DeployDialog({ product, userId, onClose, deployment, initialPlan
             !activeTemplate ||
             !hostnameValid ||
             !requiredFilled ||
-            (!isEditMode && !effectivePlanTemplateId) ||
             tosAcceptanceQuery.isLoading ||
             (!hasAcceptedTos && !tosAccepted)
           }
@@ -321,15 +284,13 @@ export function DeployDialog({ product, userId, onClose, deployment, initialPlan
           formError={formError}
           userValuesErrors={userValuesErrors}
           noTemplateWarning={!isEditMode && !templatesQuery.isLoading && !canonicalTemplate}
-          loading={!isEditMode && (templatesQuery.isLoading || plansQuery.isLoading)}
+          loading={!isEditMode && templatesQuery.isLoading}
           deploymentId={deployment?.id}
           hostnamePrefill={isEditMode ? undefined : hostnamePrefill(product)}
           namePrefill={isEditMode ? undefined : namePrefill}
           usernamePrefill={isEditMode ? undefined : usernamePrefill}
           submitLabel={isEditMode ? 'Update' : 'Launch'}
-          plans={plans}
-          selectedPlanTemplateId={isEditMode ? (deployment?.subscription?.plan_template?.id ?? null) : effectivePlanTemplateId}
-          onSelectPlan={isEditMode ? undefined : (planTemplateId) => setSelectedPlanTemplateId(planTemplateId)}
+          intro={isEditMode ? undefined : <AppOffer productId={product.id} />}
           showTosAgreement={!tosAcceptanceQuery.isLoading && !hasAcceptedTos}
           tosChanged={tosChanged}
           tosAccepted={tosAccepted}

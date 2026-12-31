@@ -28,7 +28,6 @@ from app.services.template_values import (
 )
 from tests.conftest import (  # noqa: F401
     client,
-    create_free_plan_template,
     create_user,
     db_session,
 )
@@ -254,7 +253,6 @@ def project(client, db_session):
         "user_id": user_id,
         "product_id": product_id,
         "template_id": template_id,
-        "plan_template_id": create_free_plan_template(db_session, product_id),
     }
 
 
@@ -274,7 +272,6 @@ def _add_template(client, product_id, schema, version="1.0.0"):
 def _create(project, values, vars=None):
     body = {
         "desired_template_id": project["template_id"],
-        "plan_template_id": project["plan_template_id"],
         "user_values_json": values,
     }
     if vars is not None:

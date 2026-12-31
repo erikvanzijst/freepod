@@ -11,7 +11,7 @@ and keeps all of Hermes's state on one volume. Its only dependency is Freepod's
 | Component | Object(s) |
 |-----------|-----------|
 | Hermes (gateway, Webapp, cron, chat-app adapters) | Deployment `<release>-app` (`Recreate`, + SSH sidecar, + `managed` init container), Service `<release>-app` `:80` → `9120` |
-| State | PVC `data` (plan-sized) at `/opt/data`, Hermes's `HERMES_HOME` |
+| State | PVC `data` (sized by the disk limit) at `/opt/data`, Hermes's `HERMES_HOME` |
 | Managed settings | ConfigMap `<release>-managed`, copied with a generated `.env` into a memory `emptyDir` mounted read-only at `/etc/hermes` |
 | Ingress | `<release>-ingress` (per-deployment TLS via `caelus.ingress.tls`) |
 | File access | Service `<release>-ssh` only (`ssh-sidecar`); session rooted at `volume:/data`, all of `/opt/data` |

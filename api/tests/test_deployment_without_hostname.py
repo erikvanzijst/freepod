@@ -18,7 +18,7 @@ from sqlmodel import select
 from app.models import DeploymentORM, DeploymentReconcileJobORM, ProductORM
 from app.services import deployments, products, templates
 from app.services.reconcile_constants import DEPLOYMENT_STATUS_READY
-from tests.conftest import create_free_plan_template, make_accepted_user
+from tests.conftest import make_accepted_user
 
 
 def _template_without_hostname(db_session):
@@ -45,11 +45,11 @@ def _template_without_hostname(db_session):
     product_orm.template_id = template.id
     db_session.add(product_orm)
     db_session.commit()
-    return user, template, create_free_plan_template(db_session, product.id)
+    return user, template
 
 
 def test_deployment_without_a_hostname_field_persists_a_null_hostname(db_session):
-    user, template, ptv_id = _template_without_hostname(db_session)
+    user, template = _template_without_hostname(db_session)
 
     created = deployments.create_deployment(
         db_session,
@@ -57,9 +57,8 @@ def test_deployment_without_a_hostname_field_persists_a_null_hostname(db_session
             user_id=user.id,
             desired_template_id=template.id,
             user_values_json={"replicas": 2},
-            plan_template_id=ptv_id,
         ),
-    ).deployment
+    )
 
     stored = db_session.exec(
         select(DeploymentORM).where(DeploymentORM.id == created.id)
@@ -68,16 +67,15 @@ def test_deployment_without_a_hostname_field_persists_a_null_hostname(db_session
 
 
 def test_updating_onto_a_hostname_less_template_persists_null(db_session):
-    user, template, ptv_id = _template_without_hostname(db_session)
+    user, template = _template_without_hostname(db_session)
     created = deployments.create_deployment(
         db_session,
         payload=deployments.DeploymentCreate(
             user_id=user.id,
             desired_template_id=template.id,
             user_values_json={"replicas": 1},
-            plan_template_id=ptv_id,
         ),
-    ).deployment
+    )
 
     # Updating requires a settled deployment: creation leaves it provisioning
     # with an open reconcile job, and only one open job per deployment is

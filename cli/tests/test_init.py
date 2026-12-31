@@ -43,11 +43,10 @@ OTHER_PRODUCTS = [
     {"id": 2, "slug": "nextcloud", "name": "Nextcloud"},
     {"id": 1, "slug": None, "name": "Hello World"},
 ]
-FREE_PLAN = {"id": 3, "name": "Free", "template": {"id": 30, "price_cents": 0}}
 
 
 class Platform:
-    """A scripted dev platform: products, plans, terms, handle, hostnames,
+    """A scripted dev platform: products, terms, handle, hostnames,
     deployments, and the creates it receives."""
 
     def __init__(self, *, products=None, verdicts=None, deployments=None, creates=None, tos=True):
@@ -68,8 +67,6 @@ class Platform:
             return json_response(200, ME)
         if path == "/api/products":
             return json_response(200, self.products)
-        if path == "/api/products/12/plans":
-            return json_response(200, [FREE_PLAN])
         if path == "/api/me/tos-acceptance":
             return json_response(
                 200,
@@ -197,7 +194,7 @@ def test_init_creates_the_deployment_and_records_only_the_pointer(
     [body] = scripted.created
     assert body["name"] == "arkanoid"
     assert body["user_values_json"] == {"hostname": "arkanoid"}
-    assert body["plan_template_id"] == 30
+    assert "plan_template_id" not in body
     assert "managed_fields" not in body and "image" not in body["user_values_json"]
     assert saved(in_tmp_dir) == {
         "$schema": DEV_SCHEMA,

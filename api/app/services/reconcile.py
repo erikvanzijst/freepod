@@ -8,7 +8,7 @@ from uuid import UUID
 from sqlmodel import Session
 
 from app.config import get_settings
-from app.models import DeploymentORM, DeploymentReleaseORM, PlanTemplateVersionORM, ProductTemplateVersionORM
+from app.models import DeploymentORM, DeploymentReleaseORM, ProductTemplateVersionORM
 from app.models.core import DeploymentPowerORM
 from app import post_render
 from app.provisioner import Provisioner, provisioner as default_provisioner
@@ -31,7 +31,6 @@ from app.services.errors import IntegrityException
 from app.services.reconcile_constants import (
     DEPLOYMENT_STATUS_DELETED,
     DEPLOYMENT_STATUS_ERROR,
-    DEPLOYMENT_STATUS_PENDING,
     DEPLOYMENT_STATUS_READY,
     POWER_STATE_STOPPED,
 )
@@ -110,13 +109,16 @@ def vars_secret_name(deployment: DeploymentORM, release: DeploymentReleaseORM) -
     return f"{deployment.name}-vars-{release.number}"
 
 
-def plan_values(plan_template: PlanTemplateVersionORM) -> dict:
-    """A plan's `caelus.plan` Helm values."""
-    values: dict = {}
-    if plan_template.storage_bytes:
-        values["storageBytes"] = plan_template.storage_bytes
-        values["storageSize"] = bytes_to_k8s_size(plan_template.storage_bytes)
-    return values
+def disk_limit_values(disk_limit_bytes: int | None) -> dict:
+    """The `caelus.plan` Helm values, a name every published chart version reads.
+
+    Empty without a limit, so the chart sizes its own volume."""
+    if disk_limit_bytes is None:
+        return {}
+    return {
+        "storageBytes": disk_limit_bytes,
+        "storageSize": bytes_to_k8s_size(disk_limit_bytes),
+    }
 
 
 @dataclass(frozen=True)
@@ -347,8 +349,6 @@ class DeploymentReconciler:
 
     @staticmethod
     def _validate_input_state(deployment: DeploymentORM) -> None:
-        if deployment.status == DEPLOYMENT_STATUS_PENDING:
-            raise IntegrityException("Deployment is awaiting payment and cannot be reconciled")
         if not deployment.name:
             raise IntegrityException("Deployment is missing name")
         if not deployment.namespace:
@@ -869,12 +869,11 @@ class DeploymentReconciler:
         """Combine all system-controlled value overrides under the ``caelus`` namespace.
 
         Each contributor returns a ``{"caelus": {...}}`` fragment; they are deep-merged
-        so e.g. ``caelus.plan`` and ``caelus.ingress`` coexist. Returns ``None`` when nothing
-        is contributed (preserving prior behaviour for plan-less, hostname-less releases).
+        so e.g. ``caelus.plan`` and ``caelus.ingress`` coexist.
         """
         overrides: dict = {}
         for part in (
-                cls._build_plan_overrides(deployment),
+                cls._build_disk_limit_overrides(deployment),
                 cls._build_ingress_overrides(deployment),
                 cls._build_owner_overrides(deployment),
                 cls._build_deployment_overrides(deployment),
@@ -1110,14 +1109,7 @@ class DeploymentReconciler:
         return {"caelus": {"ingress": {"enabled": True, "host": host, "tls": tls}}}
 
     @staticmethod
-    def _build_plan_overrides(deployment: DeploymentORM) -> dict | None:
-        """Project plan-level constraints into the caelus.plan Helm values namespace.
-
-        Always injects ``caelus.plan`` when the deployment has a subscription so
-        that chart templates using ``| default`` fail loudly if the key is
-        unexpectedly absent (indicating a reconciler bug). Storage fields are
-        only included when the plan defines a positive storage quota.
-        """
-        if not deployment.subscription or not deployment.subscription.plan_template:
-            return None
-        return {"caelus": {"plan": plan_values(deployment.subscription.plan_template)}}
+    def _build_disk_limit_overrides(deployment: DeploymentORM) -> dict:
+        """Project the disk limit into the ``caelus.plan`` namespace, which is always
+        present: a chart template fails on a missing one."""
+        return {"caelus": {"plan": disk_limit_values(deployment.disk_limit_bytes)}}

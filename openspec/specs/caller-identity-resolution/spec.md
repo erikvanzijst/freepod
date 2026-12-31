@@ -95,8 +95,8 @@ MUST NOT be extended to unverified addresses.
 
 When a request resolves by subject to a record whose stored email differs from the one the
 request presents, the platform MUST update the record's email to the presented value. It
-MUST NOT create a second record, and MUST NOT leave the caller's deployments, keys,
-acceptances or subscription behind on the record it resolved to.
+MUST NOT create a second record, and MUST NOT leave the caller's deployments, keys
+or acceptances behind on the record it resolved to.
 
 An address change is the failure this capability exists to prevent: everything a user owns
 hangs off the record, and a record they can no longer reach is indistinguishable to them

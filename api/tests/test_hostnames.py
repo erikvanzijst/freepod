@@ -26,7 +26,7 @@ from sqlmodel import select
 from starlette.testclient import TestClient
 
 from tests.conftest import USER_EMAIL, client, db_session, user_client
-from tests.conftest import create_free_plan_template, create_user, make_deployment_with_release
+from tests.conftest import create_user, make_deployment_with_release
 
 
 def _settings(**overrides) -> CaelusSettings:
@@ -744,14 +744,12 @@ class TestHostnameCheckEndpoint:
         template_id = template.json()["id"]
         # Make it the canonical template
         client.put(f"/api/products/{product_id}", json={"template_id": template_id})
-        ptv_id = create_free_plan_template(db_session, product_id)
         user_id = create_user(client, "hn-test@example.com")["id"]
         client.post(
             f"/api/users/{user_id}/deployments",
             json={
                 "desired_template_id": template_id,
                 "user_values_json": {"host": "occupied.example.com"},
-                "plan_template_id": ptv_id,
             },
         )
         resp = client.get("/api/hostnames/occupied.example.com")
@@ -1037,7 +1035,6 @@ class TestServerSideEnforcement:
         template_id = template.json()["id"]
         # Make it the canonical template
         client.put(f"/api/products/{product_id}", json={"template_id": template_id})
-        ptv_id = create_free_plan_template(db_session, product_id)
         user_id = create_user(client, "enforce@example.com")["id"]
 
         resp = client.post(
@@ -1045,7 +1042,6 @@ class TestServerSideEnforcement:
             json={
                 "desired_template_id": template_id,
                 "user_values_json": {"host": "reserved.example.com"},
-                "plan_template_id": ptv_id,
             },
         )
         assert resp.status_code == 409
@@ -1069,7 +1065,6 @@ class TestServerSideEnforcement:
         template_id = template.json()["id"]
         # Make it the canonical template
         client.put(f"/api/products/{product_id}", json={"template_id": template_id})
-        ptv_id = create_free_plan_template(db_session, product_id)
         user_id = create_user(client, "enforce-inuse@example.com")["id"]
 
         # First deployment succeeds
@@ -1078,7 +1073,6 @@ class TestServerSideEnforcement:
             json={
                 "desired_template_id": template_id,
                 "user_values_json": {"host": "taken.enforce.example.com"},
-                "plan_template_id": ptv_id,
             },
         )
         assert resp1.status_code == 201
@@ -1090,7 +1084,6 @@ class TestServerSideEnforcement:
             json={
                 "desired_template_id": template_id,
                 "user_values_json": {"host": "taken.enforce.example.com"},
-                "plan_template_id": ptv_id,
             },
         )
         assert resp2.status_code == 409
@@ -1115,7 +1108,6 @@ class TestServerSideEnforcement:
         template_id = template.json()["id"]
         # Make it the canonical template
         client.put(f"/api/products/{product_id}", json={"template_id": template_id})
-        ptv_id = create_free_plan_template(db_session, product_id)
         user_id = create_user(client, "enforce-nohost@example.com")["id"]
 
         resp = client.post(
@@ -1123,7 +1115,6 @@ class TestServerSideEnforcement:
             json={
                 "desired_template_id": template_id,
                 "user_values_json": {"message": "hello"},
-                "plan_template_id": ptv_id,
             },
         )
         assert resp.status_code == 201
@@ -1150,11 +1141,10 @@ class TestServerSideEnforcement:
         )
         user_id = create_user(client, "enforce-update@example.com")["id"]
 
-        ptv_id = create_free_plan_template(db_session, product_id)
 
         dep = client.post(
             f"/api/users/{user_id}/deployments",
-            json={"desired_template_id": tmpl1.json()["id"], "user_values_json": {"host": "same.example.com"}, "plan_template_id": ptv_id},
+            json={"desired_template_id": tmpl1.json()["id"], "user_values_json": {"host": "same.example.com"}},
         )
         assert dep.status_code == 201
         dep_id = dep.json()["deployment"]["id"]

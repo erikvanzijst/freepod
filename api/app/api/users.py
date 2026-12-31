@@ -12,7 +12,6 @@ from app.deps import (
     acts_as_admin,
     caller_delegate,
     get_current_user,
-    get_payment_provider,
     require_admin,
     require_in_selection,
     require_self,
@@ -45,8 +44,6 @@ from app.services import log_stream
 from app.services import deployments as deployment_service, users as user_service
 from app.services import power as power_service
 from app.services.loki import LokiException, LokiQueryClient
-from app.services.mollie import PaymentProvider
-from app.util import amend_url
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -335,12 +332,9 @@ def get_user(
     response_model=DeploymentCreateResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Create a deployment for a user",
-    response_description=(
-        "Envelope with the newly created deployment and, for paid plans, a "
-        "`checkout_url` the client must redirect the user to."
-    ),
+    response_description="Envelope with the newly created deployment.",
     responses={
-        400: {"description": "`user_values_json` fails validation against the template schema, the plan template is invalid, or (code `image_not_retained`) the values carry an image that is no longer retained."},
+        400: {"description": "`user_values_json` fails validation against the template schema, or (code `image_not_retained`) the values carry an image that is no longer retained."},
         403: {"description": "Caller may only create deployments for their own account."},
         404: {"description": "The user or desired template does not exist."},
         409: {"description": "The desired template is not the product's current version, the chosen hostname or (code `name_in_use`) name is already in use, an operation is already in progress, or a duplicate deployment exists."},
@@ -352,12 +346,11 @@ def create_deployment(
     payload: DeploymentCreate = ...,
     current_user: UserORM = Depends(require_self),
     session: Session = Depends(get_session),
-    payment_provider: PaymentProvider | None = Depends(get_payment_provider),
 ) -> DeploymentCreateResponse:
     """Provision a new deployment (product instance) for ``user_id``.
 
-    Depending on the plan, provisioning either starts immediately (free plans)
-    or begins once payment succeeds (paid plans).
+    The deployment is created in the `provisioning` state, and provisioning
+    begins immediately.
 
     ## Authorization
     You may only create deployments for your own account (`user_id` must be your
@@ -369,8 +362,6 @@ def create_deployment(
       onto `payload.user_id`, **overriding** whatever the request body carried.
     - **payload.desired_template_id** — the product template version the request
       was built against. Must be the product's current template version.
-    - **payload.plan_template_id** — the selected plan template version; must
-      belong to the same product. Determines pricing.
     - **payload.user_values_json** — user-supplied configuration, validated
       against the template's `values_schema_json`. The field titled `hostname`
       (case-insensitive), if present, is normalized to lowercase and used as the
@@ -381,21 +372,10 @@ def create_deployment(
       its product, suffixed ` 2`, ` 3`... while that is taken.
     - **payload.managed_fields** — the top-level keys a project file manages.
 
-    ## Behavior
-    - A name already in use is refused before any subscription or checkout is
-      created.
-    - **Free plan** (`price_cents == 0`, or when payment is not enabled): the
-      deployment is created in the `provisioning` state, provisioning begins
-      immediately, and `checkout_url` is `null`.
-    - **Paid plan** (`price_cents > 0` and payment is enabled): the deployment
-      is created in the `pending` state and the response `checkout_url` points
-      at the payment page; provisioning begins once payment succeeds.
-
     ## Errors
     - **400 Bad Request** — the owner has not accepted the current Terms of
-      Service (detail `Terms of Service must be accepted before deploying`), a
-      var fails validation, or the plan template is
-      invalid. Code `image_not_retained` — the values carry one of the owner's
+      Service (detail `Terms of Service must be accepted before deploying`), or
+      a var fails validation. Code `image_not_retained` — the values carry one of the owner's
       images that is no longer retained; rebuild to deploy it. Codes
       `invalid_name`, `invalid_description`, `invalid_icon` and
       `invalid_managed_fields` — that identity field is refused.
@@ -410,16 +390,12 @@ def create_deployment(
       name.
     """
     payload.user_id = user_id
-    result = deployment_service.create_deployment(
+    deployment = deployment_service.create_deployment(
         session,
         payload=payload,
-        payment_provider=payment_provider,
         delegate_id=caller_delegate(request),
     )
-    return DeploymentCreateResponse(
-        deployment=result.deployment,
-        checkout_url=result.checkout_url,
-    )
+    return DeploymentCreateResponse(deployment=deployment)
 
 
 @router.get(
@@ -595,8 +571,8 @@ def get_deployment_database(
 
     ## Behavior
     The response carries the pooler `host` and `port`, the `database` and `role`
-    names, the `password`, the `quota_state`, the `allowance_bytes` its plan
-    grants, and the `size_bytes` last measured with the `measured_at` time of
+    names, the `password`, the `quota_state`, the `allowance_bytes` it
+    may grow to, and the `size_bytes` last measured with the `measured_at` time of
     that measurement. `size_bytes` and `measured_at` are null on a database that
     has never been measured, which is not the same as one measured at zero.
     Usage is measured on the housekeeping sweep, never at request time, so the

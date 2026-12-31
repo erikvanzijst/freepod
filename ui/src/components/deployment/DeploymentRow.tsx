@@ -32,7 +32,6 @@ export function DeploymentRow({ deployment, userId, deletePending, onEdit, onDel
   const [confirmStop, setConfirmStop] = useState(false)
 
   const facts = [
-    { label: 'Plan', value: view.planLine },
     { label: 'Version', value: view.version },
     { label: 'Added', value: view.since },
   ].filter((f) => f.value)
@@ -66,7 +65,6 @@ export function DeploymentRow({ deployment, userId, deletePending, onEdit, onDel
             <Typography noWrap sx={{ fontSize: 14, color: fg.faint }}>{view.address}</Typography>
           </Box>
           <Box sx={{ display: { xs: 'none', md: 'block' }, textAlign: 'right' }}>
-            <Typography sx={{ fontSize: 14, color: fg.muted, whiteSpace: 'nowrap' }}>{view.planLine}</Typography>
             {view.versionLabel && <Typography sx={{ fontSize: 13, color: fg.faint, whiteSpace: 'nowrap' }}>{view.versionLabel}</Typography>}
           </Box>
           <ExpandMoreRounded sx={{ color: fg.faint, transition: 'transform 0.2s', transform: open ? 'rotate(180deg)' : 'none' }} />

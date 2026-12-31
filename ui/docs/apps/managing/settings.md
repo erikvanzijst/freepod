@@ -22,5 +22,3 @@ An app deployed with the [`freepod` client](/docs/developers) can keep settings 
 To change one on the dashboard anyway, select **Take over** next to it and confirm. The setting keeps its value and becomes editable. If the file still holds it, the next `freepod apply` or `freepod deploy` puts the file's value back and manages it again; remove it from `.freepod.json` to keep the dashboard's.
 
 **Docs** on the app's row opens its product guide.
-
-The plan cannot be changed from the dashboard. To change it, contact [support@freepod.eu](mailto:support@freepod.eu).

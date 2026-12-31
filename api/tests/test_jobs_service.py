@@ -11,7 +11,7 @@ from app.models import DeploymentReconcileJobORM, ProductORM
 from app.services import deployments, products, templates, users
 from app.services.jobs import JobService
 from app.services.errors import DeploymentInProgressException, NotFoundException
-from tests.conftest import create_free_plan_template, make_accepted_user
+from tests.conftest import make_accepted_user
 
 
 def _seed_deployment(db_session, *, token: str = "jobs"):
@@ -37,16 +37,14 @@ def _seed_deployment(db_session, *, token: str = "jobs"):
     product_orm.template_id = template.id
     db_session.add(product_orm)
     db_session.commit()
-    ptv_id = create_free_plan_template(db_session, product.id)
     deployment = deployments.create_deployment(
         db_session,
         payload=deployments.DeploymentCreate(
             user_id=user.id,
             desired_template_id=template.id,
             user_values_json={"domain": f"{token}.example.test"},
-            plan_template_id=ptv_id,
         ),
-    ).deployment
+    )
     return deployment.id
 
 
@@ -434,7 +432,6 @@ def _seed_deployments_on_engine(engine, *, count: int) -> None:
         # One queued "create" job per deployment: `uq_open_reconcile_job_per_
         # deployment` permits only one open job at a time, so N claimable jobs
         # means N deployments, not N jobs on one.
-        plan_template_id = create_free_plan_template(session, product.id)
         for n in range(count):
             deployments.create_deployment(
                 session,
@@ -442,7 +439,6 @@ def _seed_deployments_on_engine(engine, *, count: int) -> None:
                     user_id=user.id,
                     desired_template_id=template.id,
                     user_values_json={"domain": f"par-{token}-{n}.example.test"},
-                    plan_template_id=plan_template_id,
                 ),
             )
 

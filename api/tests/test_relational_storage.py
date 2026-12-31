@@ -17,14 +17,10 @@ from sqlmodel import Session, select
 
 from app.config import CaelusSettings
 from app.models import (
-    BillingInterval,
     DeploymentDatabaseORM,
     NotificationORM,
-    PlanORM,
-    PlanTemplateVersionORM,
     ProductORM,
     ProductTemplateVersionORM,
-    SubscriptionORM,
     UserORM,
 )
 from app.models.core import _utcnow
@@ -98,34 +94,14 @@ def _deployment(session, *, database_bytes: int | None = 100 * MEGABYTE, enabled
     session.add(template)
     session.commit()
 
-    plan = PlanORM(name=f"plan-{token}", product_id=product.id, created_at=_utcnow())
-    session.add(plan)
-    session.flush()
-    ptv = PlanTemplateVersionORM(
-        plan_id=plan.id,
-        price_cents=0,
-        billing_interval=BillingInterval.MONTHLY,
-        storage_bytes=0,
-        database_bytes=database_bytes,
-        created_at=_utcnow(),
-    )
-    session.add(ptv)
-    session.flush()
-    plan.template_id = ptv.id
-    subscription = SubscriptionORM(
-        plan_template_id=ptv.id, user_id=user.id, created_at=_utcnow()
-    )
-    session.add(subscription)
-    session.commit()
-
     deployment = make_deployment_with_release(
         session,
         user_id=user.id,
         desired_template_id=template.id,
-        subscription_id=subscription.id,
         hostname=f"{token}.example.test",
         name=f"app-{token}",
         namespace=f"ns-{token}",
+        database_limit_bytes=database_bytes,
     )
     session.commit()
     session.refresh(deployment)
@@ -189,15 +165,11 @@ def test_names_are_the_deployment_uuid_and_need_no_quoting(session, tenant_db):
     assert tenant_db.role_exists(name)
 
 
-def test_a_plan_without_an_allowance_provisions_nothing(session, tenant_db, settings):
-    for database_bytes in (None, 0, -1):
-        deployment = _deployment(session, database_bytes=database_bytes)
-        with pytest.raises(IntegrityException) as exc:
-            rs.ensure_database(session, deployment, tenant_db=tenant_db, settings=settings)
-        assert "allowance" in str(exc.value)
-        # Fail-closed means fail *before* creating anything.
-        assert not tenant_db.role_exists(rs.role_name(deployment))
-        assert rs.get_record(session, deployment) is None
+def test_the_allowance_is_the_deployments_limit_or_the_platform_default(session, settings):
+    assert rs.resolve_quota_bytes(_deployment(session), settings) == 100 * MEGABYTE
+    # Never an unlimited database.
+    unlimited = _deployment(session, database_bytes=None)
+    assert rs.resolve_quota_bytes(unlimited, settings) == 1000 * MEGABYTE
 
 
 def test_an_unreachable_cluster_fails_closed(session, settings):

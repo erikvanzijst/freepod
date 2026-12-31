@@ -1,5 +1,5 @@
 /**
- * The shape of an app page: the product and its plans, its store listing
+ * The shape of an app page: the product, its store listing
  * (`GET /products/{id}/listing`) and its releases, all from the API.
  */
 
@@ -19,14 +19,6 @@ export interface ListingLink {
   label: string
   href: string
   kind: 'website' | 'docs' | 'source' | 'releases' | 'ios' | 'android'
-}
-
-export interface ListingPlan {
-  id: number
-  name: string
-  priceCents: number
-  /** Markdown; its first line doubles as the plan's one-line summary. */
-  description: string
 }
 
 export interface ListingFeature {
@@ -63,17 +55,4 @@ export interface AppListing {
   /** Newest first. */
   releases: Release[]
   links: ListingLink[]
-  plans: ListingPlan[]
-}
-
-/** Cheapest paid plan, the "from" price shown beside the install button. */
-export function fromPriceCents(listing: AppListing): number {
-  const paid = listing.plans.map((p) => p.priceCents).filter((c) => c > 0)
-  return paid.length ? Math.min(...paid) : 0
-}
-
-/** The plan preselected on the page: the cheapest paid one, else the first. */
-export function defaultPlanIndex(listing: AppListing): number {
-  const from = fromPriceCents(listing)
-  return Math.max(0, listing.plans.findIndex((p) => p.priceCents === from))
 }

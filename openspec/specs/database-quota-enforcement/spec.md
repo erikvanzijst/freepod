@@ -1,4 +1,4 @@
-# plan-database-enforcement Specification
+# database-quota-enforcement Specification
 
 ## Purpose
 The per-deployment database size allowance, the quota state machine that enforces it,
@@ -7,26 +7,26 @@ exact rather than advisory.
 
 ## Requirements
 
-### Requirement: The database allowance comes from the plan and is resolved fail-closed
-The allowance SHALL be read from the deployment's subscription plan template
-`database_bytes` field. A relational-storage deployment whose plan declares no positive
-allowance SHALL fail to provision.
+### Requirement: The database allowance is the deployment's limit
+The allowance SHALL be the deployment's `database_limit_bytes`, or the platform default where
+it records none, as deployment-storage-limits defines. A database SHALL always have an
+allowance.
 
-#### Scenario: Allowance is resolved from the plan
-- **WHEN** a relational-storage deployment is provisioned
-- **THEN** its allowance is the plan template's `database_bytes` value
+#### Scenario: Allowance is the recorded limit
+- **WHEN** a relational-storage deployment that records a `database_limit_bytes` is provisioned
+- **THEN** that is its allowance
 
-#### Scenario: Plan declares no allowance
-- **WHEN** the plan template declares no positive `database_bytes`
-- **THEN** provisioning fails rather than creating an unbounded database
+#### Scenario: No recorded limit
+- **WHEN** a relational-storage deployment records no `database_limit_bytes`
+- **THEN** its allowance is the platform default
 
 #### Scenario: Allowance is distinct from object storage
-- **WHEN** a plan declares both an object-storage allowance and a database allowance
-- **THEN** each bounds only its own subsystem
+- **WHEN** a deployment has both a bucket and a database
+- **THEN** each limit bounds only its own subsystem
 
 ### Requirement: Quota state is measured against logical database size
 The system SHALL measure a deployment's usage as the logical size of its PostgreSQL
-database and compare it against the plan allowance to derive a quota state of `ok`,
+database and compare it against its allowance to derive a quota state of `ok`,
 `warned`, `readonly` or `blocked`.
 
 #### Scenario: Usage below the warning threshold
@@ -53,7 +53,7 @@ read-only mode at 100%, and refuse the role's login at 150%.
 #### Scenario: Read-only at 100%
 - **WHEN** a database reaches its allowance
 - **THEN** it is placed in read-only mode
-- **AND** the owner is notified that the database is read-only and that the exit is support or a higher plan
+- **AND** the owner is notified that the database is read-only and that the exit is to free up space or contact support
 - **AND** the quota state becomes `readonly`
 
 #### Scenario: Login refused at 150%

@@ -4,9 +4,8 @@ The suite's database is built by the real migration chain, so any drift
 between the chain and `SQLModel.metadata` shows up as confusing failures in
 unrelated tests. This asserts on the drift directly instead.
 
-It exists because two columns had drifted unnoticed for a long time:
-`deployment.hostname` and `deployment.subscription_id` were NOT NULL in the
-chain and nullable in the models. Nothing caught it while the test schema came
+It exists because `deployment.hostname` had drifted unnoticed for a long time:
+it was NOT NULL in the chain and nullable in the models. Nothing caught it while the test schema came
 from `create_all` -- the models were, by construction, always right about a
 schema they themselves had built.
 """

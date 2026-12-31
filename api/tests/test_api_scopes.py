@@ -17,7 +17,6 @@ from app.scopes import DECLARATION, KNOWN, Scopes, refusal, requires
 from tests.conftest import (
     CURRENT_TOS_VERSION,
     auth_header,
-    create_free_plan_template,
     handle_for,
     make_deployment_with_release,
     subject_for,
@@ -429,7 +428,6 @@ def test_deploying_with_the_write_scope(api, owners_deployment, db_session):
         f"/api/users/{owner.id}/deployments",
         json={
             "desired_template_id": template.id,
-            "plan_template_id": create_free_plan_template(db_session, template.product_id),
             "user_values_json": {"user": {"host": "scoped.example.com"}},
         },
         headers=scoped(OWNER, "deployments:write"),

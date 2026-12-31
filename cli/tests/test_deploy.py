@@ -16,7 +16,6 @@ from freepod.deploy import (
     follow_rollout,
     preflight,
     release,
-    select_free_plan,
     wait_until_settled,
 )
 
@@ -63,15 +62,6 @@ def product(**kwargs):
         "name": "Custom user app",
         "template": kwargs.pop("template", template()),
         **kwargs,
-    }
-
-
-def plan(id=9, name="Free", price_cents=0, template_id=11):
-    return {
-        "id": id,
-        "name": name,
-        "product_id": 12,
-        "template": {"id": template_id, "plan_id": id, "price_cents": price_cents},
     }
 
 
@@ -139,7 +129,6 @@ class Platform:
         *,
         user_id=7,
         catalog=None,
-        plans=None,
         reads=None,
         deployment_missing=False,
         create=None,
@@ -154,7 +143,6 @@ class Platform:
         hostname_reason=None,
         image=IMAGE,
         build_status="succeeded",
-        checkout_url=None,
         tos_version=TOS_VERSION,
         tos_current=TOS_VERSION,
         tos_post_status=200,
@@ -162,7 +150,6 @@ class Platform:
     ):
         self.user_id = user_id
         self.catalog = [product()] if catalog is None else catalog
-        self.plans = [plan()] if plans is None else plans
         self.reads = list(reads) if reads else [deployment()]
         self.deployment_missing = deployment_missing
         self.create = create
@@ -177,7 +164,6 @@ class Platform:
         self.hostname_reason = hostname_reason
         self.image = image
         self.build_status = build_status
-        self.checkout_url = checkout_url
         # Accepted by default: the terms are a first-deploy precondition, not
         # the subject of most of these tests.
         self.tos_version = tos_version
@@ -224,8 +210,6 @@ class Platform:
         if path == "/api/products":
             return json_response(200, self.catalog)
 
-        if re.fullmatch(r"/api/products/\d+/plans", path):
-            return json_response(200, self.plans)
 
         if path == "/api/me/handle":
             return json_response(200, self.handle)
@@ -248,7 +232,7 @@ class Platform:
             record = self.create or deployment(status="provisioning", generation=1)
             return json_response(
                 self.create_status,
-                {"deployment": record, "checkout_url": self.checkout_url},
+                {"deployment": record},
             )
 
         if re.fullmatch(r"/api/users/\d+/deployments/[^/]+", path):
@@ -357,7 +341,7 @@ def run(make_api, platform, tmp_path, **kwargs):
 
 
 def test_preflight_reads_the_credential_before_the_public_reads(make_api, tmp_path):
-    """`/api/me` first: products, plans, and hostnames are answered
+    """`/api/me` first: products and hostnames are answered
     anonymously however bad the credential is (design D15)."""
     platform = Platform(reads=[deployment()])
     project_at(tmp_path, pointer={"id": deployment()["id"], "name": "custom-d8dtx4"})
@@ -516,45 +500,6 @@ def test_a_deploy_to_another_environment_names_init_force(make_api, tmp_path):
     assert "freepod init --force" in message
     # Nothing was read from the platform: the file already answers.
     assert platform.calls == []
-
-
-# --------------------------------------------------------------------------
-# Plans (task 10.5)
-# --------------------------------------------------------------------------
-
-
-def test_the_first_free_plan_is_selected(make_api):
-    platform = Platform(
-        plans=[
-            plan(id=1, name="Starter", price_cents=250, template_id=21),
-            plan(id=2, name="Free", price_cents=0, template_id=22),
-            plan(id=3, name="Also free", price_cents=0, template_id=23),
-        ]
-    )
-    api, _, _ = make_api(platform)
-
-    assert select_free_plan(api, product())["template"]["id"] == 22
-
-
-def test_an_instance_with_no_free_plan_is_refused(make_api):
-    platform = Platform(plans=[plan(name="Pro", price_cents=900)])
-    api, _, _ = make_api(platform)
-
-    with pytest.raises(FreepodError) as raised:
-        select_free_plan(api, product())
-
-    assert "no free plan" in str(raised.value)
-    assert "Pro" in str(raised.value)
-
-
-def test_a_product_with_no_plans_at_all_is_reported_as_a_platform_problem(make_api):
-    platform = Platform(plans=[])
-    api, _, _ = make_api(platform)
-
-    with pytest.raises(FreepodError) as raised:
-        select_free_plan(api, product())
-
-    assert "publishes no plans" in str(raised.value)
 
 
 # --------------------------------------------------------------------------

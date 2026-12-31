@@ -43,7 +43,6 @@ const bare: AppListing = {
   features: [],
   releases: [],
   links: [],
-  plans: [{ id: 1, name: 'Free', priceCents: 0, description: '' }],
 }
 
 const full: AppListing = {
@@ -70,10 +69,6 @@ const full: AppListing = {
   features: [{ title: 'Automatic backup', body: 'Your phone uploads new photos.', icon: 'sync' }],
   releases: [{ version: '3.3.1', availableAt: '2026-09-01T10:00:00Z', notes: 'Sharing got better.' }],
   links: [{ label: 'Website', href: 'https://immich.app', kind: 'website' }],
-  plans: [
-    { id: 1, name: 'Free', priceCents: 0, description: '' },
-    { id: 2, name: 'Starter', priceCents: 500, description: '* **50GB storage**' },
-  ],
 }
 
 describe('AppListingView', () => {
@@ -103,11 +98,12 @@ describe('AppListingView', () => {
     expect(sources).not.toContain('/api/static/screenshots/b.webp')
   })
 
-  it('omits every empty section for an app with only a name and plans', () => {
+  it('omits every empty section for an app with only a name', () => {
     renderListing(bare)
 
     expect(screen.getByRole('heading', { level: 1, name: 'Lemmy' })).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: /Install/ }).length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Free').length).toBeGreaterThan(0)
     expect(screen.queryByText(/About Lemmy/)).toBeNull()
     expect(screen.queryByText(/What.s new/i)).toBeNull()
     expect(screen.queryByRole('button', { name: /Open screenshot/ })).toBeNull()

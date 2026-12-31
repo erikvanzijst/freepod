@@ -29,6 +29,7 @@ from sqlalchemy import (
 from app.config import get_settings, get_static_url_base
 from app.services.reconcile_constants import (
     DEPLOYMENT_STATUS_DELETED,
+    DEPLOYMENT_STATUS_PROVISIONING,
     POWER_REASONS,
     POWER_STATE_RUNNING,
     POWER_STATE_STOPPED,
@@ -76,7 +77,6 @@ class UserORM(UserBase, table=True):
     # (caller-identity-resolution). NULL until the edge first presents one.
     display_name: Optional[str] = Field(default=None, nullable=True)
     is_admin: bool = Field(default=False, nullable=False)
-    mollie_customer_id: Optional[str] = Field(default=None)
     # Terms of Service acceptance is a user-level fact recorded once, not per
     # deployment. Both are NULL until the user's first deployment records
     # consent. `tos_accepted_version` is the accepted ToS effective date
@@ -87,10 +87,6 @@ class UserORM(UserBase, table=True):
     handle: Optional[str] = Field(default=None, nullable=True)
     created_at: datetime = Field(default_factory=_utcnow, nullable=False)
     deployments: list["DeploymentORM"] = Relationship(back_populates="user")
-    subscriptions: list["SubscriptionORM"] = Relationship(
-        back_populates="user",
-        sa_relationship_kwargs={"foreign_keys": "SubscriptionORM.user_id"},
-    )
     deleted_at: Optional[datetime] = Field(default=None)
 
 
@@ -320,10 +316,6 @@ class ProductORM(ProductBase, table=True):
     templates: list["ProductTemplateVersionORM"] = Relationship(
         back_populates="product",
         sa_relationship_kwargs={"foreign_keys": "ProductTemplateVersionORM.product_id"},
-    )
-    plans: list["PlanORM"] = Relationship(
-        back_populates="product",
-        sa_relationship_kwargs={"foreign_keys": "PlanORM.product_id"},
     )
     deleted_at: Optional[datetime] = Field(default=None)
 
@@ -626,6 +618,9 @@ class DeploymentORM(DeploymentBase, table=True):
             unique=True,
             postgresql_where=Column("status") != DEPLOYMENT_STATUS_DELETED,
         ),
+        CheckConstraint("disk_limit_bytes > 0", name="ck_deployment_disk_limit_bytes"),
+        CheckConstraint("database_limit_bytes > 0", name="ck_deployment_database_limit_bytes"),
+        CheckConstraint("object_limit_bytes > 0", name="ck_deployment_object_limit_bytes"),
     )
 
     id: UUID = Field(default_factory=uuid4, sa_column=Column(Uuid, primary_key=True))
@@ -773,7 +768,7 @@ class DeploymentORM(DeploymentBase, table=True):
     )
     # Set at create, never through the API (openspec deployment-storage-class D1).
     storage_class: Optional[str] = Field(default=None, nullable=True)
-    status: str = Field(default="pending", nullable=False, index=True)
+    status: str = Field(default=DEPLOYMENT_STATUS_PROVISIONING, nullable=False, index=True)
     generation: int = Field(default=1, nullable=False)
     last_error: Optional[str] = Field(default=None, sa_column=Column(Text(), nullable=True))
     last_reconcile_at: Optional[datetime] = Field(default=None)
@@ -787,20 +782,18 @@ class DeploymentORM(DeploymentBase, table=True):
     applied_template: Optional[ProductTemplateVersionORM] = Relationship(
         sa_relationship_kwargs={"foreign_keys": "DeploymentORM.applied_template_id", "lazy": "joined"}
     )
-    # NOT NULL since the pricing/billing revision: every deployment is billed
-    # through a subscription. The model said Optional for a long time, which
-    # only ever described the old test schema, never the real one.
-    subscription_id: int = Field(
-        sa_column=Column(
-            Integer,
-            ForeignKey("subscription.id"),
-            nullable=False,
-            index=True,
-        ),
+    # ── Storage limits ────────────────────────────────────────────────────
+    #
+    # What the deployment may store. Null for the database and the objects is
+    # the platform's default; null for the disk leaves the size to the chart.
+    disk_limit_bytes: Optional[int] = Field(
+        default=None, sa_column=Column(BigInteger, nullable=True)
     )
-    subscription: Optional["SubscriptionORM"] = Relationship(
-        back_populates="deployments",
-        sa_relationship_kwargs={"foreign_keys": "DeploymentORM.subscription_id", "lazy": "joined"},
+    database_limit_bytes: Optional[int] = Field(
+        default=None, sa_column=Column(BigInteger, nullable=True)
+    )
+    object_limit_bytes: Optional[int] = Field(
+        default=None, sa_column=Column(BigInteger, nullable=True)
     )
 
     @property
@@ -812,12 +805,6 @@ class DeploymentORM(DeploymentBase, table=True):
             applied=applied.state if applied is not None else POWER_STATE_RUNNING,
             reason=desired.reason if desired is not None and desired.state == POWER_STATE_STOPPED else None,
         )
-
-    def payment_description(self) -> str:
-        """The description used for Mollie payments MUST be unique per customer. So if a user has
-        multiple instances of the same product, we need to include the instance ID in the description.
-        """
-        return f"{self.subscription.plan_template.plan.product.name} -- {self.subscription.plan_template.plan.name} (instance {self.id})"
 
 
 _BUILD_ID_FIELD_DESCRIPTION = (
@@ -861,7 +848,6 @@ _MANAGED_FIELDS_DESCRIPTION = (
 
 class DeploymentCreate(DeploymentBase):
     model_config = ConfigDict(extra="forbid")
-    plan_template_id: int
     user_values_json: dict[str, Any] = Field(default=dict())
     user_id: Optional[int] = None
     build_id: Optional[UUID] = Field(
@@ -927,8 +913,6 @@ class DeploymentRead(DeploymentBase):
     desired_template: ProductTemplateVersionRead
     applied_template: Optional[ProductTemplateVersionRead]
     applied_release: Optional["DeploymentReleaseRead"] = None
-    subscription_id: Optional[int] = None
-    subscription: Optional["SubscriptionRead"] = None
     # The owner's name (`display_name`), never the release name.
     name: str
     # The deployment's own; null where the product's applies.
@@ -936,7 +920,7 @@ class DeploymentRead(DeploymentBase):
     icon_url: Optional[str] = None
     managed_fields: list[str] = Field(default_factory=list)
     namespace: str
-    status: str = Field(default="pending")
+    status: str
     generation: int = Field(default=1)
     last_error: Optional[str] = None
     last_reconcile_at: Optional[datetime] = None
@@ -1063,7 +1047,6 @@ class DeploymentBucketRead(SQLModel):
 class DeploymentCreateResponse(SQLModel):
     """Envelope returned by the deployment creation endpoint only."""
     deployment: DeploymentRead
-    checkout_url: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -1169,8 +1152,7 @@ class DeploymentReleaseORM(DeploymentReleaseBase, table=True):
         """Derive the release's status from the three outcome columns.
 
         A release that has been created but not yet applied is QUEUED rather
-        than missing or erroneous -- which is the state of every deployment
-        awaiting payment.
+        than missing or erroneous.
 
         IN_FLIGHT becomes ABANDONED once work has been in flight for longer
         than the reconcile job lease, because past that point another worker

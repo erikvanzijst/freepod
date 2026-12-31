@@ -105,8 +105,8 @@ Spec: [edit-deployment-frontend](../openspec/specs/edit-deployment-frontend/spec
 
 ## Admin (`/admin`)
 
-The administrative surface: a section nav over four panels — **Products**,
-**Deployments**, **Users**, and **Plans**. Products are managed in a detail
+The administrative surface: a section nav over three panels — **Products**,
+**Deployments** and **Users**. Products are managed in a detail
 panel whose template versions are tabbed, each tab a read-only viewer with a
 live schema preview and a make-canonical action. Deployments is a sortable
 table of every non-deleted deployment backed by a dedicated admin endpoint; a

@@ -20,7 +20,6 @@ from app.api import (
     deployments,
     hostnames,
     oauth,
-    plans,
     registry,
     releases,
     ssh,
@@ -28,9 +27,7 @@ from app.api import (
     git,
     unsubscribe,
     usage,
-    subscriptions,
     vars,
-    webhooks,
 )
 from app.api.util import register_exception_handlers
 from app.db import get_session
@@ -111,9 +108,6 @@ app.include_router(deployments.router, prefix="/api")
 app.include_router(releases.router, prefix="/api")
 app.include_router(products.router, prefix="/api")
 app.include_router(hostnames.router, prefix="/api")
-app.include_router(plans.router, prefix="/api")
-app.include_router(subscriptions.router, prefix="/api")
-app.include_router(webhooks.router, prefix="/api")
 app.include_router(artifacts.router, prefix="/api")
 app.include_router(builds.router, prefix="/api")
 app.include_router(vars.router, prefix="/api")

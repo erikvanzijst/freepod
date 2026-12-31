@@ -21,12 +21,8 @@ from sqlmodel import select
 
 from app.config import get_settings
 from app.models import (
-    BillingInterval,
-    PlanORM,
-    PlanTemplateVersionORM,
     ProductORM,
     ProductTemplateVersionORM,
-    SubscriptionORM,
     UserORM,
 )
 from app.models.core import _utcnow
@@ -132,28 +128,10 @@ def _deployment(session, *, user_id: int, enabled: bool = True):
     session.add(template)
     session.commit()
 
-    plan = PlanORM(name=f"obj-plan-{token}", product_id=product.id, created_at=_utcnow())
-    session.add(plan)
-    session.flush()
-    ptv = PlanTemplateVersionORM(
-        plan_id=plan.id,
-        price_cents=0,
-        billing_interval=BillingInterval.MONTHLY,
-        storage_bytes=GIGABYTE,
-        created_at=_utcnow(),
-    )
-    session.add(ptv)
-    session.flush()
-    plan.template_id = ptv.id
-    subscription = SubscriptionORM(plan_template_id=ptv.id, user_id=user_id, created_at=_utcnow())
-    session.add(subscription)
-    session.commit()
-
     deployment = make_deployment_with_release(
         session,
         user_id=user_id,
         desired_template_id=template.id,
-        subscription_id=subscription.id,
         hostname=f"{token}.example.test",
         name=f"app-{token}",
         namespace=f"ns-{token}",

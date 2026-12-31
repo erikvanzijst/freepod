@@ -6,7 +6,7 @@ title: Get started
 
 # Get started
 
-Freepod runs apps from its catalog, such as photo libraries, file storage and password managers, on hostnames of your own. You choose an app and a plan; Freepod installs, runs and updates it.
+Freepod runs apps from its catalog, such as photo libraries, file storage and password managers, on hostnames of your own. You choose an app; Freepod installs, runs and updates it.
 
 ## 1. Create an account
 
@@ -26,10 +26,9 @@ The handle cannot be changed or released later. **Not now** postpones the choice
 ## 3. Launch an app
 
 1. Under **Available apps** on the dashboard, select an app.
-2. Select a plan.
-3. Fill in the settings. **Hostname** is the app's address, prefilled with the app's name (with a number appended if that is taken). Enter another name, such as `photos`, to use `photos-alice.freepod.app`, or select **Custom domain** to use a domain you own. See [Hostname](managing/hostname.md) and [Custom domain](managing/custom-domain.mdx).
-4. The first time, accept the Terms of Service.
-5. Select **Launch**. For a paid plan, you are sent to a payment page first.
+2. Fill in the settings. **Hostname** is the app's address, prefilled with the app's name (with a number appended if that is taken). Enter another name, such as `photos`, to use `photos-alice.freepod.app`, or select **Custom domain** to use a domain you own. See [Hostname](managing/hostname.md) and [Custom domain](managing/custom-domain.mdx).
+3. The first time, accept the Terms of Service.
+4. Select **Launch**.
 
 The app appears under **Your apps**. Its status changes from **Setting up** to **Running**; this usually takes a few minutes.
 

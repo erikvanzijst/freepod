@@ -150,7 +150,7 @@ parts that matter most here:
 - **Chart contracts.** Product charts also satisfy platform contracts: the SSH
   sidecar include and the `<release>-ssh` Service naming
   (`openspec/specs/ssh-chart-contract/spec.md`), plus the `caelus.*` values the
-  reconciler injects (ingress/TLS, plan sizes). Never remove or rename any of
+  reconciler injects (ingress/TLS, volume sizes). Never remove or rename any of
   these when you edit a chart.
 - **Merging is shipping.** On merge, CI publishes the chart and the API image
   that carries the catalog, and the API applies the catalog on its next restart.

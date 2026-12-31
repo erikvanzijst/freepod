@@ -17,7 +17,6 @@ from tests.conftest import (
     AUTH_HEADER,
     USER_AUTH_HEADER,
     client,
-    create_free_plan_template,
     create_user,
     user_client,
 )
@@ -203,18 +202,13 @@ def test_unlisting_a_public_product_keeps_it_in_the_end_user_list(client):
     assert _end_user_names(client) == ["demo"]
 
 
-def test_unlisted_product_plans_and_templates_read_anonymously(client, db_session):
+def test_unlisted_product_and_templates_read_anonymously(client):
     product = _create_product(client, "dev-only", visibility="unlisted")
     template_id = _add_canonical_template(client, product["id"])
-    create_free_plan_template(db_session, product["id"])
 
     resp = client.get(f"/api/products/{product['id']}", headers=ANONYMOUS)
     assert resp.status_code == 200
     assert resp.json()["template_id"] == template_id
-
-    plans = client.get(f"/api/products/{product['id']}/plans", headers=ANONYMOUS)
-    assert plans.status_code == 200
-    assert [plan["name"] for plan in plans.json()] == ["Free"]
 
     template = client.get(
         f"/api/products/{product['id']}/templates/{template_id}", headers=ANONYMOUS
@@ -232,7 +226,6 @@ def test_regular_user_deploys_an_unlisted_product(user_client, db_session):
     assert resp.status_code == 201, resp.text
     product_id = resp.json()["id"]
     template_id = _add_canonical_template(non_admin, product_id, headers=AUTH_HEADER)
-    ptv_id = create_free_plan_template(db_session, product_id)
     user_id = non_admin.get("/api/me", headers=USER_AUTH_HEADER).json()["id"]
 
     deployment = non_admin.post(
@@ -240,7 +233,6 @@ def test_regular_user_deploys_an_unlisted_product(user_client, db_session):
         json={
             "desired_template_id": template_id,
             "user_values_json": {"ingress": {"host": "unlisted.example.com"}},
-            "plan_template_id": ptv_id,
         },
         headers=USER_AUTH_HEADER,
     )
@@ -333,14 +325,12 @@ def test_withdrawing_a_product_leaves_existing_deployments_untouched(client, db_
     product = _create_product(client, "deployed", visibility="public")
 
     template_id = _add_canonical_template(client, product["id"])
-    ptv_id = create_free_plan_template(db_session, product["id"])
 
     deployment_resp = client.post(
         f"/api/users/{user_id}/deployments",
         json={
             "desired_template_id": template_id,
             "user_values_json": {"ingress": {"host": "vis.example.com"}},
-            "plan_template_id": ptv_id,
         },
     )
     assert deployment_resp.status_code == 201

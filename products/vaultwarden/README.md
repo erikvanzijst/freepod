@@ -23,7 +23,7 @@ See `values.yaml` for the full set. Notable entries:
 | `admin.token`                   | `""`        | Blank generates a 20-character token on first install. Never shown to the user — see § Admin console. |
 | `bootstrap.readyTimeoutSeconds` | `120`       | How long the owner-invite hook waits for `/alive`.                                                    |
 | `caelus.owner.email`            | injected    | Reconciler-supplied; the invitation target.                                                           |
-| `storage.data.size`             | `1Gi`       | Overridden by `caelus.plan.storageSize` when the deployment has a plan.                               |
+| `storage.data.size`             | `1Gi`       | Overridden by `caelus.plan.storageSize` when the deployment has a disk limit.                         |
 | `proxy.ipHeader`                | `X-Real-IP` | `IP_HEADER` — see § Client IP below.                                                                  |
 | `resources`                     | `{}`        | Left empty deliberately: a wrong limit OOM-kills a password vault.                                    |
 | `extraEnv`                      | `{}`        | String-valued escape hatch for settings not modeled yet.                                              |

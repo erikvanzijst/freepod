@@ -7,13 +7,12 @@ from app.services.reconcile_constants import (
     DEPLOYMENT_STATUS_READY,
 )
 from tests.conftest import client, db_session, user_client, USER_AUTH_HEADER
-from tests.conftest import create_free_plan_template, create_user
+from tests.conftest import create_user
 from sqlmodel import select
 
 from app.models import (
     DeploymentORM,
     DeploymentReconcileJobORM,
-    PlanORM,
     ProductTemplateVersionORM,
     UserORM,
 )
@@ -69,11 +68,10 @@ def test_delete_deployment_flow(client, db_session):
     # Make it the canonical template
     client.put(f"/api/products/{product_id}", json={"template_id": template_id})
 
-    ptv_id = create_free_plan_template(db_session, product_id)
 
     deployment_resp = client.post(
         f"/api/users/{user_id}/deployments",
-        json={"desired_template_id": template_id, "user_values_json": {"ingress": {"host": "cloud.example.com"}}, "plan_template_id": ptv_id},
+        json={"desired_template_id": template_id, "user_values_json": {"ingress": {"host": "cloud.example.com"}}},
     )
     assert deployment_resp.status_code == 201
     deployment_id = UUID(deployment_resp.json()["deployment"]["id"])
@@ -169,14 +167,12 @@ def test_upgrade_deployment_endpoint_sets_state_and_enqueues_job(client, db_sess
     assert tmpl2_resp.status_code == 201
     tmpl2_id = tmpl2_resp.json()["id"]
 
-    ptv_id = create_free_plan_template(db_session, product_id)
 
     dep_resp = client.post(
         f"/api/users/{user_id}/deployments",
         json={
             "desired_template_id": tmpl1_id,
             "user_values_json": {"user": {"domain": "upgrade-api.example.test"}},
-            "plan_template_id": ptv_id,
         },
     )
     assert dep_resp.status_code == 201
@@ -224,7 +220,6 @@ def test_create_deployment_user_values_with_empty_schema(client, db_session):
     # Make it the canonical template
     client.put(f"/api/products/{product_id}", json={"template_id": tmpl_id})
 
-    ptv_id = create_free_plan_template(db_session, product_id)
 
     dep_resp = client.post(
         f"/api/users/{user_id}/deployments",
@@ -232,7 +227,6 @@ def test_create_deployment_user_values_with_empty_schema(client, db_session):
             "desired_template_id": tmpl_id,
             # A closed, property-less schema accepts empty user values.
             "user_values_json": {},
-            "plan_template_id": ptv_id,
         },
     )
     assert dep_resp.status_code == 201
@@ -272,14 +266,12 @@ def test_create_deployment_rejects_unknown_user_keys_against_schema(client, db_s
     # Make it the canonical template
     client.put(f"/api/products/{product_id}", json={"template_id": tmpl_id})
 
-    ptv_id = create_free_plan_template(db_session, product_id)
 
     dep_resp = client.post(
         f"/api/users/{user_id}/deployments",
         json={
             "desired_template_id": tmpl_id,
             "user_values_json": {"message": "hello", "extra": True},
-            "plan_template_id": ptv_id,
         },
     )
     assert dep_resp.status_code == 409
@@ -321,14 +313,12 @@ def test_create_deployment_derives_hostname_recursively_case_insensitive_and_fir
     # Make it the canonical template
     client.put(f"/api/products/{product_id}", json={"template_id": tmpl_id})
 
-    ptv_id = create_free_plan_template(db_session, product_id)
 
     dep_resp = client.post(
         f"/api/users/{user_id}/deployments",
         json={
             "desired_template_id": tmpl_id,
             "user_values_json": {"outer_first": "first.example.test", "nested": {"inner": "second.example.test"}},
-            "plan_template_id": ptv_id,
         },
     )
     assert dep_resp.status_code == 201
@@ -369,11 +359,10 @@ def test_update_deployment_rederives_hostname_from_user_values(client, db_sessio
     assert tmpl2_resp.status_code == 201
     tmpl2_id = tmpl2_resp.json()["id"]
 
-    ptv_id = create_free_plan_template(db_session, product_id)
 
     dep_resp = client.post(
         f"/api/users/{user_id}/deployments",
-        json={"desired_template_id": tmpl1_id, "user_values_json": {"domain": "before.example.test", "user": {}}, "plan_template_id": ptv_id},
+        json={"desired_template_id": tmpl1_id, "user_values_json": {"domain": "before.example.test", "user": {}}},
     )
     assert dep_resp.status_code == 201
     dep_id = dep_resp.json()["deployment"]["id"]
@@ -413,11 +402,10 @@ def test_same_version_update_with_new_values(client, db_session):
     # Make it the canonical template
     client.put(f"/api/products/{product_id}", json={"template_id": tmpl_id})
 
-    ptv_id = create_free_plan_template(db_session, product_id)
 
     dep_resp = client.post(
         f"/api/users/{user_id}/deployments",
-        json={"desired_template_id": tmpl_id, "user_values_json": {"domain": "same.example.test", "color": "red"}, "plan_template_id": ptv_id},
+        json={"desired_template_id": tmpl_id, "user_values_json": {"domain": "same.example.test", "color": "red"}},
     )
     dep_id = dep_resp.json()["deployment"]["id"]
     _finish_create_job(db_session, dep_id)
@@ -457,11 +445,10 @@ def test_update_deployment_rejects_non_ready_status(client, db_session):
     # Make it the canonical template
     client.put(f"/api/products/{product_id}", json={"template_id": tmpl_id})
 
-    ptv_id = create_free_plan_template(db_session, product_id)
 
     dep_resp = client.post(
         f"/api/users/{user_id}/deployments",
-        json={"desired_template_id": tmpl_id, "user_values_json": {"domain": "notready.example.test"}, "plan_template_id": ptv_id},
+        json={"desired_template_id": tmpl_id, "user_values_json": {"domain": "notready.example.test"}},
     )
     dep_id = dep_resp.json()["deployment"]["id"]
 
@@ -497,11 +484,10 @@ def test_update_deployment_rejects_non_ready_error_status(client, db_session):
     # Make it the canonical template
     client.put(f"/api/products/{product_id}", json={"template_id": tmpl_id})
 
-    ptv_id = create_free_plan_template(db_session, product_id)
 
     dep_resp = client.post(
         f"/api/users/{user_id}/deployments",
-        json={"desired_template_id": tmpl_id, "user_values_json": {"domain": "errstate.example.test"}, "plan_template_id": ptv_id},
+        json={"desired_template_id": tmpl_id, "user_values_json": {"domain": "errstate.example.test"}},
     )
     dep_id = UUID(dep_resp.json()["deployment"]["id"])
 
@@ -535,10 +521,9 @@ def _create_deployment_for_user(client, db_session, user_id, product_suffix=""):
     )
     tmpl_id = tmpl_resp.json()["id"]
     client.put(f"/api/products/{product_id}", json={"template_id": tmpl_id})
-    ptv_id = create_free_plan_template(db_session, product_id)
     dep_resp = client.post(
         f"/api/users/{user_id}/deployments",
-        json={"desired_template_id": tmpl_id, "plan_template_id": ptv_id},
+        json={"desired_template_id": tmpl_id},
     )
     assert dep_resp.status_code == 201
     return UUID(dep_resp.json()["deployment"]["id"])
@@ -550,14 +535,11 @@ def test_a_deleted_product_cannot_be_deployed(client, db_session):
     _finish_create_job(db_session, existing_id)
     template_id = db_session.get(DeploymentORM, existing_id).desired_template_id
     product_id = db_session.get(ProductTemplateVersionORM, template_id).product_id
-    plan_template_id = db_session.exec(
-        select(PlanORM.template_id).where(PlanORM.product_id == product_id)
-    ).one()
     assert client.delete(f"/api/products/{product_id}").status_code == 204
 
     created = client.post(
         f"/api/users/{user_id}/deployments",
-        json={"desired_template_id": template_id, "plan_template_id": plan_template_id},
+        json={"desired_template_id": template_id},
     )
     updated = client.put(
         f"/api/users/{user_id}/deployments/{existing_id}",
@@ -653,7 +635,6 @@ def test_a_storage_class_field_is_refused_on_create_and_update(client, db_sessio
         f"/api/users/{user_id}/deployments",
         json={
             "desired_template_id": deployment.desired_template_id,
-            "plan_template_id": 1,
             "storage_class": "ceph-freepod",
         },
     )

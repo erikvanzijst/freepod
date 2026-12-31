@@ -23,7 +23,7 @@ ACCESS_KEY = "GKaccesskeydonotprint"
 JSON_KEYS = {
     "id", "name", "description", "product", "url", "environment", "created_at",
     "status", "last_error", "last_reconcile_at", "power", "state", "release",
-    "plan", "sign_in", "drift", "database", "bucket",
+    "sign_in", "drift", "database", "bucket",
 }
 
 
@@ -38,11 +38,6 @@ def record(status="ready", desired="running", applied="running", reason=None, **
         applied_template={**d["desired_template"], "product": {"name": "Custom user app", "slug": "custom"}},
         applied_release={
             "number": 24, "status": "succeeded", "ended_at": "2026-11-06T23:48:38", "build_id": None,
-        },
-        subscription={
-            "status": "active",
-            "payment_status": "current",
-            "plan_template": {"price_cents": 0, "billing_interval": "monthly", "plan": {"name": "Free"}},
         },
         auth={"enabled": False, "access": "anyone", "listed_count": None},
         pending=False,
@@ -175,10 +170,9 @@ def test_the_platforms_name_wins_and_the_file_key_is_reported(make_api, tmp_path
         ({"desired": "stopped"}, "stopping", "stopping"),
         ({"applied": "stopped"}, "starting", "starting"),
         ({"desired": "stopped", "applied": "stopped", "reason": "manual"}, "stopped", "`freepod start` runs it"),
-        ({"desired": "stopped", "applied": "stopped", "reason": "payment"}, "stopped", "cannot be started from the CLI — settle the subscription"),
+        ({"desired": "stopped", "applied": "stopped", "reason": "payment"}, "stopped", "cannot be started from the CLI — contact support"),
         ({"desired": "stopped", "applied": "stopped", "reason": "maintenance"}, "stopped", "returns to how it was once that ends"),
         ({"desired": "stopped", "applied": "stopped", "reason": "audit"}, "stopped", "stopped (audit)"),
-        ({"status": "pending"}, "pending", "rolling out"),
         ({"status": "provisioning", "applied_release": None}, "provisioning", "being set up"),
         ({"status": "deleting", "desired": "stopped"}, "deleting", "being deleted"),
         ({"status": "error", "last_error": "CrashLoopBackOff", "desired": "stopped", "applied": "stopped"}, "failed", "failed: CrashLoopBackOff"),
@@ -196,7 +190,7 @@ def test_raw_power_is_in_the_json(make_api, tmp_path):
 
 
 # --------------------------------------------------------------------------
-# Release, plan, sign-in, drift
+# Release, sign-in, drift
 # --------------------------------------------------------------------------
 
 
@@ -209,34 +203,6 @@ def test_release_row(make_api, tmp_path):
 def test_no_release_yet(make_api, tmp_path):
     table = table_for(make_api, tmp_path, Platform(record(applied_release=None)))
     assert row(table, "Release") == "nothing released yet"
-
-
-def plan_record(price=0, interval="monthly", name="Free", status="active", payment="current"):
-    return record(subscription={
-        "status": status, "payment_status": payment,
-        "plan_template": {"price_cents": price, "billing_interval": interval, "plan": {"name": name}},
-    })
-
-
-@pytest.mark.parametrize(
-    "kwargs, text",
-    [
-        ({}, "Free"),
-        ({"name": "Hobby"}, "Hobby, free"),
-        ({"name": "Pro", "price": 500}, "Pro, €5/month"),
-        ({"name": "Pro", "price": 4950, "interval": "annual"}, "Pro, €49.50/year"),
-        ({"name": "Pro", "price": 500, "payment": "arrears"}, "Pro, €5/month — payment overdue"),
-        ({"name": "Pro", "price": 500, "payment": "pending"}, "Pro, €5/month — awaiting the first payment"),
-        ({"name": "Pro", "price": 500, "status": "cancelled"}, "Pro, €5/month — canceled"),
-    ],
-)
-def test_plan_row(make_api, tmp_path, kwargs, text):
-    assert row(table_for(make_api, tmp_path, Platform(plan_record(**kwargs))), "Plan") == text
-
-
-def test_no_subscription_leaves_the_plan_out(make_api, tmp_path):
-    table = table_for(make_api, tmp_path, Platform(record(subscription=None)))
-    assert row(table, "Plan") is None
 
 
 @pytest.mark.parametrize(

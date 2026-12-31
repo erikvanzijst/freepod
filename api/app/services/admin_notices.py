@@ -5,12 +5,10 @@ from __future__ import annotations
 from sqlmodel import Session, select
 
 from app.config import get_settings
-from app.models import DeploymentORM, PlanTemplateVersionORM, UserORM
+from app.models import DeploymentORM, UserORM
 from app.services import notifications
 
 md = notifications.md
-
-_INTERVALS = {"monthly": "a month", "annual": "a year"}
 
 
 def _notify_admins(
@@ -71,16 +69,11 @@ def deployment_created(
     *,
     owner: UserORM,
     product: str,
-    plan_template: PlanTemplateVersionORM,
-    awaiting_payment: bool,
 ) -> None:
-    price = f"€{plan_template.price_cents / 100:.2f} {_INTERVALS[plan_template.billing_interval]}"
     at = f" at <https://{deployment.hostname}>" if deployment.hostname else ""
     who = notifications.person(owner.display_name, owner.email)
     details = _details([
         ("Product", md(product)),
-        ("Plan", f"{md(plan_template.plan.name)}, {price}"),
-        ("Status", "awaiting payment" if awaiting_payment else "provisioning"),
         ("Owner", who),
         ("Handle", md(owner.handle) if owner.handle else None),
         ("Deployment", md(deployment.name)),

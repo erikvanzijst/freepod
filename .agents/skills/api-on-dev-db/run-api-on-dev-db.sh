@@ -55,7 +55,6 @@ export CAELUS_DATABASE_URL="postgresql+psycopg://$DB_USER:$DB_PASS@localhost:$PO
 export CAELUS_STATIC_PATH="$STATIC"
 export CAELUS_BASE_URL="http://localhost:5173"
 export CAELUS_BASE_URL_API="http://localhost:8000/api/"
-export CAELUS_MOLLIE_REDIRECT_URL="http://localhost:5173"
 
 echo "Starting the API on :8000 against $NS (revision $REMOTE_REV)"
 cd "$ROOT/api"

@@ -170,7 +170,7 @@ web: sh -c 'alembic upgrade head && uvicorn main:app --host 0.0.0.0 --port $PORT
 
 ### The size allowance
 
-The plan bounds the database's size, and crossing the line changes what the
+The database's size is limited, and crossing the line changes what the
 database will do:
 
 | Usage     | quota_state | What your app sees                                              |
@@ -231,7 +231,6 @@ errors worth recognizing:
 | `must be superuser to create this extension`               | that extension is untrusted; only trusted ones are installable                 |
 | `canceling statement due to statement timeout`             | your own 30s limit; raise it with `SET LOCAL` if the work is legitimate        |
 | `unsupported startup parameter: <name>` at connect         | the driver sends a setting when connecting; see *The pooler* above             |
-| rollout fails with *"plan declares no database allowance"* | a platform-side plan misconfiguration, not an app bug — report it              |
 
 A one-off query needs neither a tunnel nor a local client: `freepod shell
 "psql -Atc 'select count(*) from users'"` runs it in the platform's own client
@@ -891,7 +890,7 @@ redeploy.
 | `freepod shell`    | Run a command in the application container: `freepod shell env`. Always pass one — with no command it is interactive. Needs a registered key and `ssh`.              |
 | `freepod cp`       | Copy a file or directory between here and the deployment: `freepod cp :/app/app.log ./app.log`. Mark the deployment's side with `:`; the direction follows. Needs a registered key and `sftp`. |
 | `freepod builds`   | List this project's builds, most recent first. `builds log [BUILD]` prints the most recent (or the named) build's log to stdout; `-f` follows one still running.     |
-| `freepod status`   | Report the deployment: address, state (running, stopped and why, failed with the platform's error), live release, plan, sign-in, unapplied changes, storage usage. `--json` for a parseable object. Never prints credentials. |
+| `freepod status`   | Report the deployment: address, state (running, stopped and why, failed with the platform's error), live release, sign-in, unapplied changes, storage usage. `--json` for a parseable object. Never prints credentials. |
 | `freepod releases` | List this project's rollouts, newest first, marking the live one. Where `log -r N` gets its N.                                                                       |
 | `freepod var`      | Read and change the app's environment: `var list`, `var get KEY`, `var set KEY=VALUE`, `var rm KEY`. `--secret` stores write-only; `--stage` defers the rollout.     |
 | `freepod delete`   | Delete the deployment **and everything it stores**. Destructive; confirm with the user first, and note it prompts unless given `-y`.                                 |

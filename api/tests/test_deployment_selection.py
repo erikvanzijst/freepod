@@ -12,7 +12,6 @@ from app.models import DeploymentDelegationORM, DeploymentORM
 from app.services import deployments as deployment_service
 from tests.conftest import (
     auth_header,
-    create_free_plan_template,
     create_user,
     make_bare_deployment,
 )
@@ -64,7 +63,7 @@ def account(client, db_session):
 
 @pytest.fixture
 def template(client, db_session):
-    """A canonical template and a free plan to create deployments from."""
+    """A canonical template to create deployments from."""
     product_id = client.post("/api/products", json={"name": "app", "description": "app"}).json()["id"]
     template_id = client.post(
         f"/api/products/{product_id}/templates",
@@ -75,14 +74,14 @@ def template(client, db_session):
         },
     ).json()["id"]
     client.put(f"/api/products/{product_id}", json={"template_id": template_id})
-    return template_id, create_free_plan_template(db_session, product_id)
+    return template_id
 
 
 def _create(client, owner, template, headers, name="blog"):
-    template_id, plan_template_id = template
+    template_id = template
     return client.post(
         f"/api/users/{owner}/deployments",
-        json={"desired_template_id": template_id, "plan_template_id": plan_template_id, "name": name},
+        json={"desired_template_id": template_id, "name": name},
         headers=headers,
     )
 

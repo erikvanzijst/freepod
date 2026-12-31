@@ -41,7 +41,7 @@ message with an app search, rather than an error.
 ### Requirement: The page renders listing content from the API
 The page SHALL take every piece of listing content from the API: name, icon,
 category, replaces, tagline, Markdown description, features, screenshots,
-license, links, version, version date, plans and releases. The UI SHALL NOT
+license, links, version, version date and releases. The UI SHALL NOT
 carry per-product listing content of its own.
 
 #### Scenario: Content follows the catalog
@@ -55,10 +55,10 @@ null: screenshots, features, description, release notes, links, the version
 and its date, the license, and the mobile-apps fact (shown only when an `ios`
 or `android` link exists).
 
-#### Scenario: Product with only a name and plans
+#### Scenario: Product with only a name
 - **WHEN** the page renders a product with no listing fields, no version and
   no releases
-- **THEN** it shows the name, the plans and the Install action, and no empty
+- **THEN** it shows the name, the price and the Install action, and no empty
   sections or placeholders
 
 ### Requirement: Screenshots open in a full-screen viewer with their credit
@@ -77,54 +77,33 @@ linked to the credit's `href`.
   contributors · CC BY-SA 4.0"
 - **THEN** the viewer shows that credit under the caption
 
-### Requirement: The plan card offers every plan with a sensible default
-The page SHALL list all of the product's plans with their prices, and SHALL
-preselect the cheapest plan that is not free, or the only plan when there is
-one. A plan's one-line summary SHALL be the first line of its description.
+### Requirement: The page says the app is free
+The page SHALL show "Free" as the app's price beside its Install action.
 
-#### Scenario: Free and paid plans
-- **WHEN** a product has a free plan and paid plans of 5 and 9 euros a month
-- **THEN** the 5-euro plan is preselected
-
-### Requirement: A link can preselect a plan by name
-The page SHALL accept an optional `plan` query parameter naming one of the
-product's plans, matched without regard to case, and SHALL preselect that plan
-instead of the default. A name that matches no plan SHALL be ignored, leaving
-the default selected. The install request that survives sign-up SHALL carry the
-chosen plan in the same parameter, by name.
-
-#### Scenario: Deep link to a plan
-- **WHEN** a visitor opens `/apps/immich?plan=free`
-- **THEN** the Free plan is preselected, and Install opens the deploy dialog
-  with the Free plan selected
-
-#### Scenario: Unknown plan name
-- **WHEN** a visitor opens `/apps/immich?plan=Enterprise` and Immich has no
-  such plan
-- **THEN** the page opens with its default plan preselected and no error
+#### Scenario: Price of an app
+- **WHEN** a visitor opens an app's page
+- **THEN** its price reads "Free"
 
 ### Requirement: Install by an anonymous visitor resumes after sign-up
 For an anonymous visitor, Install SHALL start the sign-up or sign-in flow and,
-once it completes, SHALL open the deploy dialog for that product with the
-chosen plan preselected, without the visitor having to find the app again.
+once it completes, SHALL open the deploy dialog for that product, without the
+visitor having to find the app again.
 
 #### Scenario: Anonymous install
-- **WHEN** an anonymous visitor chooses a plan on the Vaultwarden page,
-  selects Install and completes sign-up
+- **WHEN** an anonymous visitor selects Install on the Vaultwarden page and
+  completes sign-up
 - **THEN** they return to the Vaultwarden page with its deploy dialog open
-  and that plan selected
 
 #### Scenario: Stale install request
-- **WHEN** the returning visitor's requested product or plan no longer exists
+- **WHEN** the returning visitor's requested product no longer exists
   or is not deployable
 - **THEN** the app page opens without a dialog and without an error page
 
 ### Requirement: The catalog at /apps lists every storefront app
 The UI SHALL serve `/apps` to anonymous and signed-in visitors as the place to
 browse apps, with the public site navigation and footer. It SHALL show one row
-per storefront product with its icon, name, tagline, category, the lowest
-monthly price of its paid plans (or that it is free), and, when the product
-declares `replaces`, the line "An alternative to" followed by those names. For
+per storefront product with its icon, name, tagline, category, that
+it is free, and, when the product declares `replaces`, the line "An alternative to" followed by those names. For
 a signed-in visitor, a row SHALL show how many deployments of that app they
 run.
 
@@ -160,14 +139,14 @@ the catalog SHALL say so and offer to clear the filters.
 
 ### Requirement: A catalog row expands into a preview
 Selecting a catalog row SHALL expand it in place to a preview showing the
-app's screenshots (opening in the full-screen viewer), its features, its plans
-with prices, an Install action and a link to the app's page. The preview's
-listing content and plans SHALL be requested only when a row is first
+app's screenshots (opening in the full-screen viewer), its features, that
+it is free, an Install action and a link to the app's page. The preview's
+listing content SHALL be requested only when a row is first
 expanded.
 
 #### Scenario: Collapsed rows request no listing content
 - **WHEN** a visitor opens `/apps` and expands no row
-- **THEN** no product's listing content or plans are requested
+- **THEN** no product's listing content is requested
 
 #### Scenario: Preview links to the full page
 - **WHEN** a visitor expands the Immich row and selects its details link
@@ -177,8 +156,7 @@ expanded.
 Install in a catalog preview SHALL behave as Install on the app page: for a
 signed-in visitor it SHALL open the install flow, with the handle claim
 first when needed, over the catalog; for an anonymous visitor it SHALL start
-sign-up and return them to the app's page with the deploy dialog open. A
-chosen plan SHALL carry through in both cases.
+sign-up and return them to the app's page with the deploy dialog open.
 
 #### Scenario: Signed-in install from a row
 - **WHEN** a signed-in visitor holding a handle selects Install in the
@@ -192,26 +170,23 @@ chosen plan SHALL carry through in both cases.
 
 ### Requirement: A signed-in visitor's Install opens the deploy dialog
 For a signed-in visitor, Install SHALL open the existing deploy dialog for
-that product over the app page, with the plan chosen on the page preselected.
-The dialog's existing gates, such as claiming a handle first, SHALL still
+that product over the app page. The dialog's existing gates, such as claiming a handle first, SHALL still
 apply. Closing the dialog SHALL leave the visitor on the app page; only a
 successful launch SHALL take them to the dashboard.
 
-#### Scenario: Signed-in install with a chosen plan
-- **WHEN** a signed-in visitor chooses the Pro plan on the Immich page and
-  selects Install
-- **THEN** the deploy dialog for Immich opens over the Immich page with the
-  Pro plan selected
+#### Scenario: Signed-in install
+- **WHEN** a signed-in visitor selects Install on the Immich page
+- **THEN** the deploy dialog for Immich opens over the Immich page
 
 #### Scenario: Install canceled
 - **WHEN** the visitor closes the deploy dialog without launching
 - **THEN** they are still on the Immich page
 
 #### Scenario: Install launched
-- **WHEN** the visitor launches the app from the dialog on a free plan
+- **WHEN** the visitor launches the app from the dialog
 - **THEN** they are taken to the dashboard
 
 #### Scenario: Handle not yet claimed
 - **WHEN** a signed-in visitor without a handle selects Install
 - **THEN** the handle claim is asked for first, and the deploy dialog opens
-  with the chosen plan once it is claimed
+  once it is claimed

@@ -19,7 +19,7 @@ the compose file from `lemmy-docs`, and the config and nginx routing from
 | Proxy       | Deployment `<release>-proxy` on `nginx:1.31.9-alpine` (non-root, read-only rootfs) + Service `:8536`; routing config in ConfigMap `<release>-proxy`           |
 | Backend     | Deployment `<release>-lemmy` on `dessalines/lemmy` (+ render-config and wait-for-DB inits), Service `:8536`; config assembled into an emptyDir at `/config` |
 | Frontend    | Deployment `<release>-lemmy-ui` on `dessalines/lemmy-ui`, Service `:1234`                                                                                   |
-| Media       | Deployment `<release>-pictrs` on `asonix/pictrs` (uid 991), Service `:8080`, PVC `<release>-pictrs` (plan-sized) at `/mnt`                                  |
+| Media       | Deployment `<release>-pictrs` on `asonix/pictrs` (uid 991), Service `:8080`, PVC `<release>-pictrs` (sized by the disk limit) at `/mnt`                                  |
 | PostgreSQL  | StatefulSet `<release>-postgresql` on `postgres:17-alpine` + headless Service; data on PVC `data-<release>-postgresql-0`; in-memory `/dev/shm`              |
 | Secrets     | Secret `<release>-secrets` — DB credentials, pict-rs API key, and `config.json` (the config minus the admin password)                                       |
 | Ingress     | `<release>-ingress` -> the proxy (per-deployment TLS via `caelus.ingress.tls`)                                                                              |
@@ -125,7 +125,7 @@ then: under Caelus it would be an extra copy of a write-only credential.
   and signs federated activities against it. Changing it after the instance has
   federated abandons the old identity — every remote follow, community and
   subscription is orphaned. Treat it as immutable, not as a setting.
-- **The plan quota sizes the media volume**, not the database. `caelus.plan.storageSize`
+- **The disk limit sizes the media volume**, not the database. `caelus.plan.storageSize`
   is applied to the pict-rs PVC, which is what actually grows with tenant
   activity. The Postgres PVC stays operator-sized via `postgresql.persistence.size`.
 - **`/dev/shm` is raised to 256Mi.** The 64Mi Kubernetes default provokes

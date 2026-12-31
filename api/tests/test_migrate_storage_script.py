@@ -3,6 +3,7 @@ what it refuses, and the order of a switch (migrate-deployment-storage D3)."""
 
 from __future__ import annotations
 
+import argparse
 import importlib.util
 import sys
 from pathlib import Path
@@ -66,7 +67,7 @@ def snap(ms):
 @pytest.fixture
 def cluster(ms, monkeypatch):
     state = SimpleNamespace(docs=[], pvcs=[], statefulsets={})
-    monkeypatch.setattr(ms, "render", lambda snap, plan=None: state.docs)
+    monkeypatch.setattr(ms, "render", lambda snap, disk_limit=None: state.docs)
     monkeypatch.setattr(ms, "items", lambda kind, **_: list(state.pvcs) if kind == "pvc" else [])
     monkeypatch.setattr(ms, "get", lambda kind, name, ns=None: state.statefulsets.get(name) if kind == "statefulset" else None)
     return state
@@ -178,7 +179,7 @@ def test_switch_records_the_class_before_releasing_anything(ms, monkeypatch, sna
     assert created["pg-db-0"]["metadata"]["labels"] == {"app": "db"}
 
 
-def test_switch_moves_the_plan_once_the_old_claims_are_gone(ms, monkeypatch, snap):
+def test_switch_records_the_disk_limit_once_the_old_claims_are_gone(ms, monkeypatch, snap):
     calls = []
     live = {"data": _pvc("data", volume="old-data")}
     monkeypatch.setattr(ms, "get", lambda kind, name, ns=None: live.get(name) if kind == "pvc" else None)
@@ -186,13 +187,13 @@ def test_switch_moves_the_plan_once_the_old_claims_are_gone(ms, monkeypatch, sna
     monkeypatch.setattr(ms, "items", lambda kind, **_: [])
     monkeypatch.setattr(ms, "patch", lambda *a, **k: None)
     monkeypatch.setattr(ms, "set_storage_class", lambda *a: None)
-    monkeypatch.setattr(ms, "set_plan_template", lambda _id, tv: calls.append(("plan", tv)))
+    monkeypatch.setattr(ms, "set_disk_limit", lambda _id, limit: calls.append(("limit", limit)))
     monkeypatch.setattr(ms, "enqueue_reconcile", lambda _id: calls.append(("reconcile",)))
     monkeypatch.setattr(ms, "settle", lambda *a: live.update(data=_pvc("data", volume="new-data")))
 
-    ms.switch(snap, [ms.Claim("data", "10Gi", None, live["data"])], {"data": "new-data"}, "ceph", 5, 44)
+    ms.switch(snap, [ms.Claim("data", "10Gi", None, live["data"])], {"data": "new-data"}, "ceph", 5, 10 * 2**30)
 
-    assert calls == [("delete", "pvc", "data"), ("plan", 44), ("reconcile",)]
+    assert calls == [("delete", "pvc", "data"), ("limit", 10 * 2**30), ("reconcile",)]
 
 
 def test_switch_keeps_a_claim_already_on_its_volume(ms, monkeypatch, snap):
@@ -305,7 +306,7 @@ def test_the_target_defaults_to_the_environments_class(ms, monkeypatch):
     assert ms.check_target("ceph-freepod-next") == "ceph-freepod-next"
 
 
-def test_render_uses_the_plan_the_next_reconcile_applies(ms, monkeypatch):
+def test_render_uses_the_disk_limit_the_next_reconcile_applies(ms, monkeypatch):
     import json
 
     rendered = []
@@ -317,50 +318,25 @@ def test_render_uses_the_plan_the_next_reconcile_applies(ms, monkeypatch):
         return SimpleNamespace(returncode=0, stdout="")
 
     monkeypatch.setattr(ms, "run", run)
-    snap = SimpleNamespace(release="app", namespace="ns", chart_ref="oci://c", chart_digest="sha256:x", chart_version="1", plan=None)
+    snap = SimpleNamespace(release="app", namespace="ns", chart_ref="oci://c", chart_digest="sha256:x", chart_version="1", disk_limit_bytes=None)
     ms.render(snap)
-    snap.plan = {"storageSize": "5Gi"}
+    snap.disk_limit_bytes = 5 * 2**30
     ms.render(snap)
-    ms.render(snap, {"storageSize": "10Gi"})
+    ms.render(snap, 10 * 2**30)
 
-    assert [v["caelus"]["plan"] for v in rendered] == [{"storageSize": "1Gi"}, {"storageSize": "5Gi"}, {"storageSize": "10Gi"}]
+    assert [v["caelus"]["plan"] for v in rendered] == [
+        {},
+        {"storageBytes": 5 * 2**30, "storageSize": "5Gi"},
+        {"storageBytes": 10 * 2**30, "storageSize": "10Gi"},
+    ]
     assert all(v["caelus"]["releaseId"] == "r" for v in rendered)
 
 
-@pytest.fixture
-def plans(ms, monkeypatch):
-    templates = {
-        27: SimpleNamespace(id=27, plan_id=2, price_cents=0, billing_interval="monthly", storage_bytes=2**30, deleted_at=None),
-        44: SimpleNamespace(id=44, plan_id=2, price_cents=0, billing_interval="monthly", storage_bytes=10 * 2**30, deleted_at=None),
-        45: SimpleNamespace(id=45, plan_id=14, price_cents=0, billing_interval="monthly", storage_bytes=10 * 2**30, deleted_at=None),
-        46: SimpleNamespace(id=46, plan_id=2, price_cents=500, billing_interval="monthly", storage_bytes=10 * 2**30, deleted_at=None),
-    }
-
-    class Session:
-        def get(self, _model, key):
-            return templates.get(key)
-
-    class Scope:
-        def __enter__(self):
-            return Session()
-
-        def __exit__(self, *_):
-            return False
-
-    monkeypatch.setattr(ms, "session_scope", Scope)
-    return SimpleNamespace(plan_template_id=27)
-
-
-def test_a_plan_change_stays_within_the_plan_and_its_price(ms, plans):
-    assert ms.plan_change(plans, None) is None
-    assert ms.plan_change(plans, 27) is None
-    assert ms.plan_change(plans, 44) == {"storageBytes": 10 * 2**30, "storageSize": "10Gi"}
-    with pytest.raises(ms.Fail, match="belongs to plan 14"):
-        ms.plan_change(plans, 45)
-    with pytest.raises(ms.Fail, match="another price"):
-        ms.plan_change(plans, 46)
-    with pytest.raises(ms.Fail, match="no plan template 99"):
-        ms.plan_change(plans, 99)
+def test_a_disk_limit_is_a_positive_size(ms):
+    assert ms.disk_limit_argument("10Gi") == 10 * 2**30
+    for value in ("ten", "0"):
+        with pytest.raises(argparse.ArgumentTypeError):
+            ms.disk_limit_argument(value)
 
 
 def test_rollback_records_a_local_volume_as_big_as_its_grown_claim(ms, monkeypatch):

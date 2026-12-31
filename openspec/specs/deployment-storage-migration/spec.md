@@ -45,24 +45,24 @@ A dry run SHALL perform these checks and report, changing nothing.
 - **WHEN** the deployment's release renders no claims and no claim templates
 - **THEN** the run records the class without stopping it
 
-### Requirement: A migration can grow the deployment's plan
+### Requirement: A migration can change the deployment's disk limit
 
-`migrate` SHALL accept another version of the deployment's plan, at the same price and billing interval, and refuse any other. It SHALL size the new claims by that version, measure the 80% limit against those sizes, and move the subscription to it only after the old claims are deleted, because a class that cannot grow a claim fails any release that tries. Without one, it SHALL size the claims by the subscription's current plan version, as the next reconcile renders them.
+`migrate` SHALL accept a disk limit. It SHALL size the new claims by that limit, measure the 80% limit against those sizes, and record it on the deployment only after the old claims are deleted, because a class that cannot grow a claim fails any release that tries. Without one, it SHALL size the claims by the deployment's recorded disk limit, as the next reconcile renders them.
 
-#### Scenario: A volume that outgrew its plan
+#### Scenario: A volume that outgrew its limit
 
-- **WHEN** the operator migrates a deployment whose data exceeds its plan's size, naming a bigger version of the same plan
-- **THEN** the new claims have the bigger size, and the subscription is on that version once the deployment runs again
+- **WHEN** the operator migrates a deployment whose data exceeds its disk limit, naming a bigger one
+- **THEN** the new claims have the bigger size, and the deployment records the bigger limit once it runs again
 
-#### Scenario: A version of another plan or price
+#### Scenario: A limit that is not a size
 
-- **WHEN** the operator names a plan version of another plan, or at another price
+- **WHEN** the operator names a limit that is not a positive size
 - **THEN** the run refuses before changing anything
 
 #### Scenario: Rolling back a grown deployment
 
-- **WHEN** the operator rolls back a deployment whose plan grew in its migration
-- **THEN** it keeps the bigger plan, and its kept `local-path` volumes are recorded as big as the claims ask
+- **WHEN** the operator rolls back a deployment whose disk limit grew in its migration
+- **THEN** it keeps the bigger limit, and its kept `local-path` volumes are recorded as big as the claims ask
 
 ### Requirement: The deployment is held for maintenance while its data moves
 

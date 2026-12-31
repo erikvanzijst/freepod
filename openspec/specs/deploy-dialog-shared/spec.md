@@ -37,6 +37,19 @@ The `DeployDialogContent` component SHALL accept: product (for header display), 
 - **WHEN** `onCancel` is not provided
 - **THEN** the Cancel button SHALL not be rendered
 
+### Requirement: An install lists what the app offers
+The Dashboard's `DeployDialog` SHALL list the titles of the features in the product's listing
+between the header and the app settings when installing an app. It SHALL omit the list for a
+product that lists no features, and when editing a deployment.
+
+#### Scenario: Installing an app with listed features
+- **WHEN** a user installs an app whose listing has the features "Passkeys" and "Autofill"
+- **THEN** the dialog lists "Passkeys" and "Autofill" above the settings
+
+#### Scenario: An app without listed features
+- **WHEN** a user installs an app whose listing has no features
+- **THEN** the dialog shows the settings directly under the header
+
 ### Requirement: Backward compatibility
 The refactored `DeployDialog` on the Dashboard SHALL maintain identical behavior to the current implementation: fetching templates, finding the canonical template, creating deployments, hostname validation gating, and error display.
 

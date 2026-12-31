@@ -8,9 +8,9 @@
 ## 2. Schema and model
 
 - [ ] 2.1 Add a `new_user_id()` generator: 12 characters from `secrets.choice` over the shared base36 alphabet, redrawn when all digits. Unit-test the length, alphabet and all-digit rejection by forcing an all-digit draw with a patched `secrets.choice`. Verify the tests pass.
-- [ ] 2.2 Change `UserORM.id` to `str` with `default_factory=new_user_id`. Change the four referencing columns (`DeploymentORM.user_id`, the subscription `user_id`, `UserSshKeyORM.user_id`, `VarORM.created_by`) to `str`/`String(12)`. Update the read and write models (`UserRead`, `DeploymentBase`/`Create`/`Update`, subscription and usage reads, `VarWriter`). Verify that `alembic check` against the migrated test DB (2.3) reports no drift.
+- [ ] 2.2 Change `UserORM.id` to `str` with `default_factory=new_user_id`. Change the three referencing columns (`DeploymentORM.user_id`, `UserSshKeyORM.user_id`, `VarORM.created_by`) to `str`/`String(12)`. Update the read and write models (`UserRead`, `DeploymentBase`/`Create`/`Update`, usage reads, `VarWriter`). Verify that `alembic check` against the migrated test DB (2.3) reports no drift.
 - [ ] 2.3 Write the Alembic migration per design D5:
-  - Look up the FK names in `pg_constraint`, drop them, convert the five columns `USING …::text`, then recreate the FKs with their `ON DELETE` behavior.
+  - Look up the FK names in `pg_constraint`, drop them, convert the four columns `USING …::text`, then recreate the FKs with their `ON DELETE` behavior.
   - Drop the default and `user_id_seq`, and add `CHECK (id ~ '^[0-9a-z]{1,12}$')`.
   - Make `downgrade()` raise `NotImplementedError`.
 

@@ -87,27 +87,17 @@ class FakeGarage:
         )
 
 
-class FakePlanTemplate:
-    def __init__(self, storage_bytes):
-        self.storage_bytes = storage_bytes
-
-
-class FakeSubscription:
-    def __init__(self, storage_bytes):
-        self.plan_template = FakePlanTemplate(storage_bytes)
-
-
 class FakeTemplate:
     def __init__(self, system_values):
         self.system_values_json = system_values
 
 
 class FakeDeployment:
-    def __init__(self, *, storage_bytes=1073741824, storage_enabled=True, subscription=True):
+    def __init__(self, *, limit=1073741824, storage_enabled=True):
         self.id = uuid4()
         self.name = "custom-user-app-abc123"
         self.namespace = "tenant-xyz"
-        self.subscription = FakeSubscription(storage_bytes) if subscription else None
+        self.object_limit_bytes = limit
         self.desired_template = FakeTemplate(
             {"objectStorage": {"enabled": True}} if storage_enabled else {}
         )
@@ -153,31 +143,18 @@ def test_bucket_is_named_for_the_deployment_with_an_explicit_prefix():
 # --- quota resolution -------------------------------------------------------
 
 
-def test_quota_comes_from_the_plan():
-    assert object_storage.resolve_quota_bytes(FakeDeployment(storage_bytes=1073741824)) == 1073741824
+def test_quota_is_the_deployments_own_limit(settings):
+    assert object_storage.resolve_quota_bytes(FakeDeployment(limit=1073741824), settings) == 1073741824
 
 
-@pytest.mark.parametrize("storage_bytes", [None, 0])
-def test_absent_or_zero_plan_allowance_fails_rather_than_defaulting(storage_bytes):
-    with pytest.raises(IntegrityException, match="no storage allowance"):
-        object_storage.resolve_quota_bytes(FakeDeployment(storage_bytes=storage_bytes))
+def test_without_a_limit_the_platform_default_applies(settings):
+    """Never an unlimited bucket."""
+    deployment = FakeDeployment(limit=None)
+    assert object_storage.resolve_quota_bytes(deployment, settings) == 100 * 2**30
 
-
-def test_no_subscription_fails_rather_than_defaulting():
-    with pytest.raises(IntegrityException, match="no subscription"):
-        object_storage.resolve_quota_bytes(FakeDeployment(subscription=False))
-
-
-def test_quota_failure_provisions_nothing(settings):
-    """Resolved before anything is created, so a misconfigured plan cannot leave
-    a half-provisioned bucket behind."""
     garage = FakeGarage()
-    with pytest.raises(IntegrityException):
-        object_storage.ensure_object_storage(
-            FakeDeployment(storage_bytes=0), client=garage.client(), settings=settings
-        )
-    assert garage.buckets == []
-    assert garage.keys == []
+    object_storage.ensure_object_storage(deployment, client=garage.client(), settings=settings)
+    assert garage.updates[-1]["quotas"]["maxSize"] == 100 * 2**30
 
 
 # --- provisioning -----------------------------------------------------------
@@ -218,7 +195,7 @@ def test_key_is_created_without_the_bucket_creation_permission(settings):
 def test_quota_and_cors_are_set_in_one_call(settings):
     garage = FakeGarage()
     object_storage.ensure_object_storage(
-        FakeDeployment(storage_bytes=2147483648), client=garage.client(), settings=settings
+        FakeDeployment(limit=2147483648), client=garage.client(), settings=settings
     )
     assert len(garage.updates) == 1
     update = garage.updates[0]
@@ -276,11 +253,11 @@ def test_provisioning_repairs_a_grant_removed_out_of_band(settings):
     assert len(garage.grants) == 1
 
 
-def test_quota_is_reasserted_when_the_plan_changes(settings):
-    deployment = FakeDeployment(storage_bytes=1073741824)
+def test_quota_is_reasserted_when_the_limit_changes(settings):
+    deployment = FakeDeployment(limit=1073741824)
     garage = FakeGarage()
     object_storage.ensure_object_storage(deployment, client=garage.client(), settings=settings)
-    deployment.subscription = FakeSubscription(5368709120)
+    deployment.object_limit_bytes = 5368709120
     object_storage.ensure_object_storage(deployment, client=garage.client(), settings=settings)
     assert garage.updates[-1]["quotas"]["maxSize"] == 5368709120
 

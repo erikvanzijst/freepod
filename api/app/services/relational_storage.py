@@ -34,7 +34,7 @@ ROLE_SETTINGS: dict[str, str] = {
     "idle_in_transaction_session_timeout": "60s",
 }
 
-# Percentages of the plan's allowance (design D8).
+# Percentages of the deployment's allowance (design D8).
 WARN_THRESHOLDS: tuple[int, ...] = (80, 90)
 READONLY_THRESHOLD = 100
 BLOCK_THRESHOLD = 150
@@ -104,21 +104,11 @@ def role_name(deployment: DeploymentORM) -> str:
     return database_name(deployment)
 
 
-def resolve_quota_bytes(deployment: DeploymentORM) -> int:
-    """The deployment's database allowance, from its plan. Fail-closed."""
-    subscription = deployment.subscription
-    if subscription is None or subscription.plan_template is None:
-        raise IntegrityException(
-            f"Deployment {deployment.id} has relational storage enabled but no subscription, "
-            "so no database allowance can be resolved"
-        )
-    database_bytes = subscription.plan_template.database_bytes
-    if not database_bytes or database_bytes <= 0:
-        raise IntegrityException(
-            f"Deployment {deployment.id} has relational storage enabled but its plan declares "
-            "no database allowance; refusing to provision an unbounded database"
-        )
-    return int(database_bytes)
+def resolve_quota_bytes(
+    deployment: DeploymentORM, settings: CaelusSettings | None = None
+) -> int:
+    """The deployment's database limit, or the platform's default. Never unlimited."""
+    return deployment.database_limit_bytes or (settings or get_settings()).default_database_limit_bytes
 
 
 def get_record(session: Session, deployment: DeploymentORM) -> DeploymentDatabaseORM | None:
@@ -168,7 +158,7 @@ def get_connection_details(
         ),
         password_withheld=not is_owner,
         quota_state=record.quota_state,
-        allowance_bytes=resolve_quota_bytes(deployment),
+        allowance_bytes=resolve_quota_bytes(deployment, settings),
         size_bytes=record.size_bytes,
         measured_at=record.measured_at,
     )
@@ -223,8 +213,7 @@ def ensure_database(
     """
     tenant_db, settings = _tenant_db_client(tenant_db, settings)
 
-    # Before anything is created, so a bad plan leaves nothing behind.
-    quota_bytes = resolve_quota_bytes(deployment)
+    quota_bytes = resolve_quota_bytes(deployment, settings)
     role = role_name(deployment)
     database = database_name(deployment)
 
@@ -481,7 +470,7 @@ def evaluate_quota_state(
         # The branch below re-asserts LOGIN, which would undo a teardown.
         return record.quota_state
 
-    allowance = resolve_quota_bytes(deployment)
+    allowance = resolve_quota_bytes(deployment, settings)
     size_bytes = tenant_db.database_size_bytes(record.db_name)
     percent = size_bytes * 100 / allowance
     state = _state_for(percent)
@@ -563,19 +552,18 @@ def _notify_threshold(
         subject = f"{deployment.display_name}: database is full and now read-only"
         heading = "Your database is full"
         body = (
-            f"The database for {named} has reached its plan allowance ({md(used)}), and is now "
+            f"The database for {named} has reached its limit ({md(used)}), and is now "
             "read-only: your application can still read its data, but writes will be refused.\n\n"
-            "To start writing again, move to a plan with a larger database allowance from your "
-            "dashboard, or contact support."
+            "To start writing again, contact support for a higher limit."
         )
     else:
         subject = f"{deployment.display_name}: database is {threshold}% full"
         heading = f"Your database is {threshold}% full"
         body = (
             f"The database for {named} is using {md(used)}, which is over {threshold}% of its "
-            "plan allowance.\n\n"
+            "limit.\n\n"
             "At 100% the database becomes read-only and your application's writes will be "
-            "refused. You can move to a plan with a larger database allowance from your dashboard."
+            "refused. Contact support for a higher limit."
         )
     dashboard = settings.base_url
     notifications.queue(

@@ -1,7 +1,7 @@
 """A deployment's database connection details, quota state and usage.
 
 Reads only: the endpoint, the `caelus` command and the service under both
-answer from the `deployment_database` record, the deployment's plan allowance
+answer from the `deployment_database` record, the deployment's allowance
 and the platform's pooler settings, and write nothing.
 """
 
@@ -15,13 +15,9 @@ from sqlmodel import select
 
 from app.config import get_settings
 from app.models import (
-    BillingInterval,
     DeploymentDatabaseORM,
-    PlanORM,
-    PlanTemplateVersionORM,
     ProductORM,
     ProductTemplateVersionORM,
-    SubscriptionORM,
     UserORM,
 )
 from app.models.core import _utcnow
@@ -66,32 +62,14 @@ def _deployment(session, *, user_id: int, enabled: bool = True, database_bytes: 
     session.add(template)
     session.commit()
 
-    plan = PlanORM(name=f"db-plan-{token}", product_id=product.id, created_at=_utcnow())
-    session.add(plan)
-    session.flush()
-    ptv = PlanTemplateVersionORM(
-        plan_id=plan.id,
-        price_cents=0,
-        billing_interval=BillingInterval.MONTHLY,
-        storage_bytes=0,
-        database_bytes=database_bytes,
-        created_at=_utcnow(),
-    )
-    session.add(ptv)
-    session.flush()
-    plan.template_id = ptv.id
-    subscription = SubscriptionORM(plan_template_id=ptv.id, user_id=user_id, created_at=_utcnow())
-    session.add(subscription)
-    session.commit()
-
     deployment = make_deployment_with_release(
         session,
         user_id=user_id,
         desired_template_id=template.id,
-        subscription_id=subscription.id,
         hostname=f"{token}.example.test",
         name=f"app-{token}",
         namespace=f"ns-{token}",
+        database_limit_bytes=database_bytes,
     )
     session.commit()
     session.refresh(deployment)

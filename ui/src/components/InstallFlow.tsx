@@ -7,8 +7,6 @@ import { useMyHandle } from './handle/useMyHandle'
 
 interface InstallFlowProps {
   product: ProductSummary
-  /** The name of a plan to preselect in the deploy dialog. */
-  plan?: string
   onClose: () => void
   /** Called instead of `onClose` once a launch succeeds. */
   onLaunched?: () => void
@@ -20,7 +18,7 @@ interface InstallFlowProps {
  * rather than sitting inside it, so no half-filled form is thrown away to ask
  * for a handle.
  */
-export function InstallFlow({ product, plan, onClose, onLaunched }: InstallFlowProps) {
+export function InstallFlow({ product, onClose, onLaunched }: InstallFlowProps) {
   const { user } = useAuth()
   const handle = useMyHandle()
   const [claimed, setClaimed] = useState(false)
@@ -52,7 +50,6 @@ export function InstallFlow({ product, plan, onClose, onLaunched }: InstallFlowP
       userId={user.id}
       namePrefill={user.display_name ?? undefined}
       usernamePrefill={handle.data.handle ?? undefined}
-      initialPlan={plan}
       onClose={onClose}
       onLaunched={onLaunched}
     />

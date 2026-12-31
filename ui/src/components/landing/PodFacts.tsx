@@ -45,7 +45,7 @@ const facts: Fact[] = [
   {
     icon: <VisibilityOffRoundedIcon sx={iconSx} />,
     title: 'No ads, no tracking',
-    body: 'Subscriptions pay for Freepod. Nothing in your pods is used for advertising or profiling.',
+    body: 'Nothing in your pods is used for advertising or profiling.',
   },
 ]
 

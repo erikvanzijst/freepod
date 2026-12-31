@@ -28,10 +28,6 @@ from app.models import (
     ProductUpdate,
     ProductVisibility,
     DeploymentUpdate,
-    PlanCreate,
-    PlanUpdate,
-    PlanTemplateVersionCreate,
-    BillingInterval,
     UsageBucket,
     UsageDimension,
     DelegationRead,
@@ -49,8 +45,6 @@ from app.services import (
     users as user_service,
     reconcile as reconcile_service,
     jobs as jobs_service,
-    plans as plan_service,
-    subscriptions as subscription_service,
     registry_tokens,
     var_crypto,
     vars as vars_service,
@@ -641,7 +635,6 @@ def create_deployment(
     *,
     user_id: int = typer.Option(..., "--user-id"),
     desired_template_id: int = typer.Option(..., "--desired-template-id"),
-    plan_template_id: int = typer.Option(..., "--plan-template-id"),
     user_values_json: str | None = typer.Option(
         None,
         "--user-values-json",
@@ -682,26 +675,12 @@ def create_deployment(
     with session_scope() as session:
         _require_cli_user(session)
 
-        # Refuse paid plans via CLI — checkout requires a browser redirect.
-        settings = get_settings()
-        if settings.mollie_api_key:
-            from app.models import PlanTemplateVersionORM
-            ptv = session.get(PlanTemplateVersionORM, plan_template_id)
-            if ptv and ptv.price_cents > 0:
-                typer.echo(
-                    "Error: Paid plans require payment via the web dashboard. "
-                    "The CLI cannot redirect to the Mollie checkout page.",
-                    err=True,
-                )
-                raise typer.Exit(code=1)
-
         try:
-            result = deployment_service.create_deployment(
+            deployment = deployment_service.create_deployment(
                 session,
                 payload=DeploymentCreate(
                     user_id=user_id,
                     desired_template_id=desired_template_id,
-                    plan_template_id=plan_template_id,
                     user_values_json=parsed_user_values,
                     vars=parsed_vars,
                     **identity_fields,
@@ -709,7 +688,7 @@ def create_deployment(
             )
         except CaelusException as e:
             _exit_for_domain_error(e)
-        _echo_yaml_entity(result.deployment)
+        _echo_yaml_entity(deployment)
 
 
 @app.command("accept-tos")
@@ -1484,112 +1463,6 @@ def jobs(
         _echo_yaml_entity(jobs_list)
 
 
-# ── Plan commands ─────────────────────────────────────────────────────
-
-
-@app.command("list-plans")
-def list_plans(product_id: int) -> None:
-    with session_scope() as session:
-        _require_cli_user(session)
-        try:
-            plans = plan_service.list_plans_for_product(session, product_id)
-        except CaelusException as e:
-            _exit_for_domain_error(e)
-        _echo_yaml_entity(plans)
-
-
-@app.command("get-plan")
-def get_plan(plan_id: int) -> None:
-    with session_scope() as session:
-        _require_cli_user(session)
-        try:
-            plan = plan_service.get_plan(session, plan_id)
-        except CaelusException as e:
-            _exit_for_domain_error(e)
-        _echo_yaml_entity(plan)
-
-
-@app.command("create-plan")
-def create_plan(
-    product_id: int = typer.Option(..., "--product-id"),
-    name: str = typer.Option(..., "--name"),
-    sort_order: int | None = typer.Option(None, "--sort-order"),
-) -> None:
-    with session_scope() as session:
-        _require_cli_user(session)
-        try:
-            plan = plan_service.create_plan(
-                session,
-                product_id=product_id,
-                payload=PlanCreate(name=name, sort_order=sort_order),
-            )
-        except CaelusException as e:
-            _exit_for_domain_error(e)
-        _echo_yaml_entity(plan)
-
-
-@app.command("update-plan")
-def update_plan(
-    plan_id: int,
-    name: str | None = typer.Option(None, "--name"),
-    template_id: int | None = typer.Option(None, "--template-id"),
-    sort_order: int | None = typer.Option(None, "--sort-order"),
-) -> None:
-    with session_scope() as session:
-        _require_cli_user(session)
-        try:
-            plan = plan_service.update_plan(
-                session,
-                plan_id=plan_id,
-                payload=PlanUpdate(
-                    name=name,
-                    template_id=template_id, sort_order=sort_order,
-                ),
-            )
-        except CaelusException as e:
-            _exit_for_domain_error(e)
-        _echo_yaml_entity(plan)
-
-
-@app.command("delete-plan")
-def delete_plan(plan_id: int) -> None:
-    with session_scope() as session:
-        _require_cli_user(session)
-        try:
-            plan_service.delete_plan(session, plan_id=plan_id)
-        except CaelusException as e:
-            _exit_for_domain_error(e)
-        typer.echo("Deleted")
-
-
-@app.command("create-plan-template")
-def create_plan_template(
-    plan_id: int = typer.Option(..., "--plan-id"),
-    price_cents: int = typer.Option(..., "--price-cents"),
-    billing_interval: BillingInterval = typer.Option(..., "--billing-interval"),
-    storage_bytes: int | None = typer.Option(None, "--storage-bytes"),
-    database_bytes: int | None = typer.Option(None, "--database-bytes"),
-    description: str | None = typer.Option(None, "--description"),
-) -> None:
-    with session_scope() as session:
-        _require_cli_user(session)
-        try:
-            tmpl = plan_service.create_plan_template_version(
-                session,
-                plan_id=plan_id,
-                payload=PlanTemplateVersionCreate(
-                    price_cents=price_cents,
-                    billing_interval=billing_interval,
-                    storage_bytes=storage_bytes,
-                    database_bytes=database_bytes,
-                    description=description,
-                ),
-            )
-        except CaelusException as e:
-            _exit_for_domain_error(e)
-        _echo_yaml_entity(tmpl)
-
-
 # ── Catalog commands ──────────────────────────────────────────────────
 #
 # Operator and build tooling rather than tenant-facing surface — `apply` is run
@@ -1943,30 +1816,6 @@ def catalog_lint(
     for entry in entries:
         typer.echo(f"ok {entry.path}")
     typer.echo(f"Validated {len(entries)} catalog document(s) in {catalog_dir}.")
-
-
-# ── Subscription commands ─────────────────────────────────────────────
-
-
-@app.command("list-subscriptions")
-def list_subscriptions(user_id: int) -> None:
-    with session_scope() as session:
-        _require_cli_user(session)
-        subs = subscription_service.list_subscriptions_for_user(session, user_id)
-        _echo_yaml_entity(subs)
-
-
-@app.command("cancel-subscription")
-def cancel_subscription(subscription_id: int) -> None:
-    with session_scope() as session:
-        _require_cli_user(session)
-        try:
-            sub = subscription_service.cancel_subscription(
-                session, subscription_id=subscription_id
-            )
-        except CaelusException as e:
-            _exit_for_domain_error(e)
-        _echo_yaml_entity(sub)
 
 
 # ── SSH keys ──────────────────────────────────────────────────────────

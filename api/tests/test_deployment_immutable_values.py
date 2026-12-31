@@ -13,7 +13,6 @@ from app.models import DeploymentORM, DeploymentReleaseORM
 from tests.conftest import (
     auth_header,
     client,  # noqa: F401
-    create_free_plan_template,
     create_user,
     db_session,  # noqa: F401
 )
@@ -52,7 +51,7 @@ def _template(client, product_id: int, version: str, schema: dict) -> int:
 def product(client, db_session):
     user_id = create_user(client, OWNER)["id"]
     product_id = client.post("/api/products", json={"name": "Nextcloud", "description": "d"}).json()["id"]
-    return user_id, product_id, create_free_plan_template(db_session, product_id)
+    return user_id, product_id
 
 
 def _canonical(client, product_id: int, template_id: int) -> None:
@@ -60,8 +59,8 @@ def _canonical(client, product_id: int, template_id: int) -> None:
 
 
 def _create(client, product, template_id: int, user_values: dict | None) -> dict:
-    user_id, _, plan_id = product
-    body = {"desired_template_id": template_id, "plan_template_id": plan_id}
+    user_id, _ = product
+    body = {"desired_template_id": template_id}
     if user_values is not None:
         body["user_values_json"] = user_values
     resp = client.post(f"/api/users/{user_id}/deployments", json=body, headers=auth_header(OWNER))

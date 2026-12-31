@@ -34,7 +34,6 @@ from .table import format_time, render
 _STATUS_STATE = {
     "deleting": "deleting",
     "deleted": "deleting",
-    "pending": "pending",
     "provisioning": "provisioning",
     "error": "failed",
 }
@@ -50,11 +49,6 @@ _STOP_TEXT = {
     "manual": "stopped — `freepod start` runs it",
     "payment": f"{PAYMENT_STOP} — {PAYMENT_REMEDY[0].lower()}{PAYMENT_REMEDY[1:].rstrip('.')}",
     "maintenance": f"{MAINTENANCE_STOP} — {MAINTENANCE_END}",
-}
-
-_PAYMENT_NOTE = {
-    "arrears": "payment overdue",
-    "pending": "awaiting the first payment",
 }
 
 
@@ -114,20 +108,6 @@ def _release(record: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         "status": release.get("status"),
         "ended_at": release.get("ended_at"),
         "build_id": release.get("build_id"),
-    }
-
-
-def _plan(record: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    subscription = record.get("subscription")
-    if not subscription:
-        return None
-    template = subscription.get("plan_template") or {}
-    return {
-        "name": (template.get("plan") or {}).get("name"),
-        "price_cents": template.get("price_cents"),
-        "billing_interval": template.get("billing_interval"),
-        "subscription_status": subscription.get("status"),
-        "payment_status": subscription.get("payment_status"),
     }
 
 
@@ -200,7 +180,6 @@ def summarize(
         },
         "state": state(record),
         "release": _release(record),
-        "plan": _plan(record),
         "sign_in": _sign_in(record),
         "drift": {
             "pending_vars": bool(record.get("pending")),
@@ -223,7 +202,7 @@ def _state_text(summary: Dict[str, Any]) -> str:
     if name == "failed":
         error = summary.get("last_error") or "no error message recorded"
         return f"failed: {error} — a successful `freepod deploy` fixes it"
-    if name in ("pending", "provisioning"):
+    if name == "provisioning":
         return "rolling out" if summary.get("release") else "being set up"
     if name == "deleting":
         return "being deleted"
@@ -242,24 +221,6 @@ def _release_text(release: Optional[Dict[str, Any]]) -> str:
     if release.get("build_id"):
         text += f" (build {str(release['build_id'])[:8]})"
     return text
-
-
-def _price(cents: Any, interval: Any) -> str:
-    if not isinstance(cents, int) or cents == 0:
-        return "free"
-    amount = f"€{cents // 100}" if cents % 100 == 0 else f"€{cents / 100:.2f}"
-    per = {"monthly": "month", "annual": "year"}.get(interval, interval)
-    return f"{amount}/{per}" if per else amount
-
-
-def _plan_text(plan: Dict[str, Any]) -> str:
-    name = plan.get("name") or "unnamed plan"
-    price = _price(plan.get("price_cents"), plan.get("billing_interval"))
-    text = name if price.lower() == name.lower() else f"{name}, {price}"
-    if plan.get("subscription_status") == "cancelled":
-        return f"{text} — canceled"
-    note = _PAYMENT_NOTE.get(plan.get("payment_status"))
-    return f"{text} — {note}" if note else text
 
 
 def _sign_in_text(sign_in: Dict[str, Any]) -> str:
@@ -330,8 +291,6 @@ def render_table(summary: Dict[str, Any], *, verbose: bool = False) -> str:
         ("State", _state_text(summary)),
         ("Release", _release_text(summary.get("release"))),
     ]
-    if summary.get("plan"):
-        rows.append(("Plan", _plan_text(summary["plan"])))
     if summary.get("sign_in"):
         rows.append(("Sign-in", _sign_in_text(summary["sign_in"])))
     rows.append(("Changes", _changes_text(summary["drift"])))

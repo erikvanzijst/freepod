@@ -16,7 +16,7 @@ Freepod has processes in place to protect the platform's data and its users' dat
 
 ## Storage
 
-Each app's plan includes an amount of storage. See [Plans and billing](plans-and-billing.md).
+Each app has a limited amount of storage. If an app needs more, contact [support@freepod.eu](mailto:support@freepod.eu).
 
 ## Deleting
 

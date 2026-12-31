@@ -9,7 +9,7 @@ import yaml
 from PIL import Image
 
 from app.models import ProductORM, ProductTemplateVersionORM
-from tests.conftest import create_free_plan_template, make_accepted_user
+from tests.conftest import make_accepted_user
 
 SCHEMA = {
     "type": "object",
@@ -33,7 +33,7 @@ def _setup(db_session):
     db_session.flush()
     product.template_id = template.id
     db_session.commit()
-    return user.id, template.id, create_free_plan_template(db_session, product.id)
+    return user.id, template.id
 
 
 def _icon(tmp_path):
@@ -46,13 +46,13 @@ def _icon(tmp_path):
 
 def test_create_and_update_carry_the_identity(cli_runner, db_session, tmp_path):
     runner, app = cli_runner
-    user_id, template_id, plan_id = _setup(db_session)
+    user_id, template_id = _setup(db_session)
 
     created = runner.invoke(
         app,
         [
             "create-deployment", "--user-id", str(user_id), "--desired-template-id", str(template_id),
-            "--plan-template-id", str(plan_id), "--user-values-json", '{"host": "a.example.com"}',
+            "--user-values-json", '{"host": "a.example.com"}',
             "--name", "Arkanoid", "--description", "Bricks", "--icon", str(_icon(tmp_path)),
             "--managed-fields", "name,auth",
         ],

@@ -1,6 +1,6 @@
 import { requestBlob, requestForm, requestJson, requestMultipart } from './client'
 import type { Feedback, FeedbackList, FeedbackState, FeedbackSubmission, FeedbackTopic, UnsubscribeState } from './types'
-import type { AccessEntry, AccessList, Delegations, Deployment, DeploymentCreateResponse, DeploymentDatabase, GitConnection, GitHubConnectStart, GitHubInstallation, HostnameCheckResult, Plan, PlanTemplatePayload, PlanTemplateVersion, Product, ProductListing, ProductRelease, ProductTemplate, ProductVisibility, SftpCredentials, SshKey, Handle, TosAcceptance, UsageQuery, UsageReport, User, VarWrite } from './types'
+import type { AccessEntry, AccessList, Delegations, Deployment, DeploymentCreateResponse, DeploymentDatabase, GitConnection, GitHubConnectStart, GitHubInstallation, HostnameCheckResult, Product, ProductListing, ProductRelease, ProductTemplate, ProductVisibility, SftpCredentials, SshKey, Handle, TosAcceptance, UsageQuery, UsageReport, User, VarWrite } from './types'
 
 export function getMe() {
   return requestJson<User>('/me')
@@ -134,39 +134,6 @@ export function deleteTemplate(productId: number, templateId: number) {
   })
 }
 
-export function listPlans(productId: number) {
-  return requestJson<Plan[]>(`/products/${productId}/plans`)
-}
-
-export function createPlan(productId: number, payload: { name: string; sort_order?: number | null }) {
-  return requestJson<Plan>(`/products/${productId}/plans`, {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  })
-}
-
-export function updatePlan(planId: number, payload: { name?: string; template_id?: number; sort_order?: number | null }) {
-  return requestJson<Plan>(`/plans/${planId}`, {
-    method: 'PUT',
-    body: JSON.stringify(payload),
-  })
-}
-
-export function deletePlan(planId: number) {
-  return requestJson<null>(`/plans/${planId}`, { method: 'DELETE' })
-}
-
-export function listPlanTemplates(planId: number) {
-  return requestJson<PlanTemplateVersion[]>(`/plans/${planId}/templates`)
-}
-
-export function createPlanTemplate(planId: number, payload: PlanTemplatePayload) {
-  return requestJson<PlanTemplateVersion>(`/plans/${planId}/templates`, {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  })
-}
-
 export function listAllDeployments() {
   return requestJson<Deployment[]>('/deployments')
 }
@@ -211,7 +178,6 @@ export function createDeployment(
   payload: {
     desired_template_id: number
     user_values_json?: object
-    plan_template_id?: number
     vars?: Record<string, VarWrite>
   },
 ) {

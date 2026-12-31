@@ -10,7 +10,7 @@ const steps = [
   },
   {
     title: 'Install an app',
-    body: 'Choose an app and a plan. Freepod spins it up in your personal cloud right away.',
+    body: 'Choose an app. Freepod spins it up in your personal cloud right away.',
   },
   {
     title: 'Use it from anywhere',

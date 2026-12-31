@@ -12,15 +12,11 @@ import pytest
 
 from app.config import CaelusSettings
 from app.models import (
-    BillingInterval,
     DeploymentReconcileJobORM,
     DeploymentCreate,
     DeploymentORM,
-    PlanORM,
-    PlanTemplateVersionORM,
     ProductORM,
 )
-from app.models.core import _utcnow
 from app.services import deployment_credentials, deployments, products, template_values, templates
 from app.services.jobs import JobService
 from app.services.reconcile import DeploymentReconciler
@@ -95,26 +91,14 @@ def _seed(db_session, *, api: dict | None, user_values: dict | None = None) -> D
     db_session.add(product_orm)
     db_session.commit()
 
-    plan = PlanORM(name="plan", product_id=product.id, created_at=_utcnow())
-    db_session.add(plan)
-    db_session.flush()
-    ptv = PlanTemplateVersionORM(
-        plan_id=plan.id, price_cents=0, billing_interval=BillingInterval.MONTHLY, created_at=_utcnow()
-    )
-    db_session.add(ptv)
-    db_session.flush()
-    plan.template_id = ptv.id
-    db_session.commit()
-
     deployment_id = deployments.create_deployment(
         db_session,
         payload=DeploymentCreate(
             user_id=user.id,
             desired_template_id=template_id,
             user_values_json=user_values or {},
-            plan_template_id=ptv.id,
         ),
-    ).deployment.id
+    ).id
     return db_session.get(DeploymentORM, deployment_id)
 
 

@@ -153,12 +153,6 @@ func (f *fixture) deploymentOf(productID int, hostname, status, values, system s
 	}
 	templateID := f.queryInt(`INSERT INTO product_template_version (product_id, chart_ref, chart_version, system_values_json, created_at)
 		VALUES ($1, 'oci://test/', '1.0.0', $2::json, now()) RETURNING id`, productID, systemValues)
-	planID := f.queryInt(`INSERT INTO plan (name, product_id, created_at) VALUES ($1, $2, now()) RETURNING id`,
-		fmt.Sprintf("free-%s-%d", f.unique, templateID), productID)
-	ptID := f.queryInt(`INSERT INTO plan_template_version (plan_id, price_cents, billing_interval, created_at)
-		VALUES ($1, 0, 'monthly', now()) RETURNING id`, planID)
-	subID := f.queryInt(`INSERT INTO subscription (plan_template_id, user_id, status, payment_status, created_at)
-		VALUES ($1, $2, 'active', 'current', now()) RETURNING id`, ptID, f.userID)
 
 	ctx := context.Background()
 	tx, err := f.admin.Begin(ctx)
@@ -172,9 +166,9 @@ func (f *fixture) deploymentOf(productID int, hostname, status, values, system s
 	name := fmt.Sprintf("d%d", time.Now().UnixNano())
 	if _, err := tx.Exec(ctx, `INSERT INTO deployment
 		  (id, user_id, desired_template_id, desired_release_id, applied_release_id, name, display_name,
-		   namespace, status, generation, subscription_id, hostname, created_at)
-		VALUES ($1, $2, $3, $4, $4, $5, $5, $5, $6, 1, $7, $8, now())`,
-		id, f.userID, templateID, releaseID, name, status, subID, hostname); err != nil {
+		   namespace, status, generation, hostname, created_at)
+		VALUES ($1, $2, $3, $4, $4, $5, $5, $5, $6, 1, $7, now())`,
+		id, f.userID, templateID, releaseID, name, status, hostname); err != nil {
 		f.t.Fatal(err)
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO deployment_release (id, number, deployment_id, template_id, values_json, created_at)
@@ -212,7 +206,6 @@ func (f *fixture) cleanup() {
 		`UPDATE deployment SET applied_release_id = NULL WHERE user_id = $1`,
 		`DELETE FROM deployment_release WHERE deployment_id IN (SELECT id FROM deployment WHERE user_id = $1)`,
 		`DELETE FROM deployment WHERE user_id = $1`,
-		`DELETE FROM subscription WHERE user_id = $1`,
 		`DELETE FROM "user" WHERE id = $1`,
 	} {
 		if _, err := f.admin.Exec(ctx, sql, f.userID); err != nil {
@@ -220,8 +213,6 @@ func (f *fixture) cleanup() {
 		}
 	}
 	for _, product := range []int{f.productID, f.otherProductID} {
-		f.admin.Exec(ctx, `DELETE FROM plan_template_version WHERE plan_id IN (SELECT id FROM plan WHERE product_id = $1)`, product)
-		f.admin.Exec(ctx, `DELETE FROM plan WHERE product_id = $1`, product)
 		f.admin.Exec(ctx, `DELETE FROM product_template_version WHERE product_id = $1`, product)
 		f.admin.Exec(ctx, `DELETE FROM product WHERE id = $1`, product)
 	}
@@ -529,7 +520,7 @@ func TestRoleIsLeastPrivilege(t *testing.T) {
 		"write deployments":          `UPDATE deployment SET hostname = hostname WHERE id = '` + dep + `'`,
 		"read var values":            `SELECT * FROM deployment_var LIMIT 1`,
 		"read database passwords":    `SELECT * FROM deployment_database LIMIT 1`,
-		"read other account columns": `SELECT mollie_customer_id FROM "user" LIMIT 1`,
+		"read other account columns": `SELECT is_admin FROM "user" LIMIT 1`,
 		"bind an account":            `UPDATE "user" SET keycloak_subject = keycloak_subject WHERE false`,
 		"update consent":             `UPDATE app_auth_consent SET claims = '{}'`,
 		"update OIDC codes":          `UPDATE app_auth_oidc_code SET subject = subject`,

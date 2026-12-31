@@ -73,7 +73,7 @@ def mailed(settings_env):
 @pytest.mark.parametrize(
     "page, stored",
     [
-        ("/apps/immich?tab=plans#pricing", "/apps/immich?tab=plans"),
+        ("/apps/immich?tab=details#pricing", "/apps/immich?tab=details"),
         ("/settings/git?code=abc&state=xyz&installation_id=7", "/settings/git?installation_id=7"),
         ("/x?token=1&access_token=2&client_secret=3&ID_TOKEN=4&keep=5", "/x?keep=5"),
         ("/x?code=1", "/x"),

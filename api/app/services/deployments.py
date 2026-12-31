@@ -1,6 +1,5 @@
 from __future__ import annotations
 from copy import deepcopy
-from dataclasses import dataclass
 from datetime import UTC, datetime
 import logging
 from typing import Any, Callable
@@ -19,10 +18,6 @@ from app.models import (
     DeploymentRead,
     DeploymentReleaseORM,
     DeploymentReleaseWithBuildRead,
-    MolliePaymentORM,
-    MolliePaymentStatus,
-    PaymentStatus,
-    PlanTemplateVersionORM,
     DeploymentBucketRead,
     DeploymentDatabaseRead,
     ProductTemplateVersionORM,
@@ -39,7 +34,6 @@ from app.services import deployment_identity as identity
 from app.services import image_retention
 from app.services import power as power_service
 from app.services import ssh_keys as ssh_keys_service
-from app.services import subscriptions as subscription_service
 from app.services import template_values
 from app.services import vars as vars_service
 from app.services.errors import CaelusException, DeploymentInProgressException, IntegrityException, NotFoundException, ValidationException
@@ -49,11 +43,9 @@ from app.services.hostnames import (
 from app.util import set_value_at_path, value_for_path
 from app.config import get_settings
 from app.provisioner import Provisioner, provisioner as default_provisioner
-from app.services.mollie import PaymentProvider
 from app.services.reconcile_constants import (
     DEPLOYMENT_STATUS_DELETING,
     DEPLOYMENT_STATUS_ERROR,
-    DEPLOYMENT_STATUS_PENDING,
     DEPLOYMENT_STATUS_PROVISIONING,
     DEPLOYMENT_STATUS_READY,
     JOB_REASON_CREATE,
@@ -63,13 +55,6 @@ from app.services.reconcile_constants import (
     POWER_REASON_MAINTENANCE,
 )
 from app.services.reconcile_naming import generate_deployment_name, generate_deployment_namespace
-from app.util import amend_url
-
-
-@dataclass
-class DeploymentCreateResult:
-    deployment: DeploymentRead
-    checkout_url: str | None = None
 
 logger = logging.getLogger(__name__)
 
@@ -237,21 +222,6 @@ def _validate_user_values(template: ProductTemplateVersionORM, user_values_json:
     template_values.validate_user_values(user_values_json or {}, template.values_schema_json)
 
 
-def _validate_plan_template(session: Session, plan_template_id: int, product_id: int) -> PlanTemplateVersionORM:
-    """Validate that plan_template_id belongs to this product and is canonical.
-
-    Returns the validated PlanTemplateVersionORM so callers can inspect price_cents.
-    """
-    ptv = session.get(PlanTemplateVersionORM, plan_template_id)
-    if not ptv or ptv.deleted_at:
-        raise ValidationException(f"Plan template version {plan_template_id} not found or deleted")
-    if ptv.plan.product_id != product_id:
-        raise ValidationException("Plan template does not belong to this product")
-    if ptv.plan.template_id != ptv.id:
-        raise ValidationException("Plan template is not the current canonical version for its plan")
-    return ptv
-
-
 def _iter_hostname_paths(schema: Any, path: tuple[str, ...] = ()) -> list[tuple[str, ...]]:
     paths: list[tuple[str, ...]] = []
     if isinstance(schema, dict):
@@ -372,12 +342,10 @@ def create_deployment(
     session: Session,
     *,
     payload: DeploymentCreate,
-    payment_provider: PaymentProvider | None = None,
     delegate_id: UUID | None = None,
-) -> DeploymentCreateResult:
+) -> DeploymentRead:
     """Create a deployment. One created through a delegate joins that delegate's
     selection in the same transaction (`deployment-selection`)."""
-    # ensure that the user exists (need ORM object to read/write mollie_customer_id)
     user = session.get(UserORM, payload.user_id)
     if not user or user.deleted_at:
         raise NotFoundException("User not found")
@@ -414,9 +382,6 @@ def create_deployment(
     # Pre-flight the user-provided values against the template's schema:
     _validate_user_values(template, user_values)
 
-    # Validate the plan template: must exist, belong to the same product, and be canonical.
-    plan_template: PlanTemplateVersionORM = _validate_plan_template(session, payload.plan_template_id, template.product_id)
-
     require_current_tos(user)
 
     # No deployment exists yet, so any named build is refused -- see
@@ -428,7 +393,6 @@ def create_deployment(
 
     storage_class = _choose_storage_class()
 
-    # Before any subscription or checkout exists (deployment-create-contract).
     if payload.name is not None:
         display_name = identity.normalize_name(payload.name)
         identity.require_name_free(session, user_id=user.id, name=display_name)
@@ -438,28 +402,12 @@ def create_deployment(
     managed_fields = identity.validate_managed_fields(payload.managed_fields or [], template)
     icon = identity.prepare_icon(payload.icon, current_sha256=None) if payload.icon is not None else None
 
-    # Determine if this is a paid plan requiring payment.
-    is_paid = payment_provider is not None and plan_template.price_cents > 0
-
-    # Pre-generate the deployment UUID so we can use it in the Mollie
-    # redirect URL and as an idempotency key before the DB transaction.
+    # The two rows reference each other. Knowing both ids up front is what lets
+    # the deployment be inserted already naming a release that does not exist
+    # yet, with the deferred constraint checked at COMMIT. There is no
+    # insert-null-then-update step.
     deployment_id = uuid4()
-    # ...and the release UUID alongside it, because the two rows reference each
-    # other. Knowing both ids up front is what lets the deployment be inserted
-    # already naming a release that does not exist yet, with the deferred
-    # constraint checked at COMMIT. There is no insert-null-then-update step.
     release_id = uuid4()
-    checkout_url: str | None = None
-
-    # --- DB transaction ---
-    sub = subscription_service.create_subscription(
-        session,
-        plan_template_id=payload.plan_template_id,
-        user_id=payload.user_id,
-        payment_status=PaymentStatus.PENDING if is_paid else PaymentStatus.CURRENT,
-        commit=False,
-    )
-    session.flush()  # ensure sub.id is available
 
     deployment_name = generate_deployment_name(template.product.name)
     deployment_namespace = _allocate_namespace(
@@ -471,24 +419,27 @@ def create_deployment(
             name=deployment_name,
             namespace=deployment_namespace,
             hostname=derived_hostname,
-            status=DEPLOYMENT_STATUS_PENDING if is_paid else DEPLOYMENT_STATUS_PROVISIONING,
-            subscription_id=sub.id,
+            status=DEPLOYMENT_STATUS_PROVISIONING,
             desired_release_id=release_id,
             storage_class=storage_class,
+            disk_limit_bytes=(
+                None
+                if object_storage.template_enables(template)
+                else get_settings().default_disk_limit_bytes
+            ),
             display_name=display_name,
             description=description,
             rel_icon_path=icon.rel_icon_path if icon else None,
             icon_source_sha256=icon.source_sha256 if icon else None,
             managed_fields=managed_fields,
             user_values_json=user_values,
-            # `build_id` and `vars` join `plan_template_id` here: all three are
-            # request-only fields that the deployment row does not store. The
-            # build lands on the release below; the vars land in their own
+            # `build_id` and `vars` are request-only fields that the deployment
+            # row does not store. The build lands on the release below; the vars land in their own
             # table, and `vars` never comes back out on a read model.
             **payload.model_dump(
                 exclude={
-                    "plan_template_id", "build_id", "vars", "user_values_json",
-                    "name", "description", "icon", "managed_fields",
+                    "build_id", "vars", "user_values_json", "name", "description",
+                    "icon", "managed_fields",
                 }
             ),
         )
@@ -510,7 +461,7 @@ def create_deployment(
         )
     )
     try:
-        session.flush()  # ensure deployment.subscription_id is available
+        session.flush()
     except IntegrityError as exc:
         session.rollback()
         if identity.is_name_conflict(exc):
@@ -519,9 +470,7 @@ def create_deployment(
 
     # Vars, and the release's snapshot of them, in this same transaction --
     # which is what stops a first release from rolling out with an empty
-    # environment when the caller supplied one. Ahead of the payment call
-    # below on purpose: a var the template rejects must not leave a real
-    # Mollie payment behind.
+    # environment when the caller supplied one.
     try:
         vars_service.write_vars(
             session,
@@ -535,72 +484,32 @@ def create_deployment(
         )
     except CaelusException:
         # Explicit rather than relying on the session being closed for us: the
-        # deployment and its subscription are already flushed by this point,
-        # and a rejected create must leave neither behind.
+        # deployment is already flushed by this point, and a rejected create
+        # must not leave it behind.
         session.rollback()
         raise
-
-    if is_paid:
-        settings = get_settings()
-
-        # Ensure user has a Mollie customer
-        if not user.mollie_customer_id:
-            user.mollie_customer_id = payment_provider.ensure_customer(
-                email=user.email, name=user.display_name, idempotency_key=f"customer_{deployment_id}",
-            )
-
-        # Build redirect URL with deployment ID so the dashboard can
-        # focus on the new deployment when the user returns from checkout.
-        redirect_url = amend_url(settings.mollie_redirect_url, query={"deployment": str(deployment_id)})
-
-        # Create first payment via Mollie
-        payment_result = payment_provider.create_first_payment(
-            customer_id=user.mollie_customer_id,
-            amount_cents=plan_template.price_cents,
-            description=deployment.payment_description(),
-            redirect_url=redirect_url,
-            webhook_url=amend_url(settings.mollie_webhook_base_url, "webhooks/mollie"),
-            idempotency_key=f"first_payment_{deployment_id}",
-        )
-        checkout_url = payment_result.checkout_url
-        mollie_payment = MolliePaymentORM(
-            subscription_id=sub.id,
-            mollie_payment_id=payment_result.payment_id,
-            status=MolliePaymentStatus.OPEN,
-            sequence_type="first",
-            amount_cents=plan_template.price_cents,
-        )
-        session.add(mollie_payment)
 
     admin_notices.deployment_created(
         session,
         deployment,
         owner=user,
         product=template.product.name,
-        plan_template=plan_template,
-        awaiting_payment=is_paid,
     )
 
     try:
         session.flush()
         if delegate_id is not None:
             delegation.select_into(session, delegate_id=delegate_id, deployment_id=deployment.id)
-        if not is_paid:
-            _enqueue_reconcile_job(session, deployment_id=deployment.id, reason=JOB_REASON_CREATE)
+        _enqueue_reconcile_job(session, deployment_id=deployment.id, reason=JOB_REASON_CREATE)
         session.commit()
         deployment = _get_deployment_orm(session, deployment_id=deployment.id)
         logger.info(
-            "Created deployment id=%s user_id=%s desired_template_id=%s subscription_id=%s paid=%s",
+            "Created deployment id=%s user_id=%s desired_template_id=%s",
             deployment.id,
             deployment.user_id,
             deployment.desired_template_id,
-            deployment.subscription_id,
-            is_paid,
         )
-        return DeploymentCreateResult(
-            deployment=_read_with_vars(session, deployment),
-            checkout_url=checkout_url,
-        )
+        return _read_with_vars(session, deployment)
     except DeploymentInProgressException:
         session.rollback()
         logger.warning("Create deployment blocked by in-progress reconcile job for user_id=%s", payload.user_id)

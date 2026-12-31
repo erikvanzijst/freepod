@@ -64,8 +64,6 @@ const makeDeployment = (userId: number): Deployment => {
     user: users.find((u) => u.id === userId)!,
     desired_template: template,
     applied_template: null,
-    subscription_id: null,
-    subscription: null,
     name: `dep-${depSeq}`,
     namespace: `user-${userId}`,
     status: 'ready',

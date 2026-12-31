@@ -22,4 +22,4 @@ A stopped app runs again only when you start it. [Automatic updates](automatic-u
 
 - A stopped app does not charge you for any CPU or memory, only the for the storage it might have in use. 
 - Only an app that is running normally can be stopped or started. An app that shows **Needs attention** cannot; see [Settings](settings.md) or contact support.
-- Stopping an app does not cancel its subscription. To stop paying for an app, [delete it](deleting-an-app.md).
+- Stopping an app keeps its data. To remove the app and its data, [delete it](deleting-an-app.md).

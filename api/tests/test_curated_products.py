@@ -14,7 +14,7 @@ from sqlmodel import select
 
 from app.db import session_scope
 from app.models import ProductORM, ProductTemplateVersionORM, UserORM
-from tests.conftest import client, create_free_plan_template, create_user  # noqa: F401
+from tests.conftest import client, create_user  # noqa: F401
 
 CLI_USER_EMAIL = "cli-test@example.com"
 

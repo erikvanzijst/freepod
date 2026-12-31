@@ -14,8 +14,7 @@ A Freepod account belongs to one person and is identified by an email address. E
 An app is one running copy of a product from the catalog, such as Immich or Nextcloud, launched from your account. Each app:
 
 - has its own hostname, ending in your handle or on a [custom domain](managing/custom-domain.mdx);
-- stores its own data, separate from your other apps and from other accounts;
-- has a [plan](plans-and-billing.md) that sets its price and storage.
+- stores its own data, separate from your other apps and from other accounts.
 
 You can run several apps, including several copies of the same product.
 
@@ -23,7 +22,7 @@ You can run several apps, including several copies of the same product.
 
 | Freepod | You |
 | --- | --- |
-| Installs and runs the app | Choose the app, its plan and hostname |
+| Installs and runs the app | Choose the app and its hostname |
 | Provides HTTPS certificates | Set up and use the app itself: accounts, content, its own settings |
 | [Updates](managing/automatic-updates.md) the app automatically | Keep your own copies of data you cannot lose; see [Your data](your-data.md) |
 

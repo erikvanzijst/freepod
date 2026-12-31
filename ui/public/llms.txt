@@ -12,10 +12,10 @@ Choose by what is being deployed:
 For anyone who wants a private alternative to a cloud service. Freepod installs, runs and updates the app.
 
 1. Create an account at [freepod.eu](https://freepod.eu) and choose a handle.
-2. Pick an app from the [catalog](https://freepod.eu/apps) and a plan.
+2. Pick an app from the [catalog](https://freepod.eu/apps).
 3. Launch it. It gets its own HTTPS address, such as `photos-alice.freepod.app`, or can use your own domain.
 
-Creating an account and choosing a plan need a person at a browser. The [getting started guide](https://freepod.eu/docs/apps) has the details.
+Creating an account needs a person at a browser. The [getting started guide](https://freepod.eu/docs/apps) has the details.
 
 Apps in the catalog:
 

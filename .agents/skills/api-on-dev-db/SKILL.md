@@ -16,8 +16,7 @@ the dev cluster's workers act on whatever it writes.
   (`caelus`). Everything here pins `-n caelus-dev`; never adapt it to another
   namespace.
 - **Actions are real on dev.** An install creates a deployment the dev worker
-  provisions, a removal deletes one, a paid plan starts a Mollie test payment.
-  Other people's dev data is in the same database.
+  provisions, a removal deletes one. Other people's dev data is in the same database.
 - **No migrations.** The API does not migrate on startup, and nothing here runs
   `alembic upgrade`. The launcher refuses to start when dev's schema revision
   differs from this checkout's head.
@@ -49,10 +48,8 @@ The launcher:
    keyring the API refuses to serve: it checks on startup that it can decrypt
    the stored vars.
 5. Overrides what must be local: `CAELUS_DATABASE_URL` (the forward, with the
-   `caelus-db` Secret's credentials), `CAELUS_STATIC_PATH`, `CAELUS_BASE_URL`,
-   `CAELUS_BASE_URL_API`, and `CAELUS_MOLLIE_REDIRECT_URL` (so checkout returns
-   to `localhost:5173`; Mollie's webhook still reaches dev's API, which shares
-   the database).
+   `caelus-db` Secret's credentials), `CAELUS_STATIC_PATH`, `CAELUS_BASE_URL` and
+   `CAELUS_BASE_URL_API`.
 
 Exported variables take precedence over `api/.env` and `api/.env.local`, so the
 local defaults there don't leak in.

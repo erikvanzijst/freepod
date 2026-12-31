@@ -123,7 +123,7 @@ recorded late.
 ### Requirement: Object storage is priced and shown as its own resource
 
 Bucket size SHALL be priced at €0.0000274 per GiB-hour (about €0.02 per GiB-month),
-effective for windows starting on or after 2026-10-07. The plan's storage allowance
+effective for windows starting on or after 2026-10-07. The bucket's allowance
 SHALL NOT be netted out of it.
 
 The usage the system reports per account, across accounts and through the operator CLI
