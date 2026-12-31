@@ -82,11 +82,11 @@ export function CatalogList({ g, onInstall }: CatalogProps) {
                   </Stack>
                   <Typography sx={{ fontSize: 14.5, color: fg.muted, lineHeight: 1.45 }}>{app.tagline}</Typography>
                   <Box sx={{ display: { sm: 'none' }, mt: 0.5 }}>
-                    <PriceTag />
+                    <PriceTag app={app} />
                   </Box>
                 </Box>
                 <Box sx={{ display: { xs: 'none', sm: 'block' } }}>
-                  <PriceTag />
+                  <PriceTag app={app} />
                 </Box>
                 <ExpandMoreRounded
                   className="chev"

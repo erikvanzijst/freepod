@@ -7,7 +7,7 @@ title: Billing
 
 Freepod is in beta. Prices and billing are subject to change. For any question about billing, contact [support@freepod.eu](mailto:support@freepod.eu).
 
-Apps are billed by what they use: CPU, memory, databases, object storage and disk. A bill covers one calendar month, in UTC. There is no fixed price per app; when you add one, the dashboard shows what it costs in a typical month.
+Apps are billed by what they use: CPU, memory, databases, object storage and disk. A bill covers one calendar month, in UTC. There is no fixed price per app; the [app catalog](app:/apps) shows what each one costs in a typical month.
 
 ## Free allowance and credit
 

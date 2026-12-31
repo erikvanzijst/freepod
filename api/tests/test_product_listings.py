@@ -108,7 +108,9 @@ def test_listing_carries_the_typical_cost_and_the_allowance(client, db_session, 
     printed = runner.invoke(cli_app, ["get-product-listing", str(product["id"])]).output
     for listing in (client.get(url, headers=ANONYMOUS).json(), yaml.safe_load(printed)):
         assert (listing["typical_cost_cents"], listing["free_allowance"]) == (600, False)
-    assert not {"typical_cost_cents", "free_allowance"} & client.get("/api/products").json()[0].keys()
+    listed = client.get("/api/products", headers=ANONYMOUS).json()[0]
+    assert listed["typical_cost_cents"] == 600
+    assert "free_allowance" not in listed
 
 
 def test_anonymous_listing_returns_content_in_declared_order(client, db_session):

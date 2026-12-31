@@ -59,6 +59,8 @@ export interface Product {
   slug?: string | null
   /** Whether the catalog owns this product. Written only by the reconciler; everything but `visibility` is read-only when true. */
   curated: boolean
+  /** What an app costs in a typical month, excluding VAT; null when there is no estimate. */
+  typical_cost_cents?: number | null
   created_at: IsoDate
 }
 

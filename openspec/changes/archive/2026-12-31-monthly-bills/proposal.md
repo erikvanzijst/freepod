@@ -14,12 +14,13 @@ This is part 1 of three. Part 2 makes limits count: it stops apps that nothing p
 - Accounts have credit: a starting credit for new accounts, and what administrators grant, with an email to the account.
 - Account → Billing shows this month so far, what's left of the allowance and credit, and past bills. The dashboard shows each app's cost this month.
 - "Add an app" shows what the app costs in a typical month and what pays for it. The typical cost is a new field in the catalog file.
+- The app catalog, the apps' own pages and the home page show the typical cost instead of "Free".
 - Admin → Billing shows the last month's totals and every account's usage and credit, and grants credit.
 - `caelus` gets the same operations as the API.
 - An audit log records what happens to accounts, starting with granted credit.
 - The leftover Mollie settings in Terraform go, because part 3 takes payments wherever a Mollie key is set.
 
-Nothing stops, is refused or is charged because of this change. The public pages, the terms and the `freepod` client stay as they are.
+Nothing stops, is refused or is charged because of this change. The terms and the `freepod` client stay as they are.
 
 ## Capabilities
 
@@ -34,6 +35,7 @@ Nothing stops, is refused or is charged because of this change. The public pages
 ### Modified Capabilities
 
 - `apps-dashboard`: an app's row shows its cost this month
+- `app-listing-page`: the public pages show an app's typical cost instead of "Free"
 - `deploy-dialog-shared`: installing an app shows its typical cost and what pays for it
 - `product-catalog-format`: a catalog file may state a typical monthly cost
 - `catalog-reconciliation`: the typical cost is applied like the listing fields

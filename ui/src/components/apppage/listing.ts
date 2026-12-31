@@ -50,6 +50,8 @@ export interface AppListing {
   /** When Freepod first shipped the current version: the oldest template row carrying it. */
   updatedAt: string
   license: string
+  /** What the app costs in a typical month; null when there is no estimate. */
+  typicalCostCents: number | null
   screenshots: Screenshot[]
   features: ListingFeature[]
   /** Newest first. */

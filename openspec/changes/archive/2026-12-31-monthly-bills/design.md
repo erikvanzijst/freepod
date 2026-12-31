@@ -25,7 +25,7 @@ What is already there:
 
 - Stopping apps, refusing a new one, warnings, deleting apps, storage limits, a maximum number of apps.
 - Payment methods, invoices, VAT, spending limits, and the end of the free period.
-- Prices on the public pages, the terms, and costs in the `freepod` client.
+- The terms, and costs in the `freepod` client.
 
 ## Decisions
 
@@ -515,6 +515,8 @@ If `allowance_covers_all` is false, it says "for the apps you build yourself". "
 | `free_allowance` | That's a typical month. Freepod is free for now: your allowance of €100.00 a month pays for it. |
 | Credit left | That's a typical month. Your credit of €9.58 pays for it. |
 | Neither | That's a typical month. Freepod is free for now, so you don't pay for it. |
+
+**The public pages.** The app catalog (also in "Add an app"), an app's page and the pricing section of the home page show the typical cost where they said "Free": "about €7/mo", or "Billed by usage" without an estimate. They don't say that Freepod is free for now, so that nobody is surprised once we charge. `GET /api/products` carries `typical_cost_cents` for this. The pricing section's heading becomes "Pay for what your apps use."
 
 **The side menu** of the Account and Admin pages starts collapsed below the `md` breakpoint, and open above it, as now. Open, it leaves too little room on a phone, and the monthly email sends people to Billing. People can still open it.
 

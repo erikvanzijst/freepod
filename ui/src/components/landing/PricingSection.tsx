@@ -2,6 +2,7 @@ import { Box, Button, Container, Skeleton, Stack, Typography } from '@mui/materi
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded'
 import { Link as RouterLink } from 'react-router-dom'
 import { resolveApiPath } from '../../api/client'
+import { TypicalCost } from '../TypicalCost'
 import { appHref } from '../apppage/appHref'
 import { AppIcon } from '../apppage/AppIcon'
 import { accent, cardSurface, compareCategories, DISPLAY, fg, line, MONO, primaryButtonSx, SANS } from './landingTokens'
@@ -21,9 +22,9 @@ function PriceRow({ product }: { product: ProductSummary }) {
       to={appHref(product)}
       direction="row"
       alignItems="center"
-      spacing={1.75}
+      spacing={{ xs: 1.25, sm: 1.75 }}
       sx={{
-        px: 2.5,
+        px: { xs: 1.75, sm: 2.5 },
         py: 1.6,
         color: 'inherit',
         textDecoration: 'none',
@@ -44,7 +45,9 @@ function PriceRow({ product }: { product: ProductSummary }) {
           </Typography>
         )}
       </Box>
-      <Typography sx={{ fontFamily: SANS, fontSize: 15, color: fg.muted }}>Free</Typography>
+      <Typography sx={{ fontFamily: SANS, fontSize: 15, color: fg.muted, whiteSpace: 'nowrap' }}>
+        <TypicalCost cents={product.typicalCostCents} />
+      </Typography>
     </Stack>
   )
 }
@@ -58,7 +61,7 @@ export function PricingSection({ onSignup }: PricingSectionProps) {
     <Box component="section" id="pricing" sx={{ py: { xs: 9, md: 13 }, scrollMarginTop: 80 }}>
       <Container
         maxWidth="lg"
-        sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '5fr 7fr' }, gap: { xs: 5, md: 10 }, alignItems: 'center' }}
+        sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: '5fr 7fr' }, gap: { xs: 5, md: 10 }, alignItems: 'center' }}
       >
         <Reveal>
           <Typography
@@ -70,10 +73,11 @@ export function PricingSection({ onSignup }: PricingSectionProps) {
             component="h2"
             sx={{ fontFamily: DISPLAY, fontWeight: 500, fontSize: { xs: 34, md: 46 }, lineHeight: 1.08, letterSpacing: '-0.02em' }}
           >
-            Free
+            Pay for what your apps use.
           </Typography>
           <Typography sx={{ fontFamily: SANS, fontSize: { xs: 16.5, md: 18 }, lineHeight: 1.6, color: fg.muted, mt: 2.5 }}>
-            Pick an app from the catalog and run it in a pod of your own.
+            There are no plans to choose from. What an app costs depends on the computing power and storage it uses, so a
+            quiet month costs less.
           </Typography>
           <Stack spacing={1.25} sx={{ mt: 3.5 }}>
             {included.map((item) => (
@@ -98,6 +102,9 @@ export function PricingSection({ onSignup }: PricingSectionProps) {
               <PriceRow key={product.id} product={product} />
             ))}
           </Box>
+          <Typography sx={{ fontFamily: SANS, fontSize: 13, color: fg.faint, textAlign: 'right', mt: 1.5 }}>
+            What each app costs in a typical month, excluding VAT.
+          </Typography>
         </Reveal>
       </Container>
     </Box>

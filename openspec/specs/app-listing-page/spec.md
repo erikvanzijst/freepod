@@ -77,12 +77,20 @@ linked to the credit's `href`.
   contributors · CC BY-SA 4.0"
 - **THEN** the viewer shows that credit under the caption
 
-### Requirement: The page says the app is free
-The page SHALL show "Free" as the app's price beside its Install action.
+### Requirement: The storefront shows what an app typically costs
+The app catalog, the dashboard's "Add an app" panel, an app's page and the home page's pricing section SHALL show what each app costs in a typical month, as "about €7/mo". For an app without an estimate they SHALL say that it is billed by usage. None of them SHALL give "Free" as an app's price.
 
-#### Scenario: Price of an app
-- **WHEN** a visitor opens an app's page
-- **THEN** its price reads "Free"
+#### Scenario: An app with an estimate
+- **WHEN** a visitor opens the app catalog, and an app's typical cost is €7
+- **THEN** its row reads "about €7/mo"
+
+#### Scenario: An app's page
+- **WHEN** a visitor opens the page of that app
+- **THEN** the install card reads "About €7 / month", and says that the cost depends on what the app uses
+
+#### Scenario: An app without an estimate
+- **WHEN** a visitor opens the page of an app that has no typical cost
+- **THEN** its price reads "Billed by usage"
 
 ### Requirement: Install by an anonymous visitor resumes after sign-up
 For an anonymous visitor, Install SHALL start the sign-up or sign-in flow and,

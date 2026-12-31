@@ -65,6 +65,7 @@ Tests for a group belong to that group. The full API suite is plain `uv run --no
 - [x] 9.5 Build Admin → Billing with the "Grant credit" dialog. Verify with tests: missing bills with and without a source behind, no month closed yet, searching, and granting credit
 - [x] 9.6 Run `npm test`, `npm run lint` and `npm run build` in `ui/`, and look at every new page and dialog in the browser, wide and at phone width
 - [x] 9.7 Start `SectionSidebar` collapsed below `md` (D10). Verify with tests for both widths, and look at Account → Billing at phone width
+- [x] 9.8 Show the typical cost instead of "Free" on the public pages (D10), with `typical_cost_cents` in `ProductRead`. Verify with tests with and without an estimate, and look at the catalog, an app's page and the home page, wide and at phone width
 
 ## 10. Docs and infrastructure
 

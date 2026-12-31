@@ -374,6 +374,7 @@ class ProductReadBase(ProductBase):
     # branches on `curated` to render catalog-managed products read-only.
     slug: Optional[str] = None
     curated: bool = False
+    typical_cost_cents: Optional[int] = None
 
     @model_validator(mode="before")
     @classmethod
