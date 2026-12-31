@@ -48,7 +48,7 @@ function DelegateRow({ delegate }: { delegate: DelegateInfo }) {
   )
 }
 
-/** Settings › API access: every deployment that acts on the owner's behalf. */
+/** Account › API access: every deployment that acts on the owner's behalf. */
 export function ApiAccessPanel() {
   const { user } = useAuth()
   const { delegates, isLoading, isError } = useApiAccess(user?.id)

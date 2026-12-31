@@ -27,7 +27,7 @@ not positive. The create and update contracts SHALL NOT accept any of them.
 ### Requirement: An absent database or object limit means the platform default
 
 Where a deployment records no `database_limit_bytes` or `object_limit_bytes`, the platform's
-configured default SHALL apply: 1000 MiB for a database and 100 GiB for a bucket, unless
+configured default SHALL apply: 1000 MiB for a database and 10 GiB for a bucket, unless
 configured otherwise. A default SHALL be positive, and the platform SHALL refuse to start
 with any other. No database or bucket SHALL ever be unlimited.
 

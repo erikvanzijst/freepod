@@ -15,7 +15,7 @@ import {
 import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined'
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined'
 import PersonOutlineOutlinedIcon from '@mui/icons-material/PersonOutlineOutlined'
-import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
+import ManageAccountsOutlinedIcon from '@mui/icons-material/ManageAccountsOutlined'
 import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownRounded'
 import { useState, type PropsWithChildren } from 'react'
 import { NavLink } from 'react-router-dom'
@@ -221,9 +221,9 @@ function AppShell({ children }: PropsWithChildren) {
               onClick={() => setMenuAnchor(null)}
             >
               <ListItemIcon>
-                <SettingsOutlinedIcon fontSize="small" />
+                <ManageAccountsOutlinedIcon fontSize="small" />
               </ListItemIcon>
-              Settings
+              Account
             </MenuItem>
             {/* Always shown so the menu is identical across environments. In
                 local dev VITE_KEYCLOAK_ACCOUNT_URL is unset, so the href is

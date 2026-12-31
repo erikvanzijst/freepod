@@ -16,7 +16,7 @@ export function gitErrorMessage(code: string | undefined): string {
   return (code && ERRORS[code]) || FALLBACK
 }
 
-/** What GitHub's return to the Settings page means, from its query string. */
+/** What GitHub's return to the Account page means, from its query string. */
 export function gitOutcome(params: URLSearchParams): GitOutcome | null {
   const error = params.get('github_error')
   if (error) return { severity: 'error', message: gitErrorMessage(error) }

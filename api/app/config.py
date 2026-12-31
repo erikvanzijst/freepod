@@ -183,7 +183,7 @@ class CaelusSettings(BaseSettings):
     # two apply for as long as the deployment has no limit of its own.
     default_disk_limit_bytes: PositiveInt = 10 * 1024**3
     default_database_limit_bytes: PositiveInt = 1000 * 1024**2
-    default_object_limit_bytes: PositiveInt = 100 * 1024**3
+    default_object_limit_bytes: PositiveInt = 10 * 1024**3
 
     # ── Per-deployment object storage ─────────────────────────────────────
     # The API provisions a private bucket and access key for every deployment

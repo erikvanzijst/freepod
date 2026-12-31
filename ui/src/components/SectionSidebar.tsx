@@ -43,7 +43,7 @@ const closedMixin = (theme: Theme): CSSObject => ({
 
 /**
  * Collapsible section nav for a page composed of panels. Extracted from the
- * admin area so account settings reuses that shape rather than growing a
+ * admin area so the Account page reuses that shape rather than growing a
  * second one that drifts from it.
  */
 export function SectionSidebar({ items }: { items: SectionNavItem[] }) {

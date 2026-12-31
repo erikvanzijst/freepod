@@ -6,7 +6,7 @@ A deployment's filesystem is not persistent. Persistent state goes in the two st
 | --- | --- | --- |
 | Use for | Structured data, sessions, queues | Files, uploads, exports, backups |
 | Access | `DATABASE_URL`, `PG*` variables | S3 API, `AWS_*` and `S3_BUCKET` variables |
-| Allowance | 100 MiB | 1 GiB |
+| Allowance | 1000 MiB | 10 GiB |
 
 Both are created with the deployment and need no setup; their credentials are in the container's environment.
 

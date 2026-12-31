@@ -150,11 +150,11 @@ def test_quota_is_the_deployments_own_limit(settings):
 def test_without_a_limit_the_platform_default_applies(settings):
     """Never an unlimited bucket."""
     deployment = FakeDeployment(limit=None)
-    assert object_storage.resolve_quota_bytes(deployment, settings) == 100 * 2**30
+    assert object_storage.resolve_quota_bytes(deployment, settings) == 10 * 2**30
 
     garage = FakeGarage()
     object_storage.ensure_object_storage(deployment, client=garage.client(), settings=settings)
-    assert garage.updates[-1]["quotas"]["maxSize"] == 100 * 2**30
+    assert garage.updates[-1]["quotas"]["maxSize"] == 10 * 2**30
 
 
 # --- provisioning -----------------------------------------------------------

@@ -60,7 +60,7 @@ at `/apps/<slug>` its own link-preview tags and card image (`og/apps.ts`).
 - `src/components/IconInput.tsx`: icon upload component with preview and automatic client-side downscaling for oversized images.
 - `src/pages/Dashboard.tsx`: user deployment creation + deployment cards.
 - `src/pages/Admin.tsx`: admin layout shell with sidebar and `<Outlet>` for nested routes.
-- `src/pages/Settings.tsx`: account settings shell, same shape as Admin. Available to every signed-in user.
+- `src/pages/Account.tsx`: Account page shell, same shape as Admin. Available to every signed-in user.
 - `src/api/client.ts`: request helpers with `ApiError` class carrying the HTTP status and the platform's machine-readable error `code`.
 - `src/api/endpoints.ts`: endpoint wrappers.
 - `src/state/useAuthEmail.ts`: localStorage-backed auth email hook.
@@ -132,7 +132,7 @@ Spec: [admin-product-detail](../openspec/specs/admin-product-detail/spec.md),
 - Dashboard deployments query auto-polls every 3s while any deployment is in transitional states (`provisioning` or `deleting`).
 - Admin deployment dialog polls a single deployment at 1s intervals during transitions, patching the list cache via `setQueryData`.
 
-## Settings (`/settings`)
+## Account (`/settings`)
 
 The account-level surface — everything here belongs to the person, not one
 deployment — reachable from the account menu and available to every signed-in
@@ -184,9 +184,9 @@ the admin deployments table (row 7) →
 and the database panel (row 11) →
 [database-credentials-ui](../openspec/specs/database-credentials-ui/spec.md).
 
-0. Settings reachability (non-admin):
+0. Account page reachability (non-admin):
    - sign in as a user without administrator privileges
-   - expected: the account menu shows `Settings` and no `Admin`
+   - expected: the account menu shows `Account` and no `Admin`
    - expected: navigating directly to `/settings` renders the SSH keys panel
 
 1. Template create (Admin):

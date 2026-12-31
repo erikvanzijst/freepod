@@ -10,9 +10,10 @@ import { PageHeading } from '../components/PageHeading'
 import { SectionSidebar, type SectionNavItem } from '../components/SectionSidebar'
 
 /**
- * Account settings. Composed of panels behind a section nav, the same shape the
- * admin area uses, so further account-level sections drop in beside SSH keys
- * without reworking the page.
+ * The user's account. Composed of panels behind a section nav, the same shape
+ * the admin area uses, so further account-level sections drop in beside SSH
+ * keys without reworking the page. Its address stays `/settings`: released
+ * `freepod` clients and App Studio images link there.
  */
 const navItems: SectionNavItem[] = [
   { label: 'Handle', path: '/settings/handle', icon: <LanguageOutlinedIcon /> },
@@ -23,13 +24,13 @@ const navItems: SectionNavItem[] = [
   { label: 'Terms', path: '/settings/terms', icon: <GavelRoundedIcon /> },
 ]
 
-function Settings() {
+function Account() {
   return (
     <Box>
       <Box sx={{ mb: 3 }}>
         <PageHeading
-          eyebrow="Your account"
-          title="Settings"
+          eyebrow="Your pod"
+          title="Account"
           subtitle="How you identify yourself to the platform."
         />
       </Box>
@@ -43,4 +44,4 @@ function Settings() {
   )
 }
 
-export default Settings
+export default Account

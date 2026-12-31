@@ -98,7 +98,7 @@ This repository is a monorepo with:
   it as a `build` subject attributed to the build's deployment once its windows
   settle (`app/services/usage/builds.py`). `app/services/usage/report.py`
   reads it back, bucketed and priced at read time: one report contract served
-  per account (`GET /api/users/{id}/usage`, Settings → Usage) and across
+  per account (`GET /api/users/{id}/usage`, Account → Usage) and across
   accounts for admins (`GET /api/usage`, Admin → Usage), plus `caelus
   get-usage [--all]`.
   No dimension may grow with the customer base: accounts are a filter only,
@@ -250,9 +250,8 @@ This repository is a monorepo with:
   (`app/parking.py`) answers every request for a host that is not the
   platform's own with the 503 parking page and never reaches a route. Catalog
   charts may render no Helm hooks. A `maintenance` stop is set and lifted
-  only by the platform (the storage migration): while it holds, start and
-  update are refused (`under_maintenance`), and lifting it restores the power
-  before it. Spec:
+  only by the platform: while it holds, start and update are refused
+  (`under_maintenance`), and lifting it restores the power before it. Spec:
   [deployment-power-data-model](openspec/specs/deployment-power-data-model/spec.md),
   [deployment-power-api](openspec/specs/deployment-power-api/spec.md),
   [deployment-power-reconciliation](openspec/specs/deployment-power-reconciliation/spec.md),
@@ -266,11 +265,8 @@ This repository is a monorepo with:
   environment's `CAELUS_STORAGE_CLASS`, which must be in its
   `CAELUS_STORAGE_CLASSES`), and nothing through the API changes it. The
   post-renderer applies it (`--storage-class`) to every claim with
-  `ReadWriteOncePod`; null leaves the chart's volumes untouched. Only
-  `api/bin/migrate-storage.py` changes it afterwards, when it moves a
-  deployment's volumes from `local-path` onto the class. Spec:
+  `ReadWriteOncePod`; null leaves the chart's volumes untouched. Spec:
   [deployment-storage-class](openspec/specs/deployment-storage-class/spec.md),
-  [deployment-storage-migration](openspec/specs/deployment-storage-migration/spec.md),
   [storage-chart-contract](openspec/specs/storage-chart-contract/spec.md) ·
   Rationale: [deployment-storage-class](openspec/changes/archive/2026-11-11-deployment-storage-class/design.md),
   [migrate-deployment-storage](openspec/changes/archive/2026-11-14-migrate-deployment-storage/design.md),

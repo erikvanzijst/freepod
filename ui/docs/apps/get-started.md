@@ -21,7 +21,7 @@ After you sign in, the dashboard asks you to choose a handle, for example `alice
 1. Enter a name: 2 to 20 lowercase letters and digits.
 2. Select **Claim this name** and confirm.
 
-The handle cannot be changed or released later. **Not now** postpones the choice until you launch your first app. It is also available under **Settings → Handle**.
+The handle cannot be changed or released later. **Not now** postpones the choice until you launch your first app. It is also available under **Account → Handle**.
 
 ## 3. Launch an app
 

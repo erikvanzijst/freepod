@@ -60,7 +60,7 @@ freepod key list                   # registered keys; this machine's is marked *
 freepod key rm SHA256:...          # revoke a key by fingerprint
 ```
 
-A key belongs to your account and works for all your deployments. Keys can also be managed in the dashboard under **Settings → SSH keys**.
+A key belongs to your account and works for all your deployments. Keys can also be managed in the dashboard under **Account → SSH keys**.
 
 ## Shell
 

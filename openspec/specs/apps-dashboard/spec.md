@@ -88,7 +88,7 @@ SHALL start expanded.
 - **THEN** Docs links to that app's page under `/docs/apps/products/`, and
   for a custom deployment to the developer documentation instead
 
-#### Scenario: API access opens the app's page in settings
+#### Scenario: API access opens the app's page under Account
 - **WHEN** a user expands the row of a studio whose read model carries
   `api_scopes: ["deployments:write", "git:write"]`
 - **THEN** the row offers API access, which opens `/settings/api-access/<studio id>`

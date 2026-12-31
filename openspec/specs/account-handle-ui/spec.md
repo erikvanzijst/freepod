@@ -231,12 +231,12 @@ handle.
 - **WHEN** the confirmation is shown
 - **THEN** confirming requires an action, not a transcription of the handle
 
-### Requirement: The claimed handle is shown in account settings
+### Requirement: The claimed handle is shown on the Account page
 
-The account settings page MUST show the handle a user holds and the address suffix it gives
+The Account page MUST show the handle a user holds and the address suffix it gives
 their applications, as a fact rather than as an editable field.
 
 #### Scenario: The held handle is visible after claiming
 
-- **WHEN** a user holding a handle opens account settings
+- **WHEN** a user holding a handle opens the Account page
 - **THEN** the handle and its suffix are shown, with no control offering to change them

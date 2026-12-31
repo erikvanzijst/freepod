@@ -3,7 +3,7 @@ import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import AppShell from './components/AppShell'
 import Dashboard from './pages/Dashboard'
 import Landing from './pages/Landing'
-import Settings from './pages/Settings'
+import Account from './pages/Account'
 import LegalDoc from './pages/LegalDoc'
 import DevLanding from './pages/DevLanding'
 import AppPage from './pages/AppPage'
@@ -110,7 +110,7 @@ function AuthedApp() {
       {user ? (
         <Route element={<AppShellLayout />}>
           <Route path="/" element={<Dashboard />} />
-          <Route path="/settings" element={<Settings />}>
+          <Route path="/settings" element={<Account />}>
             <Route index element={<Navigate to="handle" replace />} />
             <Route path="handle" element={<HandlePanel />} />
             <Route path="ssh-keys" element={<SshKeysPanel />} />

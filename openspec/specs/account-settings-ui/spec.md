@@ -4,31 +4,31 @@
 
 The web UI has no account-level surface: it offers a dashboard of deployments, an admin
 area for privileged users, and the legal pages. Anything that belongs to the person
-rather than to one deployment has nowhere to live. This capability introduces an account
-settings page reachable from the app shell, and its first panel — managing the SSH public
+rather than to one deployment has nowhere to live. This capability introduces an
+Account page reachable from the app shell, and its first panel — managing the SSH public
 keys that authenticate the account. The page is designed to hold more than keys later,
 so its structure is the durable part and the keys panel is its first occupant.
 
 ## Requirements
 
-### Requirement: An account settings page exists and is reachable from the app shell
-The application MUST provide an account settings page at its own route, available to every authenticated user regardless of privilege, and MUST make it reachable from the app shell's existing account menu — the same menu that already offers the admin area and sign-out.
+### Requirement: An Account page exists and is reachable from the app shell
+The application MUST provide a page titled "Account" at its own route, `/settings`, available to every authenticated user regardless of privilege, and MUST make it reachable from the app shell's existing account menu — the same menu that already offers the admin area and sign-out.
 
 The page MUST be structured so that further account-level sections can be added without rework, following the pattern the admin area already uses for its panels rather than inventing a second one.
 
 The entry MUST NOT be presented as an administrative feature: it is the ordinary user's own account, and a non-privileged user MUST see it.
 
-#### Scenario: Ordinary user reaches settings
+#### Scenario: Ordinary user reaches the page
 - **WHEN** a signed-in user without administrator privileges opens the account menu
-- **THEN** an entry leading to account settings is present, and following it opens the settings page
+- **THEN** an "Account" entry is present, and following it opens the Account page
 
-#### Scenario: Settings is not gated on privilege
-- **WHEN** a user without administrator privileges navigates directly to the settings route
-- **THEN** the settings page renders
+#### Scenario: The page is not gated on privilege
+- **WHEN** a user without administrator privileges navigates directly to `/settings`
+- **THEN** the Account page renders
 
 #### Scenario: Unauthenticated access is handled like the rest of the application
-- **WHEN** an unauthenticated visitor navigates to the settings route
-- **THEN** they are handled exactly as they are for other authenticated routes, with no settings content disclosed
+- **WHEN** an unauthenticated visitor navigates to `/settings`
+- **THEN** they are handled exactly as they are for other authenticated routes, with no account content disclosed
 
 ### Requirement: The account menu names the account
 The app shell's account menu button SHALL show the account's display name, and its email
@@ -48,10 +48,10 @@ which account is signed in.
 - **THEN** the button reads their email address
 
 ### Requirement: The SSH keys panel is its own component
-The SSH keys panel MUST be implemented as its own component under the components directory, not inlined into the settings page, so that the page remains a composition of sections. This follows the project's standing rule that functionality is extracted into focused, single-responsibility components rather than accumulating in page-level ones.
+The SSH keys panel MUST be implemented as its own component under the components directory, not inlined into the Account page, so that the page remains a composition of sections. This follows the project's standing rule that functionality is extracted into focused, single-responsibility components rather than accumulating in page-level ones.
 
 #### Scenario: Panel is reusable
-- **WHEN** the settings page renders
+- **WHEN** the Account page renders
 - **THEN** the SSH keys section is supplied by a dedicated component that the page composes
 
 ### Requirement: The panel lists registered keys with what is needed to revoke the right one
@@ -60,7 +60,7 @@ The panel MUST list the account's registered keys, showing for each the label, t
 An account with no keys MUST be shown an explanatory empty state that says what keys are for and how to add one, not a bare empty list.
 
 #### Scenario: Keys are listed
-- **WHEN** a user with registered keys opens the settings page
+- **WHEN** a user with registered keys opens the Account page
 - **THEN** each key is listed with its label, fingerprint, type and registration time
 
 #### Scenario: An unlabeled key is presented by its fingerprint
@@ -104,7 +104,7 @@ Deleting a key MUST require an explicit confirmation that identifies the key bei
 - **THEN** the key is removed and disappears from the list
 
 ### Requirement: The UI never accepts or displays private key material
-No part of the settings surface may display, store, or transmit an SSH private key, and the panel MUST NOT offer to generate a keypair in the browser. Key generation belongs where the private half can stay on the user's machine.
+No part of the Account page may display, store, or transmit an SSH private key, and the panel MUST NOT offer to generate a keypair in the browser. Key generation belongs where the private half can stay on the user's machine.
 
 #### Scenario: No private material is rendered
 - **WHEN** any part of the SSH keys panel renders

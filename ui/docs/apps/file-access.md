@@ -23,7 +23,7 @@ An Ed25519 or RSA key you already have works too.
 
 ## 2. Add the key to your account
 
-1. In Freepod, go to **Settings → SSH keys** and select **Add key**.
+1. In Freepod, go to **Account → SSH keys** and select **Add key**.
 2. Drop the `id_ecdsa.pub` file on the dialog, or paste its contents.
 3. Optionally, enter a label, and select **Add key**.
 

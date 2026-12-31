@@ -1,15 +1,15 @@
 # api-access-ui Specification
 
 ## Purpose
-The settings section where an owner sees every deployment that acts on their behalf,
+The Account section where an owner sees every deployment that acts on their behalf,
 what each one can do, which of their apps it can see or control and which SSH keys it
 added, and where they hand it an app or take one back.
 
 ## Requirements
 
-### Requirement: Settings has an API access section
+### Requirement: The Account page has an API access section
 
-The account settings page SHALL offer a section named "API access", at
+The Account page SHALL offer a section named "API access", at
 `/settings/api-access`, described as "Apps and tokens that act on your behalf on
 Freepod." It SHALL list each of the account's deployments that acts on the owner's
 behalf, as the delegations read returns them: those whose deletion was never requested
@@ -17,7 +17,7 @@ or failed are the only ones listed.
 
 #### Scenario: A studio is listed
 
-- **WHEN** the owner of one App Studio and one Nextcloud opens Settings › API access
+- **WHEN** the owner of one App Studio and one Nextcloud opens Account › API access
 - **THEN** the section lists the studio and not the Nextcloud
 
 #### Scenario: A studio being deleted
@@ -206,10 +206,10 @@ the owner's behalf.
 ### Requirement: The section and page are components of their own
 
 The API access section, the delegate page and the add dialog SHALL each be a component
-of its own under the components directory, composed by the settings page, not inlined
+of its own under the components directory, composed by the Account page, not inlined
 into it.
 
 #### Scenario: Composition
 
-- **WHEN** the settings page renders API access
+- **WHEN** the Account page renders API access
 - **THEN** the section is supplied by its own component
