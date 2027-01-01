@@ -279,7 +279,9 @@ This repository is a monorepo with:
   environment's `CAELUS_STORAGE_CLASS`, which must be in its
   `CAELUS_STORAGE_CLASSES`), and nothing through the API changes it. The
   post-renderer applies it (`--storage-class`) to every claim with
-  `ReadWriteOncePod`; null leaves the chart's volumes untouched. Spec:
+  `ReadWriteOncePod`; null leaves the chart's volumes untouched. After
+  every successful Helm run the reconciler marks the claims for Helm to keep
+  (`keep_volumes`), so only removing the app deletes one. Spec:
   [deployment-storage-class](openspec/specs/deployment-storage-class/spec.md),
   [storage-chart-contract](openspec/specs/storage-chart-contract/spec.md) ·
   Rationale: [deployment-storage-class](openspec/changes/archive/2026-11-11-deployment-storage-class/design.md),

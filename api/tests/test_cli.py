@@ -1091,6 +1091,9 @@ def test_cli_reconcile_command_reconciles_deployment(cli_runner, monkeypatch):
         def helm_upgrade_install(self, **kwargs):
             return None
 
+        def keep_volumes(self, *, namespace: str):
+            return None
+
         def helm_uninstall(self, **kwargs):
             return None
 
@@ -1129,6 +1132,9 @@ class _FakeProvisioner:
         return None
 
     def helm_upgrade_install(self, **kwargs):
+        return None
+
+    def keep_volumes(self, *, namespace: str):
         return None
 
     def helm_uninstall(self, **kwargs):

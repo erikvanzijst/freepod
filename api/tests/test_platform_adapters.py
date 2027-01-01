@@ -234,6 +234,14 @@ def _workload(kind: str, name: str, replicas: int | None) -> dict:
     return {"kind": kind, "metadata": {"name": name}, "spec": spec}
 
 
+def test_every_volume_in_the_namespace_is_marked_to_keep():
+    double = _KubectlDouble([])
+    Provisioner(kube=KubeAdapter(runner=double)).keep_volumes(namespace="ns")
+    assert double.calls == [
+        ["kubectl", "annotate", "pvc", "--all", "-n", "ns", "helm.sh/resource-policy=keep", "--overwrite"]
+    ]
+
+
 def test_the_sweep_scales_only_running_workloads():
     double = _KubectlDouble([
         _workload("Deployment", "idle", 0),

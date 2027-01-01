@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Decides which StorageClass a deployment's volumes are provisioned on. The class is chosen once, when the deployment is created, recorded on the deployment and never changed through the API. The platform applies it to the deployment's volumes at render time, so placement never depends on chart cooperation and never changes under an existing volume.
+Decides which StorageClass a deployment's volumes are provisioned on. The class is chosen once, when the deployment is created, recorded on the deployment and never changed through the API. The platform applies it to the deployment's volumes at render time, so placement never depends on chart cooperation and never changes under an existing volume. It also keeps Helm from deleting the volumes of an app that has run.
 
 ## Requirements
 
@@ -60,6 +60,25 @@ The platform SHALL apply a deployment's storage class and access mode on every a
 
 - **WHEN** a deployment recording `ceph-freepod` is stopped
 - **THEN** its claims are still rendered with `ceph-freepod` and `ReadWriteOncePod`, and the stop succeeds
+
+### Requirement: Helm never deletes the volumes of an app that has run
+
+After every successful apply of a release, the platform SHALL mark every PersistentVolumeClaim in the deployment's namespace with `helm.sh/resource-policy: keep`, so that no later upgrade or rollback deletes it. It SHALL NOT mark them before the apply has succeeded: a first install that fails SHALL take the claims its chart renders with it, since charts generate new passwords on the retry that a database on a kept volume would refuse.
+
+#### Scenario: A new chart version drops a claim
+
+- **WHEN** an app that has run is upgraded to a chart that no longer renders one of its claims
+- **THEN** the volume and its data stay
+
+#### Scenario: A first install fails
+
+- **WHEN** an app's first install fails and is rolled back
+- **THEN** the claims its chart renders are deleted, and a retry starts with new ones
+
+#### Scenario: Removing an app
+
+- **WHEN** an app is removed
+- **THEN** its volumes are deleted
 
 ### Requirement: Releases that would share a single-pod volume are refused
 

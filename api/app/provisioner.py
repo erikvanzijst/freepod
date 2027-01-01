@@ -212,6 +212,14 @@ class KubeAdapter:
             scaled.append(target)
         return scaled
 
+    def keep_volumes(self, namespace: str) -> None:
+        """Mark every volume claim in the namespace for Helm to never delete."""
+        run_command(
+            ["kubectl", "annotate", "pvc", "--all", "-n", namespace, "helm.sh/resource-policy=keep", "--overwrite"],
+            runner=self._runner,
+            error_message=f"Failed to mark the volumes to keep in namespace {namespace}",
+        )
+
     def delete_object(self, *, kind: str, namespace: str, name: str, error_message: str) -> None:
         """Delete one object by name; matching nothing is success.
 
@@ -629,6 +637,9 @@ class Provisioner:
             parking_port=parking_port,
             storage_class=storage_class,
         )
+
+    def keep_volumes(self, *, namespace: str) -> None:
+        self.kube.keep_volumes(namespace)
 
     def sweep_stopped_workloads(self, *, namespace: str) -> list[str]:
         """After a stopped render, make sure nothing in the namespace runs,

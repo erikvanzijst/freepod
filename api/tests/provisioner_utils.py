@@ -73,6 +73,9 @@ class FakeProvisioner:
             revision=self.helm_revisions[release_name],
         )
 
+    def keep_volumes(self, *, namespace: str):
+        self.calls.append(("keep_volumes", {"namespace": namespace}))
+
     def sweep_stopped_workloads(self, *, namespace: str):
         self.calls.append(("sweep_stopped_workloads", {"namespace": namespace}))
         if self.raise_on_sweep is not None:

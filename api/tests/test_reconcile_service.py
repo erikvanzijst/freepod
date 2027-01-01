@@ -126,6 +126,21 @@ def test_reconcile_apply_happy_path_returns_ready_and_applied_template(db_sessio
     }
 
 
+def test_helm_is_told_to_keep_the_volumes_after_a_successful_apply_only(db_session) -> None:
+    deployment_id = _seed_deployment(db_session)
+    failing = FakeProvisioner()
+    failing.raise_on_upgrade = RuntimeError("timed out")
+    assert DeploymentReconciler(session=db_session, provisioner=failing).reconcile(deployment_id).status == "error"
+    assert "keep_volumes" not in [name for name, _ in failing.calls]
+
+    working = FakeProvisioner()
+    assert DeploymentReconciler(session=db_session, provisioner=working).reconcile(deployment_id).status == "ready"
+    calls = [name for name, _ in working.calls]
+    assert calls[calls.index("helm_upgrade_install") + 1] == "keep_volumes"
+    deployment = db_session.get(DeploymentORM, deployment_id)
+    assert ("keep_volumes", {"namespace": deployment.namespace}) in working.calls
+
+
 def test_reconcile_delete_returns_deleted_when_marked_deleted(db_session) -> None:
     deployment_id = _seed_deployment(db_session)
     deployment = db_session.get(DeploymentORM, deployment_id)

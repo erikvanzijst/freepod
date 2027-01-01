@@ -433,6 +433,9 @@ class DeploymentReconciler:
             parking_port=settings.parking_port,
             storage_class=deployment.storage_class,
         )
+        # After Helm succeeds only: a failed first install has to take its volumes
+        # with it, as the retry generates new passwords for the database on them.
+        self._provisioner.keep_volumes(namespace=deployment.namespace)
         if stopped:
             self._provisioner.sweep_stopped_workloads(namespace=deployment.namespace)
 

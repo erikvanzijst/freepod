@@ -186,8 +186,9 @@ only works if the limit belongs to one volume and does nothing else
 - **Declare every volume as a `PersistentVolumeClaim` of its own**, also for a
   StatefulSet, as Docmost's chart does. Kubernetes doesn't allow changes to
   `volumeClaimTemplates`, so an upgrade could never make such a volume larger.
-- **Choose claim names for good.** When a later chart version renames a claim, Helm
-  deletes the old one with the tenant's data.
+- **Choose claim names for good.** When a later chart version renames a claim, the
+  app starts with a new, empty one. The old one stays, since the platform has Helm
+  keep every claim, but the tenant's data has to be moved by hand.
 
 One pod mounts each claim, and a Deployment with a claim uses the `Recreate`
 strategy. Processes that share files, such as a web server and its worker, are
