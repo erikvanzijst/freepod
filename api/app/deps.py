@@ -12,6 +12,7 @@ from app.db import get_session
 from app.models import UserORM
 from app.scopes import ADMIN, Scopes, authorize_route, caller_scopes
 from app.services import admin_notices
+from app.services import billing
 from app.services import delegation
 from app.services.errors import NotFoundException
 
@@ -74,6 +75,7 @@ def _resolve_user(
     user = UserORM(email=email, keycloak_subject=subject, display_name=name)
     session.add(user)
     session.flush()
+    billing.add_starting_credit(session, user_id=user.id)
     admin_notices.account_created(session, user, ip=ip)
     session.commit()
     session.refresh(user)

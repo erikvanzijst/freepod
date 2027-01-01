@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from app.api import (
     access,
     artifacts,
+    billing,
     builds,
     delegation,
     feedback,
@@ -119,6 +120,8 @@ app.include_router(feedback.router, prefix="/api")
 app.include_router(git.router, prefix="/api")
 app.include_router(usage.router, prefix="/api")
 app.include_router(usage.admin_router, prefix="/api")
+app.include_router(billing.router, prefix="/api")
+app.include_router(billing.admin_router, prefix="/api")
 app.include_router(ssh.router, prefix="/api")
 app.include_router(unsubscribe.router, prefix="/api")
 app.include_router(registry.router, prefix="/api")

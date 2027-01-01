@@ -68,6 +68,7 @@ vi.mock('../components/apppage/useAppListing', () => ({
       version: '',
       updatedAt: '',
       license: '',
+      typicalCostCents: null,
       screenshots: [],
       features: [],
       releases: [],

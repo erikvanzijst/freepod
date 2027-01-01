@@ -12,6 +12,8 @@ Deployments are billed by usage: the CPU and memory they use, measured hourly.
 - Builds count as usage of the deployment they belong to.
 - Deleting a deployment ends its usage. See [Deleting a deployment](deployments-and-releases.md#deleting-a-deployment).
 
-**Account → Usage** on the [dashboard](app:/settings/usage) shows the CPU, memory, databases, object storage and disk used, and its cost, per app or per resource; deployments appear there as apps. Amounts exclude VAT.
+A bill covers one calendar month, in UTC, and lists every deployment and catalog app in the account. The free allowance of €100 per month pays for all of them together, and credit pays for what it doesn't. You are not charged for the rest. **Account → Billing** on the [dashboard](app:/settings/billing) shows the current month and past bills; see [Billing](/apps/billing).
+
+**Account → Usage** on the [dashboard](app:/settings/usage) shows the CPU, memory, databases, object storage and disk used, and its cost, per app or per resource; deployments appear there as apps. Amounts exclude VAT, and the free allowance and credit are not taken off.
 
 For questions about billing, contact [support@freepod.eu](mailto:support@freepod.eu).

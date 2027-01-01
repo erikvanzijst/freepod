@@ -72,6 +72,8 @@ def get_listing(session: Session, *, product_id: int) -> ProductListingRead:
         screenshots=screenshots,
         version=version,
         version_available_at=_available_at(session, product.id, version) if version else None,
+        typical_cost_cents=product.typical_cost_cents,
+        free_allowance=product.free_allowance,
     )
 
 

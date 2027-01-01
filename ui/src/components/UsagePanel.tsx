@@ -1,3 +1,5 @@
+import { Link } from '@mui/material'
+import { Link as RouterLink } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { getUsage, getUsageCsv, listDeployments } from '../api/endpoints'
 import { useAuth } from '../state/AuthContext'
@@ -39,7 +41,14 @@ export function UsagePanel() {
   return (
     <UsageExplorer
       title="Usage"
-      description="What your apps used, and what it costs. Measured hourly; times are UTC and amounts exclude VAT."
+      description={
+        <>
+          What your apps used, and what it costs. Measured hourly; times are UTC and amounts exclude VAT. Your free
+          allowance and credit aren't taken off here. See{' '}
+          <Link component={RouterLink} to="/settings/billing" sx={{ color: 'primary.light' }}>Billing</Link> for what
+          you pay.
+        </>
+      }
       scope={['user', user?.id]}
       enabled={Boolean(user?.id)}
       fetchReport={(query) => getUsage(user!.id, query)}

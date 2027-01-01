@@ -1,10 +1,24 @@
+locals {
+  # Prod is free for now: the allowance pays for everything. Dev bills by the
+  # defaults in api/app/config.py.
+  billing_settings = {
+    prod = {
+      CAELUS_FREE_ALLOWANCE_CENTS  = "10000"
+      CAELUS_STARTING_CREDIT_CENTS = "0"
+    }
+    dev = {
+      CAELUS_BILLING_START = "2026-12-01"
+    }
+  }
+}
+
 resource "kubernetes_config_map" "api" {
   metadata {
     name      = "caelus-api-config"
     namespace = var.namespace
   }
 
-  data = {
+  data = merge(lookup(local.billing_settings, var.environment, {}), {
     CAELUS_BASE_URL                 = "https://${var.domain}"
     CAELUS_BASE_URL_API             = "https://${var.domain}/api/"
     CAELUS_STATIC_PATH              = "/var/static"
@@ -20,9 +34,6 @@ resource "kubernetes_config_map" "api" {
     CAELUS_APP_AUTH_VERIFY_URL      = var.app_auth_verify_url
     CAELUS_APP_AUTH_OIDC_ISSUER     = var.app_auth_oidc_issuer
     CAELUS_API_AUDIENCE             = var.api_audience
-    CAELUS_MOLLIE_API_KEY           = var.mollie_api_key
-    CAELUS_MOLLIE_REDIRECT_URL      = "https://${var.domain}"
-    CAELUS_MOLLIE_WEBHOOK_BASE_URL  = "https://${var.domain}/api/"
     CAELUS_GITHUB_APP_ID            = tostring(var.github_app.id)
     CAELUS_GITHUB_APP_SLUG          = var.github_app.slug
     CAELUS_GITHUB_CLIENT_ID         = var.github_app.client_id
@@ -102,5 +113,5 @@ resource "kubernetes_config_map" "api" {
     # k3s pod CIDR; uvicorn walks the XFF chain in reverse and returns the
     # first host outside this range.
     FORWARDED_ALLOW_IPS = "10.42.0.0/16"
-  }
+  })
 }

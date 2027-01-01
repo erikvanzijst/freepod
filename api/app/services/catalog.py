@@ -149,6 +149,9 @@ class ProductBlock(CatalogModel):
     # Path to an image file, relative to the product's catalog folder.
     icon: str | None = None
     license: str | None = None
+    # What the app costs in a typical month, in euro cents excluding VAT, based on
+    # measured usage. Shown to people, never used for a bill.
+    typical_cost_cents: int | None = Field(default=None, gt=0)
     features: list[ListingFeature] = Field(default_factory=list)
     links: list[ListingLink] = Field(default_factory=list)
     screenshots: list[CatalogScreenshot] = Field(default_factory=list, max_length=SCREENSHOTS_MAX_COUNT)
@@ -659,6 +662,7 @@ def document_from_product(
             replaces=product.replaces,
             icon=icon,
             license=product.license,
+            typical_cost_cents=product.typical_cost_cents,
             features=product.features or [],
             links=product.links or [],
         ),
@@ -930,10 +934,12 @@ class CatalogReconciler:
         product.category = block.category
         product.replaces = block.replaces
         product.license = block.license
+        product.typical_cost_cents = block.typical_cost_cents
         product.features = [feature.model_dump(mode="json") for feature in block.features]
         product.links = [link.model_dump(mode="json") for link in block.links]
         product.curated = True
         product.slug = document.product.slug
+        # `free_allowance` is absent too: it is the database's to decide.
         # `visibility` is intentionally absent here: it is initialized on
         # creation only (see _resolve_product) and never written again, so an
         # administrator's change survives every subsequent rollout.

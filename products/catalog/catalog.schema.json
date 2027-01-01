@@ -250,6 +250,19 @@
           "default": null,
           "title": "License"
         },
+        "typical_cost_cents": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Typical Cost Cents"
+        },
         "features": {
           "items": {
             "$ref": "#/$defs/ListingFeature"

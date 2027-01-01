@@ -47,6 +47,7 @@ export function useAppListing(slug: string | undefined) {
     version: content.data?.version ?? '',
     updatedAt: content.data?.version_available_at ?? '',
     license: content.data?.license ?? '',
+    typicalCostCents: product.typicalCostCents,
     features: content.data?.features ?? [],
     links: content.data?.links ?? [],
     screenshots: (content.data?.screenshots ?? []).map((shot) => ({

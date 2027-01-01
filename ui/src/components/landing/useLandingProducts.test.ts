@@ -50,7 +50,7 @@ describe('loadVisibleProducts', () => {
   })
 
   it('maps the listing to the storefront summary', async () => {
-    listProductsMock.mockResolvedValue([product(1, 'Immich', 'public')])
+    listProductsMock.mockResolvedValue([{ ...product(1, 'Immich', 'public'), typical_cost_cents: 700 }])
 
     expect(await loadVisibleProducts()).toEqual([
       {
@@ -60,6 +60,7 @@ describe('loadVisibleProducts', () => {
         iconUrl: null,
         category: 'Photos & video',
         replaces: null,
+        typicalCostCents: 700,
         visibility: 'public',
       },
     ])

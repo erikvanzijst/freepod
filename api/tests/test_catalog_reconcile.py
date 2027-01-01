@@ -594,6 +594,30 @@ def test_removed_feature_disappears(db_session, catalog_dir, static_dir):
     assert products(db_session)[0].features == []
 
 
+def test_typical_cost_follows_the_catalog(db_session, catalog_dir, static_dir):
+    for cost in (600, 700, None):
+        fields = {} if cost is None else {"typical_cost_cents": cost}
+        write_document(catalog_dir, with_product(**fields))
+        reconcile(db_session, catalog_dir)
+        product = products(db_session)[0]
+        assert product.typical_cost_cents == cost
+        assert len(templates(db_session, product.id)) == 1
+
+
+def test_the_allowance_is_left_alone(db_session, catalog_dir, static_dir):
+    write_document(catalog_dir, with_product())
+    reconcile(db_session, catalog_dir)
+    product = products(db_session)[0]
+    assert product.free_allowance is True
+    product.free_allowance = False
+    db_session.commit()
+
+    write_document(catalog_dir, with_product(tagline="Changed."))
+    reconcile(db_session, catalog_dir)
+
+    assert products(db_session)[0].free_allowance is False
+
+
 def test_uncurating_keeps_listing_data(db_session, catalog_dir, static_dir):
     folder = write_document(
         catalog_dir, with_product(tagline="Kept private.", screenshots=[SHOT])

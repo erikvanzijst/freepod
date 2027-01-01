@@ -2,14 +2,12 @@
 
 ## Purpose
 
-
 Defines `CatalogReconciler` semantics: matching templates by spec equality,
 inserting and repointing without ever mutating history, adopting existing
 non-curated products, materializing icons, uncurating when a catalog file is
 removed, and how the catalog is applied during rollout.
 
 ## Requirements
-
 
 ### Requirement: The reconciler matches templates by spec equality
 The `CatalogReconciler` SHALL determine whether a catalog file's template
@@ -265,9 +263,9 @@ matching.
 
 ### Requirement: The reconciler applies listing fields in place
 On every run the reconciler SHALL write each curated product's `tagline`,
-`description`, `license`, `features` and `links` from its catalog document onto
-the product row, replacing the previous values. Changing these fields SHALL NOT
-insert a template row.
+`description`, `license`, `features`, `links` and `typical_cost_cents` from its
+catalog document onto the product row, replacing the previous values. Changing
+these fields SHALL NOT insert a template row.
 
 #### Scenario: Changed tagline
 - **WHEN** a catalog document's `tagline` changes and its template spec does
@@ -277,6 +275,10 @@ insert a template row.
 #### Scenario: Removed feature
 - **WHEN** a feature is deleted from a catalog document
 - **THEN** the product's `features` no longer contain it after the next run
+
+#### Scenario: Removed typical cost
+- **WHEN** `typical_cost_cents` is deleted from a catalog document
+- **THEN** the product has no typical cost after the next run
 
 ### Requirement: The reconciler materializes screenshots to static storage
 The reconciler SHALL process each declared screenshot into two web images, a
@@ -351,3 +353,10 @@ rows unchanged, like its templates.
   applied
 - **THEN** the product is uncurated and keeps its tagline, screenshots and
   releases
+
+### Requirement: The reconciler leaves the allowance alone
+Whether the free allowance covers a product SHALL be state of the database, not of the catalog. The reconciler SHALL NOT write it on an existing product.
+
+#### Scenario: Turned off for a product
+- **WHEN** the allowance has been turned off for a curated product and the reconciler runs
+- **THEN** it is still off for that product

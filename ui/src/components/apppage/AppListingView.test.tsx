@@ -39,6 +39,7 @@ const bare: AppListing = {
   version: '',
   updatedAt: '',
   license: '',
+  typicalCostCents: null,
   screenshots: [],
   features: [],
   releases: [],
@@ -56,6 +57,7 @@ const full: AppListing = {
   version: '3.3.1',
   updatedAt: '2026-09-01T10:00:00Z',
   license: 'AGPL-3.0',
+  typicalCostCents: 700,
   screenshots: [
     {
       thumbnailUrl: '/api/static/screenshots/a-thumb.webp',
@@ -98,12 +100,22 @@ describe('AppListingView', () => {
     expect(sources).not.toContain('/api/static/screenshots/b.webp')
   })
 
+  it('shows what the app costs in a typical month', () => {
+    const { container } = renderListing(full)
+
+    expect(screen.getByText('Typical month').previousSibling).toHaveTextContent('about €7')
+    expect(container).toHaveTextContent('About €7 / month')
+    expect(container).toHaveTextContent('about €7/moInstall')
+    expect(screen.queryByText('Free')).toBeNull()
+  })
+
   it('omits every empty section for an app with only a name', () => {
     renderListing(bare)
 
     expect(screen.getByRole('heading', { level: 1, name: 'Lemmy' })).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: /Install/ }).length).toBeGreaterThan(0)
-    expect(screen.getAllByText('Free').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Billed by usage').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Typical month')).toBeNull()
     expect(screen.queryByText(/About Lemmy/)).toBeNull()
     expect(screen.queryByText(/What.s new/i)).toBeNull()
     expect(screen.queryByRole('button', { name: /Open screenshot/ })).toBeNull()

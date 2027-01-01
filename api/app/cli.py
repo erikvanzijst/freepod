@@ -37,6 +37,7 @@ from app.models import (
     VarsWrite,
 )
 from app.services import (
+    billing as billing_service,
     power as power_service,
     templates as template_service,
     deployments as deployment_service,
@@ -960,6 +961,68 @@ def get_usage(
             _echo_yaml_entity(report)
 
 
+def _require_cli_admin(session: Session) -> UserORM:
+    operator = _require_cli_user(session)
+    if not operator.is_admin:
+        typer.echo("Error: this requires admin privileges", err=True)
+        raise typer.Exit(code=1)
+    return operator
+
+
+@app.command("get-billing")
+def get_billing(user_id: int) -> None:
+    """An account's current month so far, and what is left of its allowance and credit."""
+    with session_scope() as session:
+        _require_self_or_admin(_require_cli_user(session), user_id, "billing")
+        try:
+            result = billing_service.read_billing(session, user_id=user_id)
+        except CaelusException as e:
+            _exit_for_domain_error(e)
+        _echo_yaml_entity(result)
+
+
+@app.command("list-bills")
+def list_bills(user_id: int) -> None:
+    """An account's bills, newest first."""
+    with session_scope() as session:
+        _require_self_or_admin(_require_cli_user(session), user_id, "bills")
+        try:
+            result = billing_service.list_bills(session, user_id=user_id)
+        except CaelusException as e:
+            _exit_for_domain_error(e)
+        _echo_yaml_entity(result)
+
+
+@app.command("grant-credit")
+def grant_credit(
+    user_id: int,
+    amount_cents: int = typer.Option(..., help="Euro cents, excluding VAT."),
+    reason: str = typer.Option(..., help="The customer sees this."),
+) -> None:
+    """Grant credit to an account (admin only). Its owner gets an email."""
+    with session_scope() as session:
+        operator = _require_cli_admin(session)
+        try:
+            result = billing_service.grant_credit(
+                session,
+                user_id=user_id,
+                cents=amount_cents,
+                reason=reason,
+                actor_user_id=operator.id,
+            )
+        except CaelusException as e:
+            _exit_for_domain_error(e)
+        _echo_yaml_entity(result)
+
+
+@app.command("get-billing-overview")
+def get_billing_overview() -> None:
+    """Last month's totals and every account's usage and credit (admin only)."""
+    with session_scope() as session:
+        _require_cli_admin(session)
+        _echo_yaml_entity(billing_service.billing_overview(session))
+
+
 @app.command("delete-deployment")
 def delete_deployment(user_id: int, deployment_id: UUID) -> None:
     with session_scope() as session:
@@ -1243,6 +1306,22 @@ def usage_worker(
     )
 
 
+@app.command("billing-worker")
+def billing_worker(
+    once: bool = typer.Option(
+        False, "--once", help="Run a single pass and exit, rather than looping"
+    ),
+) -> None:
+    """Run the billing worker: make the monthly bills once a month's usage is in.
+
+    Deliberately does not verify the var keyring, like `usage-worker`: nothing here
+    decrypts a tenant secret.
+    """
+    from app.billing_worker import run_billing_worker
+
+    run_billing_worker(emit=_echo_yaml_stream_item, max_passes=1 if once else None)
+
+
 @app.command("keyring-rotate")
 def keyring_rotate(
     batch_size: int = typer.Option(
@@ -1485,10 +1564,10 @@ _ARCHIVE_EXCLUDES = frozenset(
 )
 
 
-def _require_self_or_admin(user: UserORM, user_id: int) -> None:
-    """The REST API's self-or-administrator guard, for the build commands."""
+def _require_self_or_admin(user: UserORM, user_id: int, what: str = "builds") -> None:
+    """The REST API's self-or-administrator guard."""
     if user_id != user.id and not user.is_admin:
-        typer.echo("Error: acting on another user's builds requires admin privileges", err=True)
+        typer.echo(f"Error: acting on another user's {what} requires admin privileges", err=True)
         raise typer.Exit(code=1)
 
 

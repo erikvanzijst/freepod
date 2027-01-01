@@ -16,6 +16,7 @@ product:
   replaces: WhatsApp · Discord
   icon: icon.png
   license: Apache-2.0
+  typical_cost_cents: 200
   features:
   - icon: lock
     title: End-to-end encryption

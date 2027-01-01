@@ -7,6 +7,8 @@ import {
   ListItemIcon,
   ListItemText,
   Tooltip,
+  useMediaQuery,
+  useTheme,
 } from '@mui/material'
 import { ChevronLeft, ChevronRight } from '@mui/icons-material'
 import { NavLink, useLocation } from 'react-router-dom'
@@ -44,11 +46,13 @@ const closedMixin = (theme: Theme): CSSObject => ({
 /**
  * Collapsible section nav for a page composed of panels. Extracted from the
  * admin area so the Account page reuses that shape rather than growing a
- * second one that drifts from it.
+ * second one that drifts from it. It starts collapsed on a narrow screen, where
+ * the panel needs the room.
  */
 export function SectionSidebar({ items }: { items: SectionNavItem[] }) {
   const location = useLocation()
-  const [open, setOpen] = useState(true)
+  const narrow = useMediaQuery(useTheme().breakpoints.down('md'), { noSsr: true })
+  const [open, setOpen] = useState(!narrow)
 
   return (
     <Drawer

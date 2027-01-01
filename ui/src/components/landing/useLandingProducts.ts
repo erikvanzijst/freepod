@@ -12,6 +12,7 @@ export interface ProductSummary {
   iconUrl?: string | null
   category?: string | null
   replaces?: string | null
+  typicalCostCents: number | null
   visibility: ProductVisibility
 }
 
@@ -27,6 +28,7 @@ export async function loadListedProducts(): Promise<ProductSummary[]> {
     iconUrl: product.icon_url,
     category: product.category,
     replaces: product.replaces,
+    typicalCostCents: product.typical_cost_cents ?? null,
     visibility: product.visibility,
   }))
 }

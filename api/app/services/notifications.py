@@ -20,6 +20,7 @@ from sqlalchemy import delete
 from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import Session, select
 
+from app.config import get_settings
 from app.models import (
     NotificationKindORM,
     NotificationOptoutORM,
@@ -66,6 +67,19 @@ def person_text(name: str | None, email: str) -> str:
 class Action:
     label: str
     url: str
+
+
+def link(label: str, path: str) -> Action | None:
+    """An action that opens a page of the dashboard, or None where that is served over
+    plain HTTP, as in local development: an action may not link to that."""
+    url = f"{get_settings().base_url.rstrip('/')}{path}"
+    return Action(label, url) if url.startswith("https://") else None
+
+
+def euro(cents: int) -> str:
+    """An amount as people read it: €1,234.50, or −€1.25 below zero."""
+    whole, rest = divmod(abs(cents), 100)
+    return f"{'−' if cents < 0 else ''}€{whole:,}.{rest:02d}"
 
 
 def queue(

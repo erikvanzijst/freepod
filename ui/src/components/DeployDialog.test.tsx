@@ -7,6 +7,7 @@ import { ApiError } from '../api/client'
 
 const listTemplatesMock = vi.fn()
 const getProductListingMock = vi.fn()
+const getBillingMock = vi.fn()
 const createDeploymentMock = vi.fn()
 const updateDeploymentMock = vi.fn()
 const getDeploymentMock = vi.fn()
@@ -24,6 +25,7 @@ const recordTosAcceptanceMock = vi.fn().mockResolvedValue({ version: '2026-07-01
 vi.mock('../api/endpoints', () => ({
   listTemplates: (...args: unknown[]) => listTemplatesMock(...args),
   getProductListing: (...args: unknown[]) => getProductListingMock(...args),
+  getBilling: (...args: unknown[]) => getBillingMock(...args),
   createDeployment: (...args: unknown[]) => createDeploymentMock(...args),
   updateDeployment: (...args: unknown[]) => updateDeploymentMock(...args),
   getDeployment: (...args: unknown[]) => getDeploymentMock(...args),
@@ -89,7 +91,8 @@ vi.mock('./handle/useMyHandle', () => ({
 beforeEach(() => {
   vi.useFakeTimers()
   getTosAcceptanceMock.mockResolvedValue(NOT_ACCEPTED)
-  getProductListingMock.mockReset().mockResolvedValue({ features: [] })
+  getProductListingMock.mockReset().mockResolvedValue({ features: [], free_allowance: true })
+  getBillingMock.mockReset().mockResolvedValue({ allowance_cents: 10000, credit_left_cents: 0, lines: [] })
 })
 afterEach(() => {
   vi.useRealTimers()

@@ -16,6 +16,7 @@ product:
   replaces: Google Drive · Dropbox · Microsoft 365
   icon: icon.png
   license: AGPL-3.0
+  typical_cost_cents: 300
   features:
   - icon: edit
     title: Office documents

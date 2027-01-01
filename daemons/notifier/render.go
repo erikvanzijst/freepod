@@ -56,11 +56,14 @@ var inlineStyles = map[ast.NodeKind]string{
 // cellStyle repeats the layout's font, which some mail clients do not inherit
 // into a table. The renderer appends the column's own alignment, if it has one.
 func cellStyle(cell ast.Node) string {
-	style := "padding:8px 16px 8px 0; "
+	style := "padding:8px 16px 8px 0; vertical-align:top; "
 	if cell.NextSibling() == nil {
-		style = "padding:8px 0; "
+		style = "padding:8px 0; vertical-align:top; "
 	}
 	style += "border-bottom:1px solid #ECEFF5; text-align:left; font-family:Helvetica,Arial,sans-serif; "
+	if c, ok := cell.(*extast.TableCell); ok && c.Alignment == extast.AlignRight {
+		style += "white-space:nowrap; " // or an amount breaks after its minus sign
+	}
 	if cell.Parent().Kind() == extast.KindTableHeader {
 		return style + "font-size:13px; font-weight:normal; color:#6B7488"
 	}
@@ -101,7 +104,7 @@ func render(m message) (string, string, error) {
 // a link's text, and sets the inline styles. goldmark already blanks a few
 // dangerous schemes; this narrows that to an allowlist.
 func sanitize(doc ast.Node, source []byte) {
-	var unwrap, drop []ast.Node
+	var unwrap, drop, breaks []ast.Node
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			return ast.WalkContinue, nil
@@ -111,6 +114,10 @@ func sanitize(doc ast.Node, source []byte) {
 			if !allowedURL(string(v.Destination)) {
 				unwrap = append(unwrap, n)
 				return ast.WalkContinue, nil
+			}
+		case *ast.RawHTML:
+			if isLineBreak(v, source) {
+				breaks = append(breaks, n)
 			}
 		case *ast.Image:
 			if !allowedURL(string(v.Destination)) {
@@ -125,11 +132,18 @@ func sanitize(doc ast.Node, source []byte) {
 		}
 		if style, ok := inlineStyles[n.Kind()]; ok {
 			n.SetAttributeString("style", []byte(style))
+		} else if e, ok := n.(*ast.Emphasis); ok && e.Level == 1 && n.Parent().Kind() == extast.KindTableCell {
+			n.SetAttributeString("style", []byte("font-style:normal; font-size:13px; color:#6B7488;"))
 		} else if n.Kind() == extast.KindTableCell {
 			n.SetAttributeString("style", []byte(cellStyle(n)))
 		}
 		return ast.WalkContinue, nil
 	})
+	for _, n := range breaks {
+		br := ast.NewText()
+		br.SetHardLineBreak(true)
+		n.Parent().ReplaceChild(n.Parent(), n, br)
+	}
 	for _, n := range drop {
 		n.Parent().RemoveChild(n.Parent(), n)
 	}
@@ -143,6 +157,12 @@ func sanitize(doc ast.Node, source []byte) {
 		}
 		parent.RemoveChild(parent, n)
 	}
+}
+
+// isLineBreak tells whether n is `<br>`, the one way to break a line in a table
+// cell. All other raw HTML is omitted.
+func isLineBreak(n *ast.RawHTML, source []byte) bool {
+	return string(n.Segments.Value(source)) == "<br>"
 }
 
 func allowedURL(raw string) bool {
@@ -207,35 +227,48 @@ func plainBlock(n ast.Node, source []byte, indent string) string {
 	}
 }
 
-// plainTable lines the columns up with spaces, with a rule under the header.
+// plainTable lines the columns up with spaces, with a rule under the header. A
+// cell may have several lines.
 func plainTable(t *extast.Table, source []byte, indent string) string {
-	var rows [][]string
+	var rows [][][]string
 	widths := make([]int, len(t.Alignments))
 	for r := t.FirstChild(); r != nil; r = r.NextSibling() {
-		var row []string
+		var row [][]string
 		for c := r.FirstChild(); c != nil; c = c.NextSibling() {
-			cell := plainInline(c, source)
-			widths[len(row)] = max(widths[len(row)], utf8.RuneCountInString(cell))
-			row = append(row, cell)
+			lines := strings.Split(plainInline(c, source), "\n")
+			for _, line := range lines {
+				widths[len(row)] = max(widths[len(row)], utf8.RuneCountInString(line))
+			}
+			row = append(row, lines)
 		}
 		rows = append(rows, row)
 	}
 	var b strings.Builder
 	for i, row := range rows {
-		var line string
-		for col, cell := range row {
-			pad := strings.Repeat(" ", widths[col]-utf8.RuneCountInString(cell))
-			if t.Alignments[col] == extast.AlignRight {
-				cell = pad + cell
-			} else {
-				cell += pad
-			}
-			if col > 0 {
-				line += "  "
-			}
-			line += cell
+		height := 0
+		for _, lines := range row {
+			height = max(height, len(lines))
 		}
-		b.WriteString(indent + strings.TrimRight(line, " ") + "\n")
+		for l := range height {
+			var out string
+			for col, lines := range row {
+				var cell string
+				if l < len(lines) {
+					cell = lines[l]
+				}
+				pad := strings.Repeat(" ", widths[col]-utf8.RuneCountInString(cell))
+				if t.Alignments[col] == extast.AlignRight {
+					cell = pad + cell
+				} else {
+					cell += pad
+				}
+				if col > 0 {
+					out += "  "
+				}
+				out += cell
+			}
+			b.WriteString(indent + strings.TrimRight(out, " ") + "\n")
+		}
 		if i == 0 {
 			total := 2 * (len(widths) - 1)
 			for _, w := range widths {

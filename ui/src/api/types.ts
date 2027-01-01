@@ -59,6 +59,8 @@ export interface Product {
   slug?: string | null
   /** Whether the catalog owns this product. Written only by the reconciler; everything but `visibility` is read-only when true. */
   curated: boolean
+  /** What an app costs in a typical month, excluding VAT; null when there is no estimate. */
+  typical_cost_cents?: number | null
   created_at: IsoDate
 }
 
@@ -123,8 +125,71 @@ export interface ProductListing {
   features: ListingFeature[]
   links: ListingLink[]
   screenshots: ListingScreenshot[]
+  /** What it costs in a typical month, in euro cents excluding VAT. */
+  typical_cost_cents?: number | null
+  /** Whether the free allowance pays for this app. */
+  free_allowance: boolean
   version?: string | null
   version_available_at?: IsoDate | null
+}
+
+/** A line of a bill, in euro cents excluding VAT: an app, or something that pays for it, below zero. */
+export interface BillLine {
+  description: string
+  hostname: string | null
+  /** Only on an app's line. */
+  deployment_id: string | null
+  net_cents: number
+}
+
+/** `GET /users/{id}/billing`: the current month so far. */
+export interface Billing {
+  month_start: IsoDate
+  month_end: IsoDate
+  lines: BillLine[]
+  net_cents: number
+  allowance_cents: number
+  allowance_left_cents: number
+  /** False when the allowance only pays for Custom apps. */
+  allowance_covers_all: boolean
+  credit_left_cents: number
+  recorded_through: IsoDate | null
+}
+
+export interface Bill {
+  /** Exclusive: February 1 for January's bill. */
+  period_end: IsoDate
+  lines: BillLine[]
+  net_cents: number
+}
+
+/** What a closed month's bills add up to. */
+export interface BilledMonth {
+  period_end: IsoDate
+  bills: number
+  missing: number
+  behind: { usage: string; recorded_through: IsoDate | null }[]
+  used_cents: number
+  allowance_cents: number
+  credit_cents: number
+  not_charged_cents: number
+  not_charged_accounts: number
+}
+
+export interface AccountBilling {
+  user_id: number
+  email: string
+  running: number
+  stopped: number
+  used_cents: number
+  credit_left_cents: number
+}
+
+export interface BillingOverview {
+  month_start: IsoDate
+  /** Null until a month has closed since billing started. */
+  last_month: BilledMonth | null
+  accounts: AccountBilling[]
 }
 
 export interface ProductRelease {

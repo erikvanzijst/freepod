@@ -9,6 +9,8 @@ import { FeatureIcon } from '../apppage/FeatureList'
 import InstallButton from '../apppage/InstallButton'
 import ScreenshotStrip from '../apppage/ScreenshotStrip'
 import ScreenshotLightbox from '../apppage/ScreenshotLightbox'
+import { TypicalCost } from '../TypicalCost'
+import { formatEstimate } from '../../utils/money'
 import { useSlashToFocus } from '../../utils/useSlashToFocus'
 import type { GalleryApp } from './useGallery'
 import { usePreview } from './useGallery'
@@ -201,8 +203,12 @@ function Count({ n }: { n: number }) {
   return <Box component="span" sx={{ fontSize: 12, color: fg.faint, fontFamily: MONO }}>{n}</Box>
 }
 
-export function PriceTag() {
-  return <Typography sx={{ fontSize: 13.5, color: fg.muted, whiteSpace: 'nowrap' }}>Free</Typography>
+export function PriceTag({ app }: { app: GalleryApp }) {
+  return (
+    <Typography sx={{ fontSize: 13.5, color: fg.muted, whiteSpace: 'nowrap' }}>
+      <TypicalCost cents={app.typicalCostCents} />
+    </Typography>
+  )
 }
 
 export function RunningBadge({ count }: { count: number }) {
@@ -307,7 +313,11 @@ export function AppPreviewBody({ app, onInstall }: { app: GalleryApp; onInstall:
       )}
 
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ xs: 'stretch', sm: 'center' }}>
-        <Typography sx={{ flex: 1, fontSize: 14, color: fg.muted }}>Free</Typography>
+        <Typography sx={{ flex: 1, fontSize: 14, color: fg.muted }}>
+          {app.typicalCostCents === null
+            ? 'The cost depends on what it uses.'
+            : `About ${formatEstimate(app.typicalCostCents)} in a typical month, depending on what it uses.`}
+        </Typography>
         <Stack direction="row" spacing={1.5} alignItems="center">
           <InstallButton size="medium" onClick={onInstall} sx={{ px: 2.5, py: 1, fontSize: 15, boxShadow: 'none', flex: { xs: 1, sm: 'none' } }}>
             Install

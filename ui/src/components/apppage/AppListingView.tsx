@@ -1,6 +1,8 @@
 import { Fragment, useState, type ReactNode } from 'react'
 import { Box, Container, Stack, Typography } from '@mui/material'
 import { cardSurface, DISPLAY, fg, line, MONO, SANS } from '../landing/landingTokens'
+import { formatEstimate } from '../../utils/money'
+import { TypicalCost } from '../TypicalCost'
 import { AppIcon } from './AppIcon'
 import { AppFacts } from './AppFacts'
 import { AppLinks } from './AppLinks'
@@ -30,7 +32,7 @@ function StatBar({ listing }: { listing: AppListing }) {
     listing.license && { value: listing.license, label: 'License' },
     { value: 'EU', label: 'Hosted in' },
     platforms.length > 0 && { value: platforms.join(' · '), label: 'Mobile apps' },
-    { value: 'Free', label: 'Price' },
+    listing.typicalCostCents !== null && { value: `about ${formatEstimate(listing.typicalCostCents)}`, label: 'Typical month' },
   ].filter((s): s is { value: string; label: string; mono?: boolean } => Boolean(s))
 
   return (
@@ -54,6 +56,26 @@ function StatBar({ listing }: { listing: AppListing }) {
         </Box>
       ))}
     </Box>
+  )
+}
+
+/** The price on the install card. */
+function InstallPrice({ listing }: { listing: AppListing }) {
+  const cents = listing.typicalCostCents
+  return (
+    <>
+      <Typography sx={{ fontFamily: DISPLAY, fontWeight: 600, fontSize: cents === null ? 26 : 36, lineHeight: 1.1 }}>
+        {cents === null ? 'Billed by usage' : `About ${formatEstimate(cents)}`}
+        {cents !== null && (
+          <Box component="span" sx={{ fontFamily: SANS, fontWeight: 400, fontSize: 16, color: fg.muted }}> / month</Box>
+        )}
+      </Typography>
+      <Typography sx={{ mt: 1.25, fontSize: 15, lineHeight: 1.6, color: fg.muted }}>
+        {cents === null
+          ? `The cost depends on what ${listing.name} uses.`
+          : `That's a typical month. The cost depends on what ${listing.name} uses, so yours can be more or less.`}
+      </Typography>
+    </>
   )
 }
 
@@ -124,7 +146,7 @@ export function AppListingView({ listing, onInstall }: { listing: AppListing; on
           <Stack alignItems="flex-end" spacing={1} sx={{ display: { xs: 'none', md: 'flex' } }}>
             <InstallButton onClick={onInstall}>Install {listing.name}</InstallButton>
             <Typography sx={{ fontSize: 13, color: fg.faint }}>
-              Free
+              <TypicalCost cents={listing.typicalCostCents} />
             </Typography>
           </Stack>
         </Stack>
@@ -177,7 +199,7 @@ export function AppListingView({ listing, onInstall }: { listing: AppListing; on
               boxShadow: '0 30px 80px rgba(0,0,0,0.45)',
             }}
           >
-            <Typography sx={{ fontFamily: DISPLAY, fontWeight: 600, fontSize: 36, lineHeight: 1 }}>Free</Typography>
+            <InstallPrice listing={listing} />
             <InstallButton fullWidth onClick={onInstall} sx={{ mt: 2.5 }}>
               Install {listing.name}
             </InstallButton>
@@ -210,7 +232,9 @@ export function AppListingView({ listing, onInstall }: { listing: AppListing; on
           borderTop: `1px solid ${line.soft}`,
         }}
       >
-        <Typography sx={{ flex: 1, fontWeight: 600, fontSize: 16 }}>Free</Typography>
+        <Typography sx={{ flex: 1, fontSize: 15, color: fg.muted }}>
+          <TypicalCost cents={listing.typicalCostCents} />
+        </Typography>
         <InstallButton onClick={onInstall} sx={{ px: 3, py: 1.1, fontSize: 15.5 }}>Install</InstallButton>
       </Stack>
 

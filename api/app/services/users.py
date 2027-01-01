@@ -21,13 +21,15 @@ from app.services.errors import (
     ValidationException,
 )
 from app.services.hostnames import HANDLE_MAX_LENGTH, HANDLE_MIN_LENGTH, HANDLE_RE
-from app.services import github
+from app.services import billing, github
 
 
 def create_user(session: Session, payload: UserCreate) -> UserRead:
     user = UserORM.model_validate(payload)
     session.add(user)
     try:
+        session.flush()
+        billing.add_starting_credit(session, user_id=user.id)
         session.commit()
         session.refresh(user)
         return UserRead.model_validate(user)
