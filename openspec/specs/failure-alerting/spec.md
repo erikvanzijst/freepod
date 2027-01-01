@@ -10,7 +10,8 @@ Evaluate Prometheus alert rules for failing pods, unreachable nodes, high memory
 
 The system SHALL evaluate Prometheus alert rules that fire when workloads or
 nodes are failing, covering at minimum crash-looping pods, unreachable nodes,
-high node memory usage, and failed cronjobs.
+high node memory usage, processes killed for lack of memory, and failed
+cronjobs.
 
 #### Scenario: Crash-looping pod raises an alert
 
@@ -30,6 +31,13 @@ high node memory usage, and failed cronjobs.
 - **WHEN** a node's used memory exceeds the configured threshold for the `for`
   window
 - **THEN** the `HighMemoryUsage` alert fires with a warning severity
+
+#### Scenario: A process killed for lack of memory raises an alert
+
+- **WHEN** the kernel on any node kills a process because a pod or the node ran
+  out of memory, also when the pod is gone right after, as with a build
+- **THEN** the `OutOfMemoryKill` alert fires identifying the node, with a warning
+  severity
 
 #### Scenario: Failed cronjob raises an alert
 

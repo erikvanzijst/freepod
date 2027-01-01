@@ -278,6 +278,21 @@ resource "helm_release" "prometheus" {
                   }
                 },
 
+                # The kernel's own count, so it covers pods that are gone before
+                # kube-state-metrics sees them, such as builds. It can't name the
+                # pod; the node's kernel log does.
+                {
+                  alert = "OutOfMemoryKill"
+                  expr  = "sum by (node) (increase(node_vmstat_oom_kill[10m])) > 0"
+                  labels = {
+                    severity = "warning"
+                  }
+                  annotations = {
+                    summary     = "Process killed for lack of memory"
+                    description = "The kernel on node {{ $labels.node }} killed a process that ran out of memory. To find the pod, run on the node: journalctl -k --since -1h | grep oom-kill"
+                  }
+                },
+
                 # Pod in CrashLoopBackOff
                 {
                   alert = "PodCrashLooping"
