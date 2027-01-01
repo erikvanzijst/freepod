@@ -9,6 +9,7 @@ import logging
 from urllib.parse import quote
 from uuid import UUID
 
+from sqlalchemy import update
 from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import Session, select
 
@@ -192,6 +193,19 @@ def record(
             .values(notified_percent=now_notified)
         )
     return percent
+
+
+def touch(session: Session, kind: StorageKind, deployment_ids: Iterable[UUID]) -> None:
+    """Note that these were measured just now, whether or not their size changed.
+    Never commits."""
+    session.execute(
+        update(DeploymentStorageORM)
+        .where(
+            DeploymentStorageORM.kind == kind.value,
+            DeploymentStorageORM.deployment_id.in_(list(deployment_ids)),
+        )
+        .values(measured_at=_utcnow())
+    )
 
 
 def format_size(size: int) -> str:

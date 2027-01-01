@@ -28,7 +28,7 @@ from app.models import (
 )
 from app.services import storage, var_crypto
 from app.services.errors import IntegrityException, NotFoundException
-from app.services.postgres_admin import PostgresAdminClient
+from app.services.postgres_admin import DatabaseStatus, PostgresAdminClient
 
 logger = logging.getLogger(__name__)
 
@@ -453,11 +453,14 @@ def evaluate_quota_state(
     settings: CaelusSettings | None = None,
     notify: bool = True,
     record: DeploymentDatabaseORM | None = None,
+    status: DatabaseStatus | None = None,
+    stored: DeploymentStorageORM | None = None,
 ) -> str:
     """Measure this deployment's database and apply the state it lands in.
 
     Shared by the reconcile (`notify=False`) and the quota tick, so read-only is
-    re-asserted rather than cleared.
+    re-asserted rather than cleared. The tick reads *status* and *stored* for all
+    databases at once. If both are as they should be, this does nothing.
     """
     tenant_db, settings = _tenant_db_client(tenant_db, settings)
     record = record or get_record(session, deployment)
@@ -466,17 +469,31 @@ def evaluate_quota_state(
             f"Deployment {deployment.id} has no provisioned database to evaluate"
         )
 
-    if record.purge_after is not None:
-        # The branch below re-asserts LOGIN, which would undo a teardown.
-        return record.quota_state
+    status = status or tenant_db.database_statuses([record.db_name]).get(record.db_name)
+    if status is None:
+        raise IntegrityException(f"Deployment {deployment.id}: {record.db_name} doesn't exist")
 
     allowance = resolve_quota_bytes(deployment, settings)
-    size_bytes = tenant_db.database_size_bytes(record.db_name)
-    percent = storage.percent_full(size_bytes, allowance)
-    state = _state_for(percent)
+    size_bytes = status.size_bytes
+    state = _state_for(storage.percent_full(size_bytes, allowance))
     previous = record.quota_state
+    if (
+        state == previous
+        and state != QUOTA_BLOCKED  # Its sessions are ended on every pass.
+        and (status.read_only, status.can_login) == _settings_for(state)
+        and storage.is_recorded(
+            deployment, StorageKind.DATABASE, size_bytes, None, stored, settings
+        )
+    ):
+        return state
 
-    _apply_quota_state(tenant_db, record=record, state=state)
+    # Read again, because the tick's copy is older: re-asserting LOGIN below
+    # would undo a teardown.
+    record = get_record(session, deployment)
+    if record is None or record.purge_after is not None:
+        return previous
+
+    _apply_quota_state(tenant_db, record=record, state=state, status=status)
 
     now = _utcnow()
     record.quota_state = state
@@ -504,28 +521,40 @@ def evaluate_quota_state(
     return state
 
 
+def _settings_for(state: str) -> tuple[str | None, bool]:
+    """The database's read-only setting and whether its role may log in."""
+    return "on" if state in (QUOTA_READONLY, QUOTA_BLOCKED) else None, state != QUOTA_BLOCKED
+
+
 def _apply_quota_state(
-    tenant_db: PostgresAdminClient, *, record: DeploymentDatabaseORM, state: str
+    tenant_db: PostgresAdminClient,
+    *,
+    record: DeploymentDatabaseORM,
+    state: str,
+    status: DatabaseStatus,
 ) -> None:
-    """Make the cluster agree with the state just derived, on every call."""
-    read_only = state in (QUOTA_READONLY, QUOTA_BLOCKED)
+    """Make the cluster agree with the state just derived.
 
-    with tenant_db.session() as tenant_session:
-        with tenant_session.as_role(record.role_name):
-            if read_only:
+    Compared with the cluster rather than with the last state: an owner can
+    change read-only on their own database.
+    """
+    read_only, can_login = _settings_for(state)
+
+    if status.read_only != read_only:
+        setting = "default_transaction_read_only"
+        change = f"SET {setting} = {read_only}" if read_only else f"RESET {setting}"
+        with tenant_db.session() as tenant_session:
+            with tenant_session.as_role(record.role_name):
                 tenant_session.execute(
-                    "ALTER DATABASE {database} SET default_transaction_read_only = on",
+                    f"ALTER DATABASE {{database}} {change}",
                     identifiers={"database": record.db_name},
                 )
-            else:
-                tenant_session.execute(
-                    "ALTER DATABASE {database} RESET default_transaction_read_only",
-                    identifiers={"database": record.db_name},
-                )
 
+    if status.can_login != can_login:
+        tenant_db.execute(
+            f"ALTER ROLE {{role}} {'LOGIN' if can_login else 'NOLOGIN'}",
+            identifiers={"role": record.role_name},
+        )
     if state == QUOTA_BLOCKED:
-        tenant_db.execute("ALTER ROLE {role} NOLOGIN", identifiers={"role": record.role_name})
         # NOLOGIN alone leaves already-authenticated pooler connections usable.
         tenant_db.terminate_backends(record.role_name)
-    else:
-        tenant_db.execute("ALTER ROLE {role} LOGIN", identifiers={"role": record.role_name})

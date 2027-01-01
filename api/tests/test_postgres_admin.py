@@ -190,5 +190,6 @@ def test_absence_is_an_answer_not_an_error(client, name):
     assert client.database_exists(name) is False
     assert client.role_settings(name) == {}
     assert client.database_settings(name) == {}
+    assert client.database_statuses([name]) == {}
     assert client.backend_pids(name) == []
     assert client.terminate_backends(name) == 0

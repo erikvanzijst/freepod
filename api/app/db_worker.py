@@ -56,8 +56,9 @@ def quota_tick(
 ) -> TickResult:
     """Measure every provisioned database and apply the state it lands in.
 
-    One deployment's failure is recorded and skipped rather than abandoning the
-    rest of the fleet.
+    Everything is read at once, so that a database where nothing changed costs no
+    query of its own. One deployment's failure is recorded and skipped rather than
+    abandoning the rest of the fleet.
     """
     settings = settings or get_settings()
     tenant_db = tenant_db or PostgresAdminClient.from_settings(settings)
@@ -65,14 +66,22 @@ def quota_tick(
 
     # Rows awaiting purge are deleted deployments; evaluating one would
     # re-assert the LOGIN its teardown removed.
-    records = session.exec(
-        select(DeploymentDatabaseORM).where(DeploymentDatabaseORM.purge_after.is_(None))
+    rows = session.exec(
+        select(DeploymentDatabaseORM, DeploymentORM, DeploymentStorageORM)
+        .join(DeploymentORM, DeploymentORM.id == DeploymentDatabaseORM.deployment_id)
+        .outerjoin(
+            DeploymentStorageORM,
+            (DeploymentStorageORM.deployment_id == DeploymentORM.id)
+            & (DeploymentStorageORM.kind == StorageKind.DATABASE.value),
+        )
+        .where(DeploymentDatabaseORM.purge_after.is_(None))
     ).all()
+    # Detached, or each commit below would make the next one load again.
+    session.expunge_all()
+    statuses = tenant_db.database_statuses([record.db_name for record, _, _ in rows])
 
-    for record in records:
-        deployment = session.get(DeploymentORM, record.deployment_id)
-        if deployment is None:
-            continue
+    measured = []
+    for record, deployment, stored in rows:
         previous = record.quota_state
         try:
             state = relational_storage.evaluate_quota_state(
@@ -81,6 +90,8 @@ def quota_tick(
                 tenant_db=tenant_db,
                 settings=settings,
                 record=record,
+                status=statuses.get(record.db_name),
+                stored=stored,
             )
         except Exception as exc:
             logger.exception("Quota evaluation failed deployment_id=%s", deployment.id)
@@ -88,8 +99,12 @@ def quota_tick(
             session.rollback()
             continue
         result.swept += 1
+        measured.append(deployment.id)
         if state != previous:
             result.changed[str(deployment.id)] = f"{previous} -> {state}"
+    # People are shown when their database was last measured.
+    storage_service.touch(session, StorageKind.DATABASE, measured)
+    session.commit()
 
     # Every sweep, including the ones that change nothing: on a small fleet
     # that is the only evidence the process is alive and reaching the cluster.

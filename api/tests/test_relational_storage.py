@@ -7,6 +7,9 @@ pass several of these for reasons production does not have.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from contextlib import contextmanager
+from dataclasses import replace
 from uuid import uuid4
 
 import psycopg
@@ -412,18 +415,28 @@ def test_a_torn_down_deployment_is_not_resurrected_by_a_quota_sweep(
 # ── The quota ladder ──────────────────────────────────────────────────────
 
 
+@contextmanager
+def _sizes(tenant_db, size_of: Callable[[str], int]):
+    """Report these sizes, and everything else as the cluster has it."""
+    real = tenant_db.database_statuses
+
+    def statuses(names):
+        return {n: replace(s, size_bytes=size_of(n)) for n, s in real(names).items()}
+
+    tenant_db.database_statuses = statuses  # type: ignore[method-assign]
+    try:
+        yield
+    finally:
+        tenant_db.database_statuses = real  # type: ignore[method-assign]
+
+
 def _evaluate_at(session, deployment, tenant_db, settings, *, percent: float, **kwargs) -> str:
     """Measure as though the database were `percent` of its allowance."""
-    allowance = rs.resolve_quota_bytes(deployment)
-    size = int(allowance * percent / 100)
-    original = tenant_db.database_size_bytes
-    tenant_db.database_size_bytes = lambda _name: size  # type: ignore[method-assign]
-    try:
+    size = int(rs.resolve_quota_bytes(deployment) * percent / 100)
+    with _sizes(tenant_db, lambda _name: size):
         return rs.evaluate_quota_state(
             session, deployment, tenant_db=tenant_db, settings=settings, **kwargs
         )
-    finally:
-        tenant_db.database_size_bytes = original  # type: ignore[method-assign]
 
 
 def test_the_ladder_climbs_and_descends(session, tenant_db, settings):
@@ -496,12 +509,8 @@ def test_a_reconcile_does_not_grant_an_over_quota_tenant_a_write_window(
     _evaluate_at(session, deployment, tenant_db, settings, percent=110)
     assert rs.get_record(session, deployment).quota_state == rs.QUOTA_READONLY
 
-    original = tenant_db.database_size_bytes
-    tenant_db.database_size_bytes = lambda _n: int(rs.resolve_quota_bytes(deployment) * 1.1)
-    try:
+    with _sizes(tenant_db, lambda _name: int(rs.resolve_quota_bytes(deployment) * 1.1)):
         rs.ensure_database(session, deployment, tenant_db=tenant_db, settings=settings)
-    finally:
-        tenant_db.database_size_bytes = original
 
     assert tenant_db.database_settings(credentials.database) == {
         "default_transaction_read_only": "on"
@@ -552,12 +561,8 @@ def test_raising_the_limit_lifts_read_only(session, tenant_db, settings):
     deployment.database_limit_bytes = 2 * used
     session.add(deployment)
     session.commit()
-    original = tenant_db.database_size_bytes
-    tenant_db.database_size_bytes = lambda _name: used
-    try:
+    with _sizes(tenant_db, lambda _name: used):
         rs.ensure_database(session, deployment, tenant_db=tenant_db, settings=settings)
-    finally:
-        tenant_db.database_size_bytes = original
     assert rs.get_record(session, deployment).quota_state == rs.QUOTA_OK
     with _connect_as_tenant(credentials) as conn:
         conn.execute("CREATE TABLE writable (id int)")
