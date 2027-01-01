@@ -67,9 +67,12 @@ def _without(values: dict, path: str) -> dict:
 
 
 def _env(docs: list[dict]) -> dict[str, dict]:
-    sts = next(d for d in docs if d["kind"] == "StatefulSet")
     container = next(
-        c for c in sts["spec"]["template"]["spec"]["containers"] if c["name"] == "tuwunel"
+        c
+        for d in docs
+        if d["kind"] == "Deployment"
+        for c in d["spec"]["template"]["spec"]["containers"]
+        if c["name"] == "tuwunel"
     )
     return {e["name"]: e for e in container["env"]}
 
@@ -268,3 +271,16 @@ def test_tuwunel_keeps_its_own_stylesheet_otherwise(tmp_path, values):
 
     assert "/_tuwunel/oidc/account.css" not in _ingress_paths(docs)
     assert not [d for d in docs if "account.css" in (d.get("data") or {})]
+
+
+@pytest.mark.parametrize(("plan", "size"), [({}, "10Gi"), ({"storageSize": "50Gi"}, "50Gi")])
+def test_the_disk_limit_sizes_the_claim_the_server_mounts(tmp_path, plan, size):
+    docs = _render(tmp_path, {"caelus": {"plan": plan}})
+    [claim] = [d for d in docs if d["kind"] == "PersistentVolumeClaim"]
+    # Existing servers have their data on a claim with this name.
+    assert claim["metadata"]["name"] == "data-t-matrix-0"
+    assert claim["spec"]["resources"]["requests"]["storage"] == size
+    [server] = [d for d in docs if d["kind"] == "Deployment" and d["metadata"]["name"] == "t-matrix"]
+    assert server["spec"]["template"]["spec"]["volumes"] == [
+        {"name": "data", "persistentVolumeClaim": {"claimName": "data-t-matrix-0"}}
+    ]

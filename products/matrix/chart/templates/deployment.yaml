@@ -13,14 +13,15 @@
 {{- /* Under SSO, accounts come only from the provider. */ -}}
 {{- $registrationEnabled := and (not $sso) (or $hasInlineToken $hasSecretRef $fromVars) -}}
 apiVersion: apps/v1
-kind: StatefulSet
+kind: Deployment
 metadata:
   name: {{ include "matrix.fullname" . }}
   labels:
     {{- include "matrix.labels" . | nindent 4 }}
 spec:
   replicas: 1
-  serviceName: {{ include "matrix.fullname" . }}-headless
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       {{- include "matrix.selectorLabels" . | nindent 6 }}
@@ -179,36 +180,17 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /var/lib/tuwunel
-      {{- if or (and .Values.persistence.enabled .Values.persistence.existingClaim) (not .Values.persistence.enabled) }}
       volumes:
         - name: data
-          {{- if and .Values.persistence.enabled .Values.persistence.existingClaim }}
+          {{- if .Values.persistence.enabled }}
           persistentVolumeClaim:
-            claimName: {{ .Values.persistence.existingClaim }}
+            claimName: {{ .Values.persistence.existingClaim | default (include "matrix.claimName" .) }}
           {{- else }}
           emptyDir: {}
           {{- end }}
-      {{- end }}
       nodeSelector:
         {{- toYaml .Values.nodeSelector | nindent 8 }}
       affinity:
         {{- toYaml .Values.affinity | nindent 8 }}
       tolerations:
         {{- toYaml .Values.tolerations | nindent 8 }}
-  {{- if and .Values.persistence.enabled (not .Values.persistence.existingClaim) }}
-  volumeClaimTemplates:
-    - metadata:
-        name: data
-        # volumeClaimTemplates is immutable, so no chart or app version here.
-        labels:
-          {{- include "matrix.selectorLabels" . | nindent 10 }}
-      spec:
-        accessModes:
-          - {{ .Values.persistence.accessMode | quote }}
-        resources:
-          requests:
-            storage: {{ .Values.persistence.size | quote }}
-        {{- if ne .Values.persistence.storageClassName nil }}
-        storageClassName: {{ .Values.persistence.storageClassName | quote }}
-        {{- end }}
-  {{- end }}

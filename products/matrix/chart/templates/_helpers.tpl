@@ -31,6 +31,11 @@ app.kubernetes.io/name: {{ include "matrix.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
+{{/* Existing servers have their data on a claim with this name. */}}
+{{- define "matrix.claimName" -}}
+{{- printf "data-%s-0" (include "matrix.fullname" .) -}}
+{{- end -}}
+
 {{- define "matrix.registrationSecretName" -}}
 {{- printf "%s-registration" (include "matrix.fullname" .) -}}
 {{- end -}}
@@ -86,15 +91,15 @@ reconciler's OIDC client.
 {{/*
 Fails an upgrade that switches sign-in. Accounts made through Freepod have no
 password, and with SSO on no password signs in, so neither set of accounts can
-sign in under the other mode. A release's mode is whether its StatefulSet
+sign in under the other mode. A release's mode is whether its Deployment
 configures the Freepod identity provider. lookup is empty under `helm
 template`, where the check does nothing.
 */}}
 {{- define "matrix.modeUnchanged" -}}
-{{- $sts := lookup "apps/v1" "StatefulSet" .Release.Namespace (include "matrix.fullname" .) -}}
-{{- if $sts -}}
+{{- $deployment := lookup "apps/v1" "Deployment" .Release.Namespace (include "matrix.fullname" .) -}}
+{{- if $deployment -}}
 {{- $wasSso := false -}}
-{{- range $sts.spec.template.spec.containers -}}
+{{- range $deployment.spec.template.spec.containers -}}
 {{- range .env -}}
 {{- if eq .name "TUWUNEL_IDENTITY_PROVIDER__FREEPOD__CLIENT_ID" -}}{{- $wasSso = true -}}{{- end -}}
 {{- end -}}

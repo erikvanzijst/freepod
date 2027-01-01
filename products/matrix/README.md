@@ -4,7 +4,7 @@ Custom Helm chart for deploying [Tuwunel](https://matrix-construct.github.io/tuw
 
 ## Design intent
 
-- Single-replica `StatefulSet` with persistent storage for RocksDB data.
+- Single-replica `Deployment` with persistent storage for RocksDB data.
 - One domain value (`serverName`) drives both ingress host and Matrix `server_name`.
 - Federation is expected via HTTPS `:443` + `.well-known` endpoints (no explicit `8448` service).
 - Curated config surface with `extraEnv` for advanced overrides.
@@ -29,7 +29,7 @@ helm template matrix ./products/matrix/chart --set serverName=matrix.app.example
 | `ingress.enabled`               | Enable ingress creation                 | `true`                             |
 | `ingress.className`             | Ingress class                           | `traefik`                          |
 | `persistence.enabled`           | Enable persistent data                  | `true`                             |
-| `persistence.size`              | Data PVC size                           | `10Gi`                             |
+| `persistence.size`              | Data PVC size without a disk limit      | `10Gi`                             |
 | `persistence.storageClassName`  | StorageClass (`null` = cluster default) | `null`                             |
 | `registration.token`            | Static registration token               | `""`                               |
 | `registration.tokenSecretRef.*` | Existing secret reference for token     | empty                              |
@@ -92,7 +92,7 @@ the platform's OpenID Provider and nobody has a password:
 The chart refuses `auth.access` other than `listed`, since Tuwunel creates an
 account for whoever the provider admits. It also refuses an upgrade that
 switches sign-in either way: with SSO, accounts have no passwords; without it,
-password accounts cannot sign in. A release's mode is whether its StatefulSet
+password accounts cannot sign in. A release's mode is whether its Deployment
 configures the `freepod` provider (`lookup`, so `helm template` skips the
 check).
 

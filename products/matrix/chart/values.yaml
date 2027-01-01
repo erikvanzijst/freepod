@@ -95,5 +95,6 @@ caelus:
   ingress:
     enabled: false
     tls: {}
+  plan: {}
   vars: {}
   oidc: {}
