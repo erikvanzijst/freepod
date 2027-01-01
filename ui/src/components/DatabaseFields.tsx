@@ -1,21 +1,14 @@
 import { useState } from 'react'
-import { Alert, Box, IconButton, Tooltip, Typography } from '@mui/material'
+import { Alert, Box, Button, IconButton, Tooltip, Typography } from '@mui/material'
 import VisibilityIcon from '@mui/icons-material/Visibility'
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff'
 import type { DeploymentDatabase } from '../api/types'
 import { formatDateTime } from '../utils/format'
+import { formatBytes } from '../utils/formatBytes'
 import { CopyButton } from './CopyButton'
 
 /** Fixed width, so the mask does not report the password's length. */
 const MASK = '•'.repeat(12)
-
-function formatBytes(bytes: number): string {
-  if (bytes >= 1024 ** 4) return `${(bytes / 1024 ** 4).toFixed(1)} TB`
-  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`
-  if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(0)} MB`
-  if (bytes >= 1024) return `${(bytes / 1024).toFixed(0)} KB`
-  return `${bytes} B`
-}
 
 /**
  * How full the database is, as a percentage with the figures behind it.
@@ -52,7 +45,7 @@ function Row({ label, value }: { label: string; value: string }) {
 
 /**
  * Presentational database details: which database and role the deployment owns,
- * its password, and its usage against its allowance.
+ * its password, and its usage against its limit.
  *
  * Deliberately renders **no host, no port and no connection URL**. The address
  * is the in-cluster pooler's and no browser has a route to it, so showing it
@@ -61,25 +54,29 @@ function Row({ label, value }: { label: string; value: string }) {
  * true either way, which is why the panel says where the database is reachable
  * from rather than leaving the omission to read as a gap.
  */
-export function DatabaseFields({ database }: { database: DeploymentDatabase }) {
+export function DatabaseFields({ database, onRaiseLimit }: { database: DeploymentDatabase; onRaiseLimit?: () => void }) {
   const [revealed, setRevealed] = useState(false)
 
   const measured = database.size_bytes !== null && database.measured_at !== null
 
+  const raise = onRaiseLimit && (
+    <Button color="inherit" size="small" onClick={onRaiseLimit}>Raise the limit</Button>
+  )
+
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
       {database.quota_state === 'readonly' && (
-        <Alert severity="warning" sx={{ mb: 1.5 }}>
-          This database is over its allowance and has been made read-only. Your
+        <Alert severity="warning" action={raise} sx={{ mb: 1.5 }}>
+          This database is over its limit and has been made read-only. Your
           app can still read, but every write is rejected until usage drops back
-          under the allowance.
+          under the limit.
         </Alert>
       )}
       {database.quota_state === 'blocked' && (
-        <Alert severity="error" sx={{ mb: 1.5 }}>
-          This database is suspended for being far over its allowance. Your app
+        <Alert severity="error" action={raise} sx={{ mb: 1.5 }}>
+          This database is suspended for being far over its limit. Your app
           cannot connect to it at all until usage drops back under the
-          allowance.
+          limit.
         </Alert>
       )}
 
@@ -134,7 +131,7 @@ export function DatabaseFields({ database }: { database: DeploymentDatabase }) {
         <Typography variant="body2" sx={{ flex: 1 }}>
           {measured
             ? formatUsage(database.size_bytes!, database.allowance_bytes)
-            : `Not yet measured — allowance ${formatBytes(database.allowance_bytes)}`}
+            : `Not yet measured — limit ${formatBytes(database.allowance_bytes)}`}
         </Typography>
       </Box>
       {measured && (

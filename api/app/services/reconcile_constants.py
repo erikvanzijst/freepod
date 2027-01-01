@@ -31,12 +31,14 @@ JOB_REASON_UPDATE = "update"
 JOB_REASON_DELETE = "delete"
 # Informational only: the reconciler decides from the pointers, never the reason.
 JOB_REASON_POWER = "power"
+JOB_REASON_STORAGE = "storage"
 
 JOB_REASONS: tuple[str, ...] = (
     JOB_REASON_CREATE,
     JOB_REASON_UPDATE,
     JOB_REASON_DELETE,
     JOB_REASON_POWER,
+    JOB_REASON_STORAGE,
 )
 
 POWER_STATE_RUNNING = "running"

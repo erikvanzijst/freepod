@@ -1,7 +1,7 @@
 # database-quota-enforcement Specification
 
 ## Purpose
-The per-deployment database size allowance, the quota state machine that enforces it,
+The per-deployment database size limit, the quota state machine that enforces it,
 what each threshold does to a tenant's database, and which of those enforcements are
 exact rather than advisory.
 
@@ -27,44 +27,16 @@ allowance.
 ### Requirement: Quota state is measured against logical database size
 The system SHALL measure a deployment's usage as the logical size of its PostgreSQL
 database and compare it against its allowance to derive a quota state of `ok`,
-`warned`, `readonly` or `blocked`.
+`warned`, `readonly` or `blocked`. Usage SHALL be compared as the rounded percentage of
+storage-fullness.
 
 #### Scenario: Usage below the warning threshold
-- **WHEN** a database is measured below 80% of its allowance
+- **WHEN** a database is measured at 79% of its allowance
 - **THEN** its quota state is `ok`
 
 #### Scenario: Measurement is recorded
 - **WHEN** a deployment's usage is measured
 - **THEN** the measured size and the time of measurement are recorded
-
-### Requirement: Thresholds escalate through warning, read-only and refusal
-The system SHALL notify at 80% and 90% of the allowance, place the database in
-read-only mode at 100%, and refuse the role's login at 150%.
-
-#### Scenario: Warning at 80%
-- **WHEN** a database crosses 80% of its allowance
-- **THEN** the deployment's owner is notified by email
-- **AND** the quota state becomes `warned`
-
-#### Scenario: Warning at 90%
-- **WHEN** a database crosses 90% of its allowance
-- **THEN** the deployment's owner is notified by email
-
-#### Scenario: Read-only at 100%
-- **WHEN** a database reaches its allowance
-- **THEN** it is placed in read-only mode
-- **AND** the owner is notified that the database is read-only and that the exit is to free up space or contact support
-- **AND** the quota state becomes `readonly`
-
-#### Scenario: Login refused at 150%
-- **WHEN** a database exceeds 150% of its allowance
-- **THEN** the deployment role's login is refused
-- **AND** existing sessions for that role are terminated
-- **AND** the quota state becomes `blocked`
-
-#### Scenario: Repeated warnings are suppressed
-- **WHEN** a deployment remains above a threshold across successive measurements
-- **THEN** it is not notified again for that threshold
 
 ### Requirement: Read-only enforcement is re-asserted on every evaluation
 Because a database owner can clear the read-only setting, the system SHALL re-assert it
@@ -127,7 +99,7 @@ waiting for the next sweep.
 
 #### Scenario: Reconcile does not notify
 - **WHEN** quota state is evaluated during a reconcile
-- **THEN** no threshold email is sent
+- **THEN** no email about storage is sent
 
 ### Requirement: Quota state is not projected onto the deployment record
 Quota state SHALL be recorded separately from the deployment's rollout status, and the
@@ -140,3 +112,21 @@ deployment status SHALL NOT gain a value representing a quota condition.
 #### Scenario: Quota state is readable
 - **WHEN** the platform needs a deployment's quota state
 - **THEN** it reads it from the relational-storage record rather than from the deployment status
+
+### Requirement: A full database becomes read-only, then refuses logins
+The system SHALL place a database in read-only mode at 100% of its allowance, and refuse the role's login at 150%. Its state SHALL be `warned` from 80%. Percentages are the rounded ones of storage-fullness, which also defines the emails to the owner.
+
+#### Scenario: Nearly full
+- **WHEN** a database crosses 80% of its allowance
+- **THEN** the quota state becomes `warned`
+
+#### Scenario: Read-only at 100%
+- **WHEN** a database reaches its allowance
+- **THEN** it is placed in read-only mode
+- **AND** the quota state becomes `readonly`
+
+#### Scenario: Login refused at 150%
+- **WHEN** a database exceeds 150% of its allowance
+- **THEN** the deployment role's login is refused
+- **AND** existing sessions for that role are terminated
+- **AND** the quota state becomes `blocked`

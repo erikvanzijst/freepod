@@ -17,6 +17,7 @@ product:
   icon: icon.png
   license: Apache-2.0
   typical_cost_cents: 200
+  disk_claim: "data-{release}-0"
   features:
   - icon: lock
     title: End-to-end encryption

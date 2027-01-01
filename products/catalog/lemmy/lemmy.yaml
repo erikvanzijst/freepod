@@ -14,6 +14,7 @@ product:
   replaces: Reddit
   icon: icon.png
   license: AGPL-3.0
+  disk_claim: "{release}-pictrs"
   features:
   - icon: forum
     title: Communities

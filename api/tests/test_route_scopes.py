@@ -40,6 +40,7 @@ CLASSIFICATION = {
     ("GET", "/users/{user_id}/deployments/{deployment_id}/bucket"): DW,
     ("PUT", "/users/{user_id}/deployments/{deployment_id}"): DW,
     ("POST", "/users/{user_id}/deployments/{deployment_id}/stop"): DW,
+    ("PATCH", "/users/{user_id}/deployments/{deployment_id}/storage-limits"): DW,
     ("POST", "/users/{user_id}/deployments/{deployment_id}/start"): DW,
     ("DELETE", "/users/{user_id}/deployments/{deployment_id}"): DW,
     ("GET", "/users/{user_id}/deployments/{deployment_id}/log"): DW,

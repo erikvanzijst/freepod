@@ -18,8 +18,15 @@ from datetime import UTC, datetime, timedelta
 from sqlmodel import Session, select
 
 from app.config import CaelusSettings, get_settings
-from app.models import DeploymentDatabaseORM, DeploymentDatabaseRead, DeploymentORM
-from app.services import notifications, var_crypto
+from app.models import (
+    DeploymentDatabaseORM,
+    DeploymentDatabaseRead,
+    DeploymentORM,
+    DeploymentStorageORM,
+    ProductTemplateVersionORM,
+    StorageKind,
+)
+from app.services import storage, var_crypto
 from app.services.errors import IntegrityException, NotFoundException
 from app.services.postgres_admin import PostgresAdminClient
 
@@ -34,9 +41,7 @@ ROLE_SETTINGS: dict[str, str] = {
     "idle_in_transaction_session_timeout": "60s",
 }
 
-# Percentages of the deployment's allowance (design D8).
-WARN_THRESHOLDS: tuple[int, ...] = (80, 90)
-READONLY_THRESHOLD = 100
+# Percentage of the limit at which logins are refused.
 BLOCK_THRESHOLD = 150
 
 QUOTA_OK = "ok"
@@ -89,10 +94,12 @@ def is_enabled(deployment: DeploymentORM) -> bool:
     values and never from merged values.
     """
     template = deployment.desired_template
-    if template is None:
-        return False
-    storage = (template.system_values_json or {}).get("relationalStorage")
-    return bool(isinstance(storage, dict) and storage.get("enabled"))
+    return template is not None and template_enables(template)
+
+
+def template_enables(template: ProductTemplateVersionORM) -> bool:
+    declared = (template.system_values_json or {}).get("relationalStorage")
+    return bool(isinstance(declared, dict) and declared.get("enabled"))
 
 
 def database_name(deployment: DeploymentORM) -> str:
@@ -144,6 +151,7 @@ def get_connection_details(
         )
 
     settings = settings or get_settings()
+    measured = session.get(DeploymentStorageORM, (deployment.id, StorageKind.DATABASE))
     is_owner = viewer_id is not None and deployment.user_id == viewer_id
 
     return DeploymentDatabaseRead(
@@ -159,8 +167,8 @@ def get_connection_details(
         password_withheld=not is_owner,
         quota_state=record.quota_state,
         allowance_bytes=resolve_quota_bytes(deployment, settings),
-        size_bytes=record.size_bytes,
-        measured_at=record.measured_at,
+        size_bytes=measured.used_bytes if measured else None,
+        measured_at=measured.measured_at if measured else None,
     )
 
 
@@ -427,22 +435,14 @@ def _utcnow() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
 
 
-def _state_for(percent: float) -> str:
+def _state_for(percent: int) -> str:
     if percent >= BLOCK_THRESHOLD:
         return QUOTA_BLOCKED
-    if percent >= READONLY_THRESHOLD:
+    if percent >= storage.FULL:
         return QUOTA_READONLY
-    if percent >= WARN_THRESHOLDS[0]:
+    if percent >= storage.WARN:
         return QUOTA_WARNED
     return QUOTA_OK
-
-
-def _crossed_threshold(percent: float) -> int | None:
-    """The highest notifiable threshold this measurement is at or above."""
-    for threshold in (READONLY_THRESHOLD, *reversed(WARN_THRESHOLDS)):
-        if percent >= threshold:
-            return threshold
-    return None
 
 
 def evaluate_quota_state(
@@ -472,40 +472,21 @@ def evaluate_quota_state(
 
     allowance = resolve_quota_bytes(deployment, settings)
     size_bytes = tenant_db.database_size_bytes(record.db_name)
-    percent = size_bytes * 100 / allowance
+    percent = storage.percent_full(size_bytes, allowance)
     state = _state_for(percent)
     previous = record.quota_state
 
     _apply_quota_state(tenant_db, record=record, state=state)
 
     now = _utcnow()
-    record.size_bytes = size_bytes
-    record.measured_at = now
     record.quota_state = state
     if state == QUOTA_READONLY and previous != QUOTA_READONLY:
         record.readonly_at = now
     if state == QUOTA_BLOCKED and previous != QUOTA_BLOCKED:
         record.blocked_at = now
-    if state == QUOTA_OK:
-        # Clear the suppression so the next climb is notified again.
-        record.warned_threshold = None
-        record.warned_at = None
-    elif notify:
-        threshold = _crossed_threshold(percent)
-        if threshold is not None and threshold != record.warned_threshold:
-            # Recorded with the queued notice, in one transaction: delivery,
-            # and any failure of it, is the notifier's (notification-outbox D9).
-            if _notify_threshold(
-                session,
-                deployment,
-                threshold=threshold,
-                size_bytes=size_bytes,
-                allowance=allowance,
-                settings=settings,
-            ):
-                record.warned_threshold = threshold
-                record.warned_at = now
-
+    storage.record(
+        session, deployment, StorageKind.DATABASE, size_bytes, notify=notify, settings=settings
+    )
     session.add(record)
     session.commit()
 
@@ -521,63 +502,6 @@ def evaluate_quota_state(
             allowance,
         )
     return state
-
-
-def _notify_threshold(
-    session: Session,
-    deployment: DeploymentORM,
-    *,
-    threshold: int,
-    size_bytes: int,
-    allowance: int,
-    settings: CaelusSettings,
-) -> bool:
-    """Queue the owner's notice about a threshold. Returns whether it queued.
-
-    No message at 150%: a deployment that gets there defeated the read-only
-    setting after being told twice (design D8).
-    """
-    if deployment.user_id is None:
-        logger.warning(
-            "No owner for deployment_id=%s; not queuing the %s%% notice", deployment.id, threshold
-        )
-        return False
-
-    md = notifications.md
-    used = f"{size_bytes / 1024 ** 2:.0f} MB of {allowance / 1024 ** 2:.0f} MB"
-    named = md(deployment.display_name)
-    if deployment.hostname:
-        named += f" at <https://{deployment.hostname}>"
-    if threshold >= READONLY_THRESHOLD:
-        subject = f"{deployment.display_name}: database is full and now read-only"
-        heading = "Your database is full"
-        body = (
-            f"The database for {named} has reached its limit ({md(used)}), and is now "
-            "read-only: your application can still read its data, but writes will be refused.\n\n"
-            "To start writing again, contact support for a higher limit."
-        )
-    else:
-        subject = f"{deployment.display_name}: database is {threshold}% full"
-        heading = f"Your database is {threshold}% full"
-        body = (
-            f"The database for {named} is using {md(used)}, which is over {threshold}% of its "
-            "limit.\n\n"
-            "At 100% the database becomes read-only and your application's writes will be "
-            "refused. Contact support for a higher limit."
-        )
-    dashboard = settings.base_url
-    notifications.queue(
-        session,
-        kind="database.quota",
-        user_id=deployment.user_id,
-        subject=subject,
-        heading=heading,
-        body=body,
-        # Local development serves the dashboard over plain HTTP, which an action may not link.
-        action=notifications.Action("Open your dashboard", dashboard) if dashboard.startswith("https://") else None,
-        reason=f"You received this email because you own {deployment.display_name} on Freepod.",
-    )
-    return True
 
 
 def _apply_quota_state(

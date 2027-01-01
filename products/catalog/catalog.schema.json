@@ -263,6 +263,18 @@
           "default": null,
           "title": "Typical Cost Cents"
         },
+        "disk_claim": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Disk Claim"
+        },
         "features": {
           "items": {
             "$ref": "#/$defs/ListingFeature"

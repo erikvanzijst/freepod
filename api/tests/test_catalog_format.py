@@ -539,6 +539,18 @@ def test_typical_cost_is_optional_and_above_zero(tmp_path):
     _expect_error(tmp_path, listing(typical_cost_cents=0), "typical_cost_cents")
 
 
+@pytest.mark.parametrize("claim", [None, "library", "{release}-data", "data-{release}-0"])
+def test_a_disk_claim_is_optional(tmp_path, claim):
+    doc = listing() if claim is None else listing(disk_claim=claim)
+    (entry,) = load_catalog(write_catalog(tmp_path, {"immich.yaml": doc}))
+    assert entry.document.product.disk_claim == claim
+
+
+@pytest.mark.parametrize("claim", ["", "Library", "{name}-data", "-data", "{release}-" + "d" * 40])
+def test_a_disk_claim_must_be_a_valid_name(tmp_path, claim):
+    _expect_error(tmp_path, listing(disk_claim=claim), "product.disk_claim")
+
+
 def test_unknown_feature_icon_is_accepted(tmp_path):
     doc = listing(features=[{"title": "Sync", "body": "Body", "icon": "sparkles-unknown"}])
     (entry,) = load_catalog(write_catalog(tmp_path, {"immich.yaml": doc}))

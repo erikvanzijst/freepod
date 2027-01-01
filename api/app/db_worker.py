@@ -1,7 +1,7 @@
-"""The database housekeeping worker: periodic sweeps over the tenant cluster.
+"""The housekeeping worker: periodic sweeps over the tenant cluster, and the sizes
+of disks and buckets.
 
-One process, several ticks, each on its own cadence. The quota tick lives here;
-the purge and orphan ticks join it later.
+One process, several ticks, each on its own cadence.
 
 **Ticks share a process but not a `try`.** Purge performs the only irreversible
 operation in this subsystem and a bug there must not stop quota enforcement, or
@@ -26,9 +26,13 @@ from sqlmodel import Session, select
 
 from app.config import CaelusSettings, get_settings
 from app.db import session_scope
-from app.models import DeploymentDatabaseORM, DeploymentORM
-from app.services import app_access, relational_storage
+from app.models import DeploymentDatabaseORM, DeploymentORM, DeploymentStorageORM, StorageKind
+from app.services import app_access, object_storage, relational_storage
+from app.services import storage as storage_service
 from app.services.postgres_admin import PostgresAdminClient
+from app.services.reconcile_constants import DEPLOYMENT_STATUS_DELETED
+from app.services.usage.buckets import SIZE_SERIES
+from app.services.usage.prometheus import PrometheusClient
 
 logger = logging.getLogger(__name__)
 
@@ -94,6 +98,99 @@ def quota_tick(
         result.swept,
         len(result.changed),
         len(result.failed),
+    )
+    return result
+
+
+DISK_SERIES = ("kubelet_volume_stats_used_bytes", "kubelet_volume_stats_available_bytes")
+
+
+def _disk_sizes(prometheus: PrometheusClient, at: datetime) -> dict[tuple[str, str], tuple[int, int]]:
+    """Used and usable bytes of every mounted volume, by namespace and claim."""
+    found: dict[str, dict[tuple[str, str], int]] = {name: {} for name in DISK_SERIES}
+    # `max by`, because some volumes are scraped twice.
+    for series in prometheus.query(
+        "max by (__name__, namespace, persistentvolumeclaim) "
+        f'({{__name__=~"{"|".join(DISK_SERIES)}"}})',
+        at,
+    ):
+        metric = series["metric"]
+        claim = (metric.get("namespace", ""), metric.get("persistentvolumeclaim", ""))
+        found[metric["__name__"]][claim] = int(float(series["value"][1]))
+    used, available = (found[name] for name in DISK_SERIES)
+    return {claim: (used[claim], used[claim] + available[claim]) for claim in used.keys() & available.keys()}
+
+
+def _bucket_sizes(prometheus: PrometheusClient, namespace: str, at: datetime) -> dict[str, int]:
+    result = prometheus.query(f'max by (bucket) ({SIZE_SERIES}{{namespace="{namespace}"}})', at)
+    return {s["metric"].get("bucket", ""): int(float(s["value"][1])) for s in result}
+
+
+def storage_tick(
+    session: Session,
+    *,
+    tenant_db: PostgresAdminClient | None = None,
+    settings: CaelusSettings | None = None,
+    prometheus: PrometheusClient | None = None,
+) -> TickResult:
+    """Record the sizes of every app's disk and bucket that changed. What Prometheus
+    doesn't report, such as a stopped app's disk, keeps its last size."""
+    settings = settings or get_settings()
+    result = TickResult(name="storage")
+    if not settings.prometheus_base_url:
+        return result
+    prometheus = prometheus or PrometheusClient(settings.prometheus_base_url)
+    now = datetime.now(UTC)
+    disks = _disk_sizes(prometheus, now)
+    bucket_namespace = settings.usage_bucket_namespace
+    buckets = _bucket_sizes(prometheus, bucket_namespace, now) if bucket_namespace else {}
+
+    deployments = session.exec(
+        select(DeploymentORM).where(
+            DeploymentORM.status != DEPLOYMENT_STATUS_DELETED, DeploymentORM.deleted_at.is_(None)
+        )
+    ).all()
+    recorded = {
+        (row.deployment_id, row.kind): row for row in session.exec(select(DeploymentStorageORM))
+    }
+    # Detached, or each commit below would make the next app load again.
+    session.expunge_all()
+
+    saved = 0
+    for deployment in deployments:
+        try:
+            sizes: dict[StorageKind, tuple[int, int | None]] = {}
+            for kind in storage_service.kinds(deployment):
+                if kind is StorageKind.DISK:
+                    claim = (deployment.namespace, storage_service.disk_claim(deployment))
+                    if claim in disks:
+                        sizes[kind] = disks[claim]
+                elif kind is StorageKind.OBJECTS:
+                    bucket = object_storage.bucket_name(deployment)
+                    if bucket in buckets:
+                        sizes[kind] = (buckets[bucket], None)
+            # Most apps are idle, so most sizes are the same as a minute ago.
+            news = {
+                kind: size
+                for kind, size in sizes.items()
+                if not storage_service.is_recorded(
+                    deployment, kind, *size, recorded.get((deployment.id, kind)), settings
+                )
+            }
+            for kind, (used, usable) in news.items():
+                storage_service.record(session, deployment, kind, used, usable, settings=settings)
+            if news:
+                session.commit()
+                saved += len(news)
+        except Exception as exc:
+            logger.exception("Recording storage failed deployment_id=%s", deployment.id)
+            result.failed[str(deployment.id)] = str(exc)
+            session.rollback()
+            continue
+        result.swept += bool(sizes)
+
+    logger.info(
+        "Storage sweep complete: swept=%s saved=%s failed=%s", result.swept, saved, len(result.failed)
     )
     return result
 
@@ -233,12 +330,13 @@ def run_db_worker(
     # move minute to minute, while purging and orphan-hunting are daily.
     schedule = [
         (quota_tick, settings.db_worker_quota_interval_seconds),
+        (storage_tick, settings.db_worker_quota_interval_seconds),
         (purge_tick, settings.db_worker_purge_interval_seconds),
         (orphan_tick, settings.db_worker_orphan_interval_seconds),
         (invitation_tick, settings.db_worker_purge_interval_seconds),
     ]
     logger.info(
-        "Database worker started: quota=%ss purge=%ss orphan=%ss invitations=%ss",
+        "Database worker started: quota=%ss storage=%ss purge=%ss orphan=%ss invitations=%ss",
         *(interval for _, interval in schedule),
     )
 

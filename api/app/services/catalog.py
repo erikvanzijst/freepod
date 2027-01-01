@@ -64,6 +64,7 @@ from app.services.images import (
     save_static,
     screenshot_rel_path,
 )
+from app.services.reconcile_naming import MAX_NAME_LEN, is_valid_dns_label
 from app.services.template_values import (
     check_immutable_markers,
     check_reserved_keys,
@@ -152,6 +153,9 @@ class ProductBlock(CatalogModel):
     # What the app costs in a typical month, in euro cents excluding VAT, based on
     # measured usage. Shown to people, never used for a bill.
     typical_cost_cents: int | None = Field(default=None, gt=0)
+    # The PersistentVolumeClaim that the disk limit is for, with `{release}` for the
+    # release's name. Without it, the product's apps have no disk to their owners.
+    disk_claim: str | None = None
     features: list[ListingFeature] = Field(default_factory=list)
     links: list[ListingLink] = Field(default_factory=list)
     screenshots: list[CatalogScreenshot] = Field(default_factory=list, max_length=SCREENSHOTS_MAX_COUNT)
@@ -163,6 +167,13 @@ class ProductBlock(CatalogModel):
             raise ValueError(
                 f"slug '{v}' must be lowercase alphanumeric words separated by hyphens"
             )
+        return v
+
+    @field_validator("disk_claim")
+    @classmethod
+    def _validate_disk_claim(cls, v: str | None) -> str | None:
+        if v is not None and not is_valid_dns_label(v.replace("{release}", "r" * MAX_NAME_LEN)):
+            raise ValueError(f"disk_claim '{v}' can't be the name of a claim")
         return v
 
     @field_validator("icon")
@@ -663,6 +674,7 @@ def document_from_product(
             icon=icon,
             license=product.license,
             typical_cost_cents=product.typical_cost_cents,
+            disk_claim=product.disk_claim,
             features=product.features or [],
             links=product.links or [],
         ),
@@ -935,6 +947,7 @@ class CatalogReconciler:
         product.replaces = block.replaces
         product.license = block.license
         product.typical_cost_cents = block.typical_cost_cents
+        product.disk_claim = block.disk_claim
         product.features = [feature.model_dump(mode="json") for feature in block.features]
         product.links = [link.model_dump(mode="json") for link in block.links]
         product.curated = True

@@ -34,6 +34,7 @@ from app.services import deployment_identity as identity
 from app.services import image_retention
 from app.services import power as power_service
 from app.services import ssh_keys as ssh_keys_service
+from app.services import storage as storage_service
 from app.services import template_values
 from app.services import vars as vars_service
 from app.services.errors import CaelusException, DeploymentInProgressException, IntegrityException, NotFoundException, ValidationException
@@ -422,11 +423,10 @@ def create_deployment(
             status=DEPLOYMENT_STATUS_PROVISIONING,
             desired_release_id=release_id,
             storage_class=storage_class,
-            disk_limit_bytes=(
-                None
-                if object_storage.template_enables(template)
-                else get_settings().default_disk_limit_bytes
-            ),
+            **{
+                kind.limit_field: storage_service.allowed(user, kind, get_settings())[0]
+                for kind in storage_service.template_kinds(template)
+            },
             display_name=display_name,
             description=description,
             rel_icon_path=icon.rel_icon_path if icon else None,
@@ -534,6 +534,7 @@ def _read_with_vars(session: Session, deployment: DeploymentORM) -> DeploymentRe
     read.vars = reported.vars
     read.pending = reported.pending
     read.auth = app_access.auth_summaries(session, [deployment]).get(deployment.id)
+    read.storage = storage_service.reads(session, [deployment])[deployment.id]
     return read
 
 
@@ -549,9 +550,11 @@ def list_deployments(
         stmt = stmt.where(DeploymentORM.id.in_(delegation.selected(delegate_id)))  # type: ignore[union-attr]
     found = session.exec(stmt).all()
     summaries = app_access.auth_summaries(session, found)
+    storage = storage_service.reads(session, found)
     reads = [DeploymentRead.model_validate(d) for d in found]
     for read in reads:
         read.auth = summaries.get(read.id)
+        read.storage = storage[read.id]
     return reads
 
 
@@ -735,7 +738,9 @@ def delete_deployment(session: Session, *, user_id: int, deployment_id: UUID) ->
     else:
         logger.info("Deployment id=%s user_id=%s is already marked for deletion or deleted", deployment_id, user_id)
     deployment = _get_deployment_orm(session, deployment_id=deployment_id)
-    return DeploymentRead.model_validate(deployment)
+    read = DeploymentRead.model_validate(deployment)
+    read.storage = storage_service.reads(session, [deployment])[deployment.id]
+    return read
 
 
 def _identity_changes(

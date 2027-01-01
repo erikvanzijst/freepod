@@ -17,6 +17,7 @@ product:
   icon: icon.png
   license: AGPL-3.0
   typical_cost_cents: 300
+  disk_claim: "{release}-data"
   features:
   - icon: edit
     title: Office documents

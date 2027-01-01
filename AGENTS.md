@@ -61,9 +61,10 @@ This repository is a monorepo with:
   Rationale:
   [authenticated-tenant-registry](openspec/changes/archive/2026-09-14-authenticated-tenant-registry/design.md)
 - **Five worker processes.** `caelus worker` (reconcile queue), `caelus
-  build-worker` (builds), `caelus db-worker` (tenant-database housekeeping:
-  quota measurement, purging deleted deployments' databases after their grace
-  period, reclaiming orphaned cluster objects), `caelus usage-worker` (usage
+  build-worker` (builds), `caelus db-worker` (housekeeping:
+  measuring databases, disks and buckets against their limits, purging deleted
+  deployments' databases after their grace period, reclaiming orphaned cluster
+  objects), `caelus usage-worker` (usage
   sampling), and `caelus billing-worker` (monthly bills). Spec:
   [worker-process-pool](openspec/specs/worker-process-pool/spec.md),
   [build-worker](openspec/specs/build-worker/spec.md),
@@ -284,6 +285,17 @@ This repository is a monorepo with:
   Rationale: [deployment-storage-class](openspec/changes/archive/2026-11-11-deployment-storage-class/design.md),
   [migrate-deployment-storage](openspec/changes/archive/2026-11-14-migrate-deployment-storage/design.md),
   [default-storage-class](openspec/changes/archive/2026-11-15-default-storage-class/design.md)
+- **Storage limits.** A deployment records a limit for each kind of storage it
+  has: disk, database and objects. Limits only go up, through
+  `PATCH …/storage-limits`, which reconciles without a restart. The disk is the
+  one claim a catalog file names in `product.disk_claim`, and its chart may use
+  the limit (`caelus.plan`) for nothing but that claim's size. `caelus db-worker`
+  keeps the last size of each in `deployment_storage` and emails the owner at 80%
+  and when it is full (`app/services/storage.py`). Spec:
+  [deployment-storage-limits](openspec/specs/deployment-storage-limits/spec.md),
+  [storage-fullness](openspec/specs/storage-fullness/spec.md),
+  [storage-limits-ui](openspec/specs/storage-limits-ui/spec.md),
+  [database-quota-enforcement](openspec/specs/database-quota-enforcement/spec.md)
 - **"Sign in with Freepod" is an edge feature any chart can render, served by
   `daemons/app-auth/`** (Go): a Traefik forward-auth verifier and a broker on
   `login.<domain>`, the only party that talks to Keycloak for tenant apps (one

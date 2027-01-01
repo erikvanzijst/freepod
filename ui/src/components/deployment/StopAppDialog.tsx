@@ -14,7 +14,8 @@ export function StopAppDialog({ appName, address, onConfirm, onCancel }: StopApp
       <DialogTitle>Stop {appName}?</DialogTitle>
       <DialogContent>
         <DialogContentText sx={{ mb: 2 }}>
-          {appName} stops running. Its data is kept, and nothing is deleted.
+          {appName} stops running. Its data is kept, and nothing is deleted. Its storage still counts toward
+          what it costs.
         </DialogContentText>
         <DialogContentText>
           Until you start it again, visitors to {address ? <strong>{address}</strong> : 'its address'} see a page saying it

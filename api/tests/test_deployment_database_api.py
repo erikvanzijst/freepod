@@ -16,8 +16,10 @@ from sqlmodel import select
 from app.config import get_settings
 from app.models import (
     DeploymentDatabaseORM,
+    DeploymentStorageORM,
     ProductORM,
     ProductTemplateVersionORM,
+    StorageKind,
     UserORM,
 )
 from app.models.core import _utcnow
@@ -76,7 +78,7 @@ def _deployment(session, *, user_id: int, enabled: bool = True, database_bytes: 
     return deployment
 
 
-def _provision_record(session, deployment, *, password: str = PASSWORD, **fields):
+def _provision_record(session, deployment, *, password: str = PASSWORD, size_bytes: int | None = None, **fields):
     """The row a reconcile would have left behind, without a tenant cluster."""
     ciphertext, key_id = var_crypto.encrypt(password)
     record = DeploymentDatabaseORM(
@@ -88,6 +90,15 @@ def _provision_record(session, deployment, *, password: str = PASSWORD, **fields
         **fields,
     )
     session.add(record)
+    if size_bytes is not None:
+        session.add(
+            DeploymentStorageORM(
+                deployment_id=deployment.id,
+                kind=StorageKind.DATABASE,
+                used_bytes=size_bytes,
+                measured_at=_utcnow(),
+            )
+        )
     session.commit()
     session.refresh(record)
     return record
@@ -105,7 +116,7 @@ def test_the_owner_gets_every_field(db_session):
     db_session.add(owner)
     db_session.commit()
     deployment = _deployment(db_session, user_id=owner.id)
-    _provision_record(db_session, deployment, size_bytes=42 * MEGABYTE, measured_at=_utcnow())
+    _provision_record(db_session, deployment, size_bytes=42 * MEGABYTE)
 
     details = deployment_service.get_database_details(
         db_session, deployment_id=deployment.id, user_id=owner.id, viewer_id=owner.id
@@ -175,7 +186,7 @@ def test_never_measured_is_not_measured_at_zero(db_session):
     never = _deployment(db_session, user_id=owner.id)
     _provision_record(db_session, never)
     empty = _deployment(db_session, user_id=owner.id)
-    _provision_record(db_session, empty, size_bytes=0, measured_at=_utcnow())
+    _provision_record(db_session, empty, size_bytes=0)
 
     unmeasured = deployment_service.get_database_details(
         db_session, deployment_id=never.id, user_id=owner.id, viewer_id=owner.id
@@ -287,7 +298,7 @@ def _api_deployment(client, db_session, *, owner_email: str, enabled: bool = Tru
 def test_the_owner_reads_the_details_through_the_api(user_client, db_session):
     client, _admin = user_client
     owner_id, deployment = _api_deployment(client, db_session, owner_email=USER_EMAIL)
-    _provision_record(db_session, deployment, size_bytes=7 * MEGABYTE, measured_at=_utcnow())
+    _provision_record(db_session, deployment, size_bytes=7 * MEGABYTE)
 
     resp = client.get(f"/api/users/{owner_id}/deployments/{deployment.id}/database")
 
@@ -383,7 +394,7 @@ def _seed_for_cli(*, owner_email: str) -> tuple[int, object]:
         session.commit()
         session.refresh(owner)
         deployment = _deployment(session, user_id=owner.id)
-        _provision_record(session, deployment, size_bytes=3 * MEGABYTE, measured_at=_utcnow())
+        _provision_record(session, deployment, size_bytes=3 * MEGABYTE)
         return owner.id, deployment.id
 
 

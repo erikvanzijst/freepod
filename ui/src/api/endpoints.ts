@@ -1,6 +1,6 @@
 import { requestBlob, requestForm, requestJson, requestMultipart } from './client'
 import type { Feedback, FeedbackList, FeedbackState, FeedbackSubmission, FeedbackTopic, UnsubscribeState } from './types'
-import type { AccessEntry, AccessList, Bill, Billing, BillingOverview, Delegations, Deployment, DeploymentCreateResponse, DeploymentDatabase, GitConnection, GitHubConnectStart, GitHubInstallation, HostnameCheckResult, Product, ProductListing, ProductRelease, ProductTemplate, ProductVisibility, SftpCredentials, SshKey, Handle, TosAcceptance, UsageQuery, UsageReport, User, VarWrite } from './types'
+import type { AccessEntry, AccessList, Bill, Billing, BillingOverview, Delegations, Deployment, DeploymentCreateResponse, DeploymentDatabase, GitConnection, GitHubConnectStart, GitHubInstallation, HostnameCheckResult, Product, ProductListing, ProductRelease, ProductTemplate, ProductVisibility, SftpCredentials, SshKey, StorageLimits, Handle, TosAcceptance, UsageQuery, UsageReport, User, VarWrite } from './types'
 
 export function getMe() {
   return requestJson<User>('/me')
@@ -214,6 +214,14 @@ export function updateDeployment(
 /** Stop a ready deployment, keeping its data. Applied in the background. */
 export function stopDeployment(userId: number, deploymentId: string) {
   return requestJson<Deployment>(`/users/${userId}/deployments/${deploymentId}/stop`, { method: 'POST' })
+}
+
+/** Raise how much a deployment may store. Applied in the background. */
+export function setStorageLimits(userId: number, deploymentId: string, limits: StorageLimits) {
+  return requestJson<Deployment>(`/users/${userId}/deployments/${deploymentId}/storage-limits`, {
+    method: 'PATCH',
+    body: JSON.stringify(limits),
+  })
 }
 
 /** Start a deployment its owner stopped. Applied in the background. */

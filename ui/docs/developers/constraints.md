@@ -26,6 +26,6 @@ title: Constraints
 | Upload for a build | 200 MiB, compressed | [Builds](builds/index.md#limits) |
 | Build | 1 hour, 6 vCPU, 8 GiB memory | [Builds](builds/index.md#limits) |
 | Variables | 256 per deployment, 8 KiB each, 128 KiB total | [Variables and secrets](variables-and-secrets.md#rules-and-limits) |
-| PostgreSQL | 1000 MiB; 50 connections | [PostgreSQL](storage/postgresql.mdx) |
-| Object storage | 10 GiB, 1,000,000 objects; presigned URLs up to 7 days | [Object storage](storage/object-storage.mdx) |
+| PostgreSQL | 1 GiB, can be raised to 10 GiB; 50 connections | [PostgreSQL](storage/postgresql.mdx) |
+| Object storage | 10 GiB, can be raised to 100 GiB; 1,000,000 objects; presigned URLs up to 7 days | [Object storage](storage/object-storage.mdx) |
 | Logs | 14 days | [Logs and debugging](logs-and-debugging.md) |

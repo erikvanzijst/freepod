@@ -273,6 +273,29 @@ export interface Deployment {
   power: DeploymentPower
   /** What a token issued now would carry; empty when it does not act on its owner's behalf. */
   api_scopes: string[]
+  /** Each kind of storage that the app has, in the order disk, database, objects. */
+  storage?: DeploymentStorage[]
+}
+
+export type StorageKind = 'disk' | 'database' | 'objects'
+
+/** One kind of storage of an app; null for what was never measured. */
+export interface DeploymentStorage {
+  kind: StorageKind
+  used_bytes: number | null
+  limit_bytes: number
+  /** How full it is; a disk is full a little below its limit. */
+  percent: number | null
+  /** The highest limit that the owner can choose. */
+  max_bytes: number
+  measured_at: IsoDate | null
+}
+
+/** The limits to change; what is left out stays. */
+export interface StorageLimits {
+  disk_limit_bytes?: number
+  database_limit_bytes?: number
+  object_limit_bytes?: number
 }
 
 export type PowerState = 'running' | 'stopped'

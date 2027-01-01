@@ -1,7 +1,8 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import { ApiError } from '../../api/client'
 import { startDeployment, stopDeployment } from '../../api/endpoints'
 import type { Deployment } from '../../api/types'
+import { useDeploymentUpdated } from './useDeploymentUpdated'
 
 /** A refused stop or start, in the owner's words. */
 export function powerRefusal(error: unknown, action: 'stop' | 'start'): string {
@@ -17,13 +18,10 @@ export function powerRefusal(error: unknown, action: 'stop' | 'start'): string {
 /** Stop and start a deployment; the owner's listing follows the change, and
  * `onUpdated` lets another view (the admin dialog) follow it too. */
 export function useDeploymentPower(userId: number, deployment: Deployment, onUpdated?: (updated: Deployment) => void) {
-  const queryClient = useQueryClient()
+  const updateListing = useDeploymentUpdated(userId)
   const onSuccess = (updated: Deployment) => {
     onUpdated?.(updated)
-    queryClient.setQueryData<Deployment[]>(['deployments', userId], (items) =>
-      items?.map((item) => (item.id === updated.id ? updated : item)),
-    )
-    return queryClient.invalidateQueries({ queryKey: ['deployments'] })
+    return updateListing(updated)
   }
   const stop = useMutation({ mutationFn: () => stopDeployment(userId, deployment.id), onSuccess })
   const start = useMutation({ mutationFn: () => startDeployment(userId, deployment.id), onSuccess })

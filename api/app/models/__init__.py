@@ -185,6 +185,13 @@ from app.models.delegation import (  # noqa: F401,E402
     DeploymentDelegationORM,
 )
 
+from app.models.storage import (  # noqa: F401
+    DeploymentStorageORM,
+    StorageKind,
+    StorageLimitsUpdate,
+    StorageRead,
+)
+
 from app.models.billing import (  # noqa: F401
     AccountBilling,
     AuditAction,

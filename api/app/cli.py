@@ -63,7 +63,8 @@ from app.services.reconcile_constants import (
 from sqlalchemy import func
 from sqlmodel import Session, select
 
-from app.models import UserORM
+from app.models import StorageKind, UserORM
+from app.services import storage as storage_service
 
 # Honor CAELUS_LOG_LEVEL (INFO by default) rather than forcing DEBUG: the CLI is
 # an operator surface, and its command output should not be buried in library
@@ -1036,12 +1037,12 @@ def delete_deployment(user_id: int, deployment_id: UUID) -> None:
         _echo_yaml_entity(deployment)
 
 
-def _power_command(change, *, user_id: int, deployment_id: UUID) -> None:
+def _change_command(change, **kwargs) -> None:
+    """Change a deployment as the platform, and print it."""
     with session_scope() as session:
         _require_cli_user(session)
         try:
-            # No actor: a change made through `caelus` is a platform action.
-            deployment = change(session, user_id=user_id, deployment_id=deployment_id, actor_user_id=None)
+            deployment = change(session, **kwargs)
         except CodedException as e:
             logger.warning("CLI command failed with domain error: %s", e)
             typer.echo(f"Error ({e.code}): {e}", err=True)
@@ -1049,6 +1050,36 @@ def _power_command(change, *, user_id: int, deployment_id: UUID) -> None:
         except CaelusException as e:
             _exit_for_domain_error(e)
         _echo_yaml_entity(deployment)
+
+
+def _power_command(change, *, user_id: int, deployment_id: UUID) -> None:
+    # No actor: a change made through `caelus` is a platform action.
+    _change_command(change, user_id=user_id, deployment_id=deployment_id, actor_user_id=None)
+
+
+@app.command("set-storage-limits")
+def set_storage_limits(
+    *,
+    user_id: int = typer.Option(..., "--user-id"),
+    deployment_id: UUID = typer.Option(..., "--deployment-id"),
+    disk_gb: int | None = typer.Option(None, "--disk-gb", min=1, help="GiB."),
+    database_gb: int | None = typer.Option(None, "--database-gb", min=1, help="GiB."),
+    objects_gb: int | None = typer.Option(None, "--objects-gb", min=1, help="GiB."),
+) -> None:
+    """Raise how much an app may store, without restarting it. May go beyond
+    the highest limit that its owner can choose."""
+    sizes = {
+        StorageKind.DISK: disk_gb,
+        StorageKind.DATABASE: database_gb,
+        StorageKind.OBJECTS: objects_gb,
+    }
+    _change_command(
+        storage_service.set_storage_limits,
+        user_id=user_id,
+        deployment_id=deployment_id,
+        actor=None,
+        limits={kind: size * 1024**3 for kind, size in sizes.items() if size is not None},
+    )
 
 
 @app.command("stop-deployment")
@@ -1207,7 +1238,7 @@ def db_worker(
         None, "--interval-seconds", help="Seconds between quota sweeps"
     ),
 ) -> None:
-    """Run the database housekeeping worker: measure and apply quota state.
+    """Run the housekeeping worker: measure what apps store, and apply quota state.
 
     Deliberately does not verify the var keyring, unlike `worker`: every tick
     connects as the platform's database admin and none of them decrypts a

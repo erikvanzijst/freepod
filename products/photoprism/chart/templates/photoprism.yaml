@@ -203,13 +203,6 @@ spec:
             {{- include "photoprism.databaseEnv" . | nindent 12 }}
             - name: PHOTOPRISM_WORKERS
               value: {{ .Values.workers | quote }}
-            {{- with .Values.caelus.plan.storageBytes }}
-            # The plan's allowance, enforced by the application as well as by
-            # the volume: PhotoPrism counts indexed files and refuses more,
-            # which is a message to the user rather than a full filesystem.
-            - name: PHOTOPRISM_FILES_QUOTA
-              value: {{ max 1 (div . 1000000000) | quote }}
-            {{- end }}
             {{- range $key, $value := .Values.extraEnv }}
             - name: {{ $key }}
               value: {{ $value | quote }}

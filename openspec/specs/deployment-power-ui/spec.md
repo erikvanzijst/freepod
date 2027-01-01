@@ -38,7 +38,7 @@ Maintenance, Stopping and Starting SHALL show progress. Maintenance SHALL say th
 
 ### Requirement: A running app can be stopped from its row
 
-A `ready` deployment whose desired power is `running` SHALL offer a **Stop** action. Stop SHALL ask for confirmation, explaining that the app stops running, that its data is kept, and that visitors see a "stopped" page until it is started again. Confirming SHALL request the stop.
+A `ready` deployment whose desired power is `running` SHALL offer a **Stop** action. Stop SHALL ask for confirmation, explaining that the app stops running, that its data is kept, that its storage still counts toward what the app costs, and that visitors see a "stopped" page until it is started again. Confirming SHALL request the stop.
 
 #### Scenario: Stopping an app
 
