@@ -49,6 +49,28 @@ resource "kubernetes_deployment" "ui" {
               memory = "16Mi"
             }
           }
+
+          # Holds the old pod in service until nginx answers, which takes one
+          # good response.
+          readiness_probe {
+            http_get {
+              path = "/"
+              port = "http"
+            }
+            period_seconds    = 1
+            timeout_seconds   = 1
+            success_threshold = 1
+            failure_threshold = 3
+          }
+
+          # Keeps a stopping pod serving while Traefik drops it from its endpoints.
+          lifecycle {
+            pre_stop {
+              exec {
+                command = ["sleep", "5"]
+              }
+            }
+          }
         }
       }
     }
