@@ -338,6 +338,25 @@ Mark the bucket's side with `:` (`:` alone is the root). Copies overwrite
 without asking, and `rm` cannot be undone, so confirm with the user before
 deleting or overwriting anything the app wrote.
 
+### The bucket's storage limit
+
+The bucket may hold 10 GiB to start with, and at most 1,000,000 objects.
+`freepod bucket status` shows how much of both is in use. The account owner can
+raise the size to 100 GiB on the dashboard, with **Change limits** in the app's
+details; there is no command for it. A higher limit costs nothing by itself,
+applies without a restart, and can't be lowered afterwards. The number of objects
+is fixed.
+
+A full bucket refuses uploads. Reading, listing and deleting keep working, and
+deleting objects makes room right away. The account owner gets an email at 80%,
+and again when the bucket is full.
+
+> **A full bucket looks like wrong credentials.** The upload fails with a 403
+> `AccessDenied`, and only the message tells them apart: `Bucket size quota is
+> reached`, or `Object quota is reached` for the number of objects. Log the
+> message, not just the code, and read it before touching any keys. A presigned
+> upload gets the same 403 in the browser, where your app never sees it.
+
 ## Signing users in: "Sign in with Freepod"
 
 An app that needs to know **who** is calling does not have to build signup,
@@ -766,6 +785,7 @@ not one you can lift — which release is live, and what has not been rolled out
 | Deploy succeeds, requests hang or 502 | App is not listening where the platform expects | `freepod log` — then bind `0.0.0.0:$PORT`, not a hardcoded port and not `127.0.0.1`                                                                                       |
 | Deploy succeeds, one endpoint 500s    | A runtime fault                                 | `freepod log -f`, then exercise the failing request                                                                                                                       |
 | Writes 500 but reads work             | The database is at 100% of its storage limit    | `freepod log` shows `read-only transaction`; the exit is a higher limit, which the account owner sets on the dashboard, not a delete — see The database                   |
+| Uploads fail with `AccessDenied`      | The bucket is at 100% of its storage limit      | If the message says `quota is reached`, the keys are fine: delete objects, or have the account owner raise the limit on the dashboard — see Object storage                |
 | Every request 500s on a database call | Connections refused, or credentials not read    | `freepod log` — `bouncer config error` means the role cannot log in; `password authentication failed` means the app is not using `DATABASE_URL` from the environment      |
 | Logs are clean but behavior is wrong  | What shipped may not be what you think          | `freepod shell ls -la /app` and `freepod shell env` — read the running container instead of theorizing about it                                                           |
 
