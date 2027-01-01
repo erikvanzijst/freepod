@@ -8,6 +8,8 @@ from typing import Annotated
 from pydantic import ByteSize, NonNegativeInt, PositiveInt, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+from app.storage_kind import StorageKind
+
 
 class CaelusSettings(BaseSettings):
     # A dotenv file may name a setting this version doesn't have, just as the
@@ -180,11 +182,17 @@ class CaelusSettings(BaseSettings):
     s3_presigned_url_expiry_seconds: int = 900
 
     # ── Storage limits ────────────────────────────────────────────────────
-    # The disk default is recorded on a deployment when it is created. The other
-    # two apply for as long as the deployment has no limit of its own.
+    # What a new app gets, and the highest limit that its owner can choose. The free
+    # limits replace both for accounts without a payment method, where they are set.
     default_disk_limit_bytes: PositiveInt = 10 * 1024**3
-    default_database_limit_bytes: PositiveInt = 1000 * 1024**2
+    default_database_limit_bytes: PositiveInt = 1024**3
     default_object_limit_bytes: PositiveInt = 10 * 1024**3
+    max_disk_limit_bytes: PositiveInt = 250 * 1024**3
+    max_database_limit_bytes: PositiveInt = 10 * 1024**3
+    max_object_limit_bytes: PositiveInt = 100 * 1024**3
+    free_disk_limit_bytes: PositiveInt | None = None
+    free_database_limit_bytes: PositiveInt | None = None
+    free_object_limit_bytes: PositiveInt | None = None
 
     # ── Per-deployment object storage ─────────────────────────────────────
     # The API provisions a private bucket and access key for every deployment
@@ -443,6 +451,23 @@ class CaelusSettings(BaseSettings):
                 f"storage_class {self.storage_class!r} is not in storage_classes {self.storage_classes}"
             )
         return self
+
+    @model_validator(mode="after")
+    def _limits_are_within_the_maximum(self) -> CaelusSettings:
+        for kind in StorageKind:
+            for name in (f"default_{kind.limit_field}", f"free_{kind.limit_field}"):
+                if (getattr(self, name) or 0) > self.max_limit(kind):
+                    raise ValueError(f"{name} is above max_{kind.limit_field}")
+        return self
+
+    def default_limit(self, kind: StorageKind) -> int:
+        return getattr(self, f"default_{kind.limit_field}")
+
+    def max_limit(self, kind: StorageKind) -> int:
+        return getattr(self, f"max_{kind.limit_field}")
+
+    def free_limit(self, kind: StorageKind) -> int | None:
+        return getattr(self, f"free_{kind.limit_field}")
 
     @field_validator("billing_start")
     @classmethod

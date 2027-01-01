@@ -28,6 +28,7 @@ from sqlalchemy import (
 )
 
 from app.config import get_settings, get_static_url_base
+from app.models.storage import StorageRead
 from app.services.reconcile_constants import (
     DEPLOYMENT_STATUS_DELETED,
     DEPLOYMENT_STATUS_PROVISIONING,
@@ -329,6 +330,9 @@ class ProductORM(ProductBase, table=True):
     )
     # Shown to people, never used for a bill. Written only by the catalog reconciler.
     typical_cost_cents: Optional[int] = Field(default=None, nullable=True)
+    # The claim that an app's disk limit is for, with `{release}` for the release's
+    # name. Null when its apps have no disk. Written only by the catalog reconciler.
+    disk_claim: Optional[str] = Field(default=None, sa_column=Column(Text(), nullable=True))
     template: "ProductTemplateVersionORM" = Relationship(
         back_populates="products",
         sa_relationship_kwargs={"foreign_keys": "ProductORM.template_id", "lazy": "joined"},
@@ -964,6 +968,8 @@ class DeploymentRead(DeploymentBase):
     # `None` when no release is serving yet.
     auth: Optional[DeploymentAuthRead] = None
     power: DeploymentPowerRead
+    # Each kind of storage that the app has, in the order disk, database, objects.
+    storage: list[StorageRead] = Field(default_factory=list)
     # What a token issued now would carry: the desired template's grant.
     api_scopes: list[str] = Field(default_factory=list)
 

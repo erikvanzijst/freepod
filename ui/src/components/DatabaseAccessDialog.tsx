@@ -16,6 +16,8 @@ interface DatabaseAccessDialogProps {
   userId: number
   deploymentId: string
   hostname: string | null | undefined
+  /** Opens the dialog for storage limits; absent when this limit can't be raised now. */
+  onRaiseLimit?: () => void
   onClose: () => void
 }
 
@@ -29,6 +31,7 @@ export function DatabaseAccessDialog({
   userId,
   deploymentId,
   hostname,
+  onRaiseLimit,
   onClose,
 }: DatabaseAccessDialogProps) {
   const { data: database } = useDatabaseDetails(userId, deploymentId)
@@ -53,7 +56,7 @@ export function DatabaseAccessDialog({
         </Stack>
       </DialogTitle>
       <DialogContent>
-        {database && <DatabaseFields database={database} />}
+        {database && <DatabaseFields database={database} onRaiseLimit={onRaiseLimit} />}
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Done</Button>

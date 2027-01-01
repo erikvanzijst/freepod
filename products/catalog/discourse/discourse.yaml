@@ -17,6 +17,7 @@ product:
   icon: icon.png
   license: GPL-2.0
   typical_cost_cents: 600
+  disk_claim: shared
   features:
   - icon: forum
     title: Categories and tags

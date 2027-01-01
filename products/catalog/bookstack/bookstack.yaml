@@ -16,6 +16,7 @@ product:
   replaces: Confluence · SharePoint
   icon: icon.png
   license: MIT
+  disk_claim: uploads
   features:
   - icon: library
     title: Shelves, books & pages

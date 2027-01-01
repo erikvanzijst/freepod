@@ -146,12 +146,12 @@ Three role-level settings are applied and re-applied on every deploy:
 `temp_file_limit = 64MB`. The first two you can override per session; the third
 you cannot.
 
-### The size allowance, and what happens when you hit it
+### The storage limit, and what happens when you hit it
 
-The deployment's database limit bounds the database. At 80% and 90% the owner is
-mailed; at 100% the database goes **read-only** — reads keep working, writes are
-refused; at 150% the role stops being able to log in at all. Falling back under
-the allowance reverses each step on the next sweep.
+The deployment's database limit bounds the database. At 80% the owner is mailed;
+at 100% they are mailed again and the database goes **read-only** — reads keep
+working, writes are refused; at 150% the role stops being able to log in at all.
+Falling back under the limit, or raising it on the dashboard, reverses each step.
 
 ### Backups
 

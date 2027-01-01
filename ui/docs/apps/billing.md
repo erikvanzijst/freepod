@@ -28,5 +28,5 @@ Applications you deploy with the `freepod` command-line client are on the same b
 
 **Account → [Usage](app:/settings/usage)** shows the CPU, memory, databases, object storage and disk your apps and deployments used, and its cost, per app or per resource. Usage is measured hourly. Amounts exclude VAT, and the free allowance and credit are not taken off.
 
-- **Disk** is what an app's volumes hold: the bytes stored on them, not the size of the volume.
+- **Disk** is what an app's volumes hold: the bytes stored on them, not the size of the volume. Raising an app's [storage limit](your-data.md#storage) costs nothing by itself.
 - A stopped app uses no CPU or memory, but its disk, databases and object storage still count, because they are still stored.

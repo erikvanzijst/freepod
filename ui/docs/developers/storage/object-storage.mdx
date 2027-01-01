@@ -173,12 +173,12 @@ curl -T data.csv "$(freepod bucket link --put :incoming/data.csv)"
 - User metadata (`x-amz-meta-*`) is stored and returned, but keys are returned with an initial capital: `owner` is returned as `Owner`.
 - Aborted, partial upload artifacts are automatically deleted after 1 day.
 
-## Size allowance
+## Storage limit
 
-The bucket has a cap on its total size and one on its number of objects. Writes beyond them are refused.
+The bucket may hold 10 GiB to start with, and at most 1,000,000 objects. Writes beyond either are refused. The account owner can raise the size to 100 GiB on the dashboard. See [Storage limits](index.md#storage-limits).
 
 ```bash
 freepod bucket status
 ```
 
-shows the current size and object count against those caps.
+shows the current size and object count against those limits.

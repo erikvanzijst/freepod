@@ -98,6 +98,7 @@ class CreditORM(SQLModel, table=True):
 
 class AuditAction(StrEnum):
     CREDIT_GRANTED = "credit.granted"
+    STORAGE_LIMITS_CHANGED = "storage.limits_changed"
 
 
 class AuditLogORM(SQLModel, table=True):

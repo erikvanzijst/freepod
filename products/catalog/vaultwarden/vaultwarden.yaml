@@ -15,6 +15,7 @@ product:
   icon: icon.png
   license: AGPL-3.0
   typical_cost_cents: 100
+  disk_claim: "{release}-data"
   features:
   - icon: apps
     title: Bitwarden apps

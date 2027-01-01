@@ -15,10 +15,13 @@ import VerifiedUserOutlined from '@mui/icons-material/VerifiedUserOutlined'
 import { fg, line } from '../landing/landingTokens'
 import AppIcon from '../apppage/AppIcon'
 import { CopyButton } from '../CopyButton'
-import { deploymentView, toneColor } from './deploymentView'
+import { deploymentView, powerPhase, toneColor } from './deploymentView'
 import { ProblemNotice, StatusLine, OpenButton, type DeploymentCardProps } from './DeploymentParts'
 import { useDeploymentAccess } from './useDeploymentAccess'
 import { AccessDialog } from '../access/AccessDialog'
+import { StorageGauges } from './storage/StorageGauges'
+import { StorageLimitsDialog } from './storage/StorageLimitsDialog'
+import { storageNotice } from './storage/storageView'
 import { StopAppDialog } from './StopAppDialog'
 import { useDeploymentPower } from './useDeploymentPower'
 import { useAppCost } from '../billing/useAppCost'
@@ -27,9 +30,12 @@ import { formatCents } from '../../utils/money'
 /** A deployment as a row like the catalog's; it expands in place to everything else about the app. */
 export function DeploymentRow({ deployment, userId, deletePending, onEdit, onDelete }: DeploymentCardProps) {
   const view = deploymentView(deployment)
-  const [open, setOpen] = useState(Boolean(view.problem))
+  const storage = storageNotice(deployment)
+  const [open, setOpen] = useState(Boolean(view.problem || storage))
   const [accessOpen, setAccessOpen] = useState(false)
-  const access = useDeploymentAccess(userId, deployment, open)
+  const [changingLimits, setChangingLimits] = useState(false)
+  const changeLimits = () => setChangingLimits(true)
+  const access = useDeploymentAccess(userId, deployment, open, changeLimits)
   const power = useDeploymentPower(userId, deployment)
   const [confirmStop, setConfirmStop] = useState(false)
 
@@ -61,6 +67,9 @@ export function DeploymentRow({ deployment, userId, deletePending, onEdit, onDel
             >
               <Typography noWrap sx={{ fontWeight: 600, fontSize: 17 }}>{view.appName}</Typography>
               <StatusLine view={view} size={13.5} />
+              {storage && (
+                <Typography noWrap sx={{ fontSize: 13.5, fontWeight: 500, color: toneColor[storage.tone] }}>{storage.label}</Typography>
+              )}
               {view.listed && view.signIn && (
                 <Stack direction="row" alignItems="center" spacing={0.5} sx={{ color: fg.faint }} data-testid="sign-in-summary">
                   <LockOutlined sx={{ fontSize: 14 }} />
@@ -114,6 +123,14 @@ export function DeploymentRow({ deployment, userId, deletePending, onEdit, onDel
             )}
           </Box>
 
+          <StorageGauges
+            appName={view.appName}
+            storage={deployment.storage ?? []}
+            running={deployment.status === 'ready' && powerPhase(deployment) === 'running'}
+            canEdit={view.canEdit}
+            onChangeLimits={changeLimits}
+          />
+
           <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
             {view.canEdit && (
               <Button variant="outlined" size="small" startIcon={<TuneRounded />} onClick={() => onEdit(deployment)}>Settings</Button>
@@ -151,6 +168,7 @@ export function DeploymentRow({ deployment, userId, deletePending, onEdit, onDel
         </Stack>
       </Collapse>
       {access.dialogs}
+      {changingLimits && <StorageLimitsDialog deployment={deployment} onClose={() => setChangingLimits(false)} />}
       {confirmStop && (
         <StopAppDialog
           appName={view.appName}

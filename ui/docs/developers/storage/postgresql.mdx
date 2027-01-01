@@ -105,17 +105,17 @@ COMMIT;
 
 There is no release phase. Run migrations in the start command, before the server starts. See [Runtime contract: Processes](../runtime.mdx#processes).
 
-## Size allowance
+## Storage limit
 
-The database may use 1000 MiB.
+The database may use 1 GiB to start with. The account owner can raise this to 10 GiB on the dashboard. See [Storage limits](index.md#storage-limits).
 
 | Usage | Effect |
 | --- | --- |
-| 80 %, 90 % | The account owner receives an email |
-| 100 % | The database becomes read-only; writes fail with `cannot execute INSERT in a read-only transaction` |
+| 80 % | The account owner receives an email |
+| 100 % | The account owner receives an email, and the database becomes read-only; writes fail with `cannot execute INSERT in a read-only transaction` |
 | 150 % | Connections are refused |
 
-Usage is measured every minute. When usage falls below a threshold, its restriction is lifted at the next measurement.
+Usage is measured every minute. When usage falls below a threshold, its restriction is lifted at the next measurement. Raising the limit lifts it as well.
 
 Deleting rows does not reduce the database size; `VACUUM FULL` on the affected tables does. While the database is read-only, both are refused unless the transaction is explicitly read-write:
 

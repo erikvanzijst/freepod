@@ -15,6 +15,7 @@ product:
   icon: icon.png
   license: MIT
   typical_cost_cents: 300
+  disk_claim: "{release}-mattermost-data"
   features:
   - icon: forum
     title: Channels & threads

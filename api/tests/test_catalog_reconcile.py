@@ -604,6 +604,16 @@ def test_typical_cost_follows_the_catalog(db_session, catalog_dir, static_dir):
         assert len(templates(db_session, product.id)) == 1
 
 
+def test_the_disk_claim_follows_the_catalog_without_a_new_template(db_session, catalog_dir, static_dir):
+    for claim in (None, "library", "{release}-data", None):
+        fields = {} if claim is None else {"disk_claim": claim}
+        write_document(catalog_dir, with_product(**fields))
+        reconcile(db_session, catalog_dir)
+        product = products(db_session)[0]
+        assert product.disk_claim == claim
+        assert len(templates(db_session, product.id)) == 1
+
+
 def test_the_allowance_is_left_alone(db_session, catalog_dir, static_dir):
     write_document(catalog_dir, with_product())
     reconcile(db_session, catalog_dir)

@@ -145,3 +145,11 @@ Each deployment's row SHALL show its cost this month so far, excluding VAT, both
 #### Scenario: Costs unavailable
 - **WHEN** loading the costs fails
 - **THEN** the rows show no cost, and can still be opened, expanded and changed
+
+### Requirement: A row with nearly full storage starts expanded
+The row of an app whose storage is nearly full or full SHALL start expanded, like the row of
+an app with a problem.
+
+#### Scenario: A disk that is nearly full
+- **WHEN** the dashboard lists an app whose disk is 81% full
+- **THEN** its row starts expanded

@@ -96,4 +96,4 @@ The deployment side is marked with a leading `:`. A relative remote path is rela
 | Requests fail, logs look normal | `freepod log --http` shows whether requests reach the application and what status they get; `freepod releases`: a failed release leaves the previous one running |
 | Configuration seems wrong | `freepod shell env` shows the environment the application receives |
 | Files seem missing | `freepod shell ls -la` shows what the image contains; see [Builds: What is uploaded](builds/index.md#what-is-uploaded) |
-| Database errors | [PostgreSQL](storage/postgresql.mdx): read-only at 100 % of the allowance, connections refused at 150 % |
+| Database errors | [PostgreSQL](storage/postgresql.mdx): read-only at 100 % of the storage limit, connections refused at 150 % |

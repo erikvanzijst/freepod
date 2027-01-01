@@ -8,13 +8,13 @@ import pytest
 from pydantic import ValidationError
 
 from app.config import CaelusSettings, get_settings
-from app.models import DeploymentORM
+from app.models import DeploymentORM, ProductORM
 from tests.conftest import auth_header, create_user
 
 EMAIL = "limits@example.com"
 
 
-def _create(client, system_values: dict, **payload):
+def _create(client, db_session, system_values: dict, *, claim: str | None = None, **payload):
     user_id = create_user(client, EMAIL)["id"]
     product_id = client.post("/api/products", json={"name": "app", "description": "d"}).json()["id"]
     template_id = client.post(
@@ -26,6 +26,8 @@ def _create(client, system_values: dict, **payload):
         },
     ).json()["id"]
     client.put(f"/api/products/{product_id}", json={"template_id": template_id})
+    db_session.get(ProductORM, product_id).disk_claim = claim
+    db_session.commit()
     return client.post(
         f"/api/users/{user_id}/deployments",
         json={"desired_template_id": template_id, **payload},
@@ -48,19 +50,38 @@ def disk_default(monkeypatch):
     get_settings.cache_clear()
 
 
+GIB = 1024**3
+DEVELOPER = {"objectStorage": {"enabled": True}, "relationalStorage": {"enabled": True}}
+
+
 def test_creating_records_the_default_disk_limit(client, db_session, disk_default):
-    """Recorded rather than resolved later: a volume cannot shrink with the default."""
-    assert _limits(db_session, _create(client, {})) == (disk_default, None, None)
+    """Recorded rather than resolved later, so that changing a default changes no app."""
+    assert _limits(db_session, _create(client, db_session, {}, claim="library")) == (disk_default, None, None)
 
 
-def test_an_app_with_object_storage_gets_no_disk_limit(client, db_session):
-    resp = _create(client, {"objectStorage": {"enabled": True}, "relationalStorage": {"enabled": True}})
-    assert _limits(db_session, resp) == (None, None, None)
+def test_an_app_without_a_claim_has_no_disk_limit(client, db_session):
+    assert _limits(db_session, _create(client, db_session, {})) == (None, None, None)
+
+
+def test_an_app_with_a_database_and_a_bucket_records_both(client, db_session):
+    assert _limits(db_session, _create(client, db_session, DEVELOPER)) == (None, GIB, 10 * GIB)
+
+
+def test_an_account_without_a_payment_method_gets_the_free_limits(client, db_session, monkeypatch):
+    for name, size in (("DISK", 5 * GIB), ("DATABASE", GIB // 4), ("OBJECT", GIB)):
+        monkeypatch.setenv(f"CAELUS_FREE_{name}_LIMIT_BYTES", str(size))
+    get_settings.cache_clear()
+    try:
+        resp = _create(client, db_session, DEVELOPER, claim="library")
+        assert _limits(db_session, resp) == (5 * GIB, GIB // 4, GIB)
+    finally:
+        monkeypatch.undo()
+        get_settings.cache_clear()
 
 
 @pytest.mark.parametrize("field", ["disk_limit_bytes", "plan_template_id"])
-def test_a_create_cannot_name_a_limit_or_a_plan(client, field):
-    assert _create(client, {}, **{field: 1}).status_code == 422
+def test_a_create_cannot_name_a_limit_or_a_plan(client, db_session, field):
+    assert _create(client, db_session, {}, **{field: 1}).status_code == 422
 
 
 @pytest.mark.parametrize("kind", ["disk", "database", "object"])

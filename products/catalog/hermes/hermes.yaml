@@ -15,6 +15,7 @@ product:
   icon: icon.png
   license: MIT
   typical_cost_cents: 400
+  disk_claim: data
   features:
   - icon: chat
     title: Chat anywhere

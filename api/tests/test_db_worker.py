@@ -149,7 +149,7 @@ def sent(test_database):
             return list(
                 other.exec(
                     select(NotificationORM)
-                    .where(NotificationORM.kind == "database.quota")
+                    .where(NotificationORM.kind.startswith("storage."))
                     .order_by(NotificationORM.created_at)
                 ).all()
             )
@@ -157,72 +157,27 @@ def sent(test_database):
     return read
 
 
-def test_a_deployment_hovering_above_a_threshold_is_notified_once(
-    session, tenant_db, settings, sent
-):
+def test_each_level_is_emailed_once(session, tenant_db, settings, sent):
     deployment = _deployment(session)
     credentials = rs.ensure_database(session, deployment, tenant_db=tenant_db, settings=settings)
     allowance = rs.resolve_quota_bytes(deployment)
+    subjects = []
     original = tenant_db.database_size_bytes
     try:
-        for percent in (85, 87, 82):
+        for percent in (85, 95, 82, 101, 160, 10, 85):
             _sized(tenant_db, {credentials.database: percent}, allowance)
             db_worker.quota_tick(session, tenant_db=tenant_db, settings=settings)
-        assert len(sent()) == 1
-        assert "80% full" in sent()[0].subject
-        assert sent()[0].recipient_user_id == deployment.user_id
-
-        # Crossing the next rung is news again.
-        _sized(tenant_db, {credentials.database: 95}, allowance)
-        db_worker.quota_tick(session, tenant_db=tenant_db, settings=settings)
-        assert len(sent()) == 2
-        assert "90% full" in sent()[1].subject
-
-        # At the allowance the message says what changed for the application.
-        _sized(tenant_db, {credentials.database: 101}, allowance)
-        db_worker.quota_tick(session, tenant_db=tenant_db, settings=settings)
-        assert len(sent()) == 3
-        assert "read-only" in sent()[2].subject
-        assert "read-only" in sent()[2].body
-
-        # And 150% is deliberately silent: the tenant has been told twice.
-        _sized(tenant_db, {credentials.database: 160}, allowance)
-        db_worker.quota_tick(session, tenant_db=tenant_db, settings=settings)
-        assert len(sent()) == 3
-        assert rs.get_record(session, deployment).quota_state == rs.QUOTA_BLOCKED
+            subjects.append(len(sent()))
     finally:
         tenant_db.database_size_bytes = original  # type: ignore[method-assign]
 
-
-def test_falling_back_to_ok_re_arms_the_ladder(session, tenant_db, settings, sent):
-    deployment = _deployment(session)
-    credentials = rs.ensure_database(session, deployment, tenant_db=tenant_db, settings=settings)
-    allowance = rs.resolve_quota_bytes(deployment)
-    original = tenant_db.database_size_bytes
-    try:
-        for percent in (85, 10, 85):
-            _sized(tenant_db, {credentials.database: percent}, allowance)
-            db_worker.quota_tick(session, tenant_db=tenant_db, settings=settings)
-    finally:
-        tenant_db.database_size_bytes = original  # type: ignore[method-assign]
-
-    assert len(sent()) == 2
-
-
-def test_the_marker_commits_with_its_notice(session, tenant_db, settings, sent):
-    """The marker says a notice was queued; delivery is the notifier's."""
-    deployment = _deployment(session)
-    credentials = rs.ensure_database(session, deployment, tenant_db=tenant_db, settings=settings)
-    allowance = rs.resolve_quota_bytes(deployment)
-    original = tenant_db.database_size_bytes
-    try:
-        _sized(tenant_db, {credentials.database: 85}, allowance)
-        db_worker.quota_tick(session, tenant_db=tenant_db, settings=settings)
-    finally:
-        tenant_db.database_size_bytes = original  # type: ignore[method-assign]
-
-    assert rs.get_record(session, deployment).warned_threshold == 80
-    assert [n.state for n in sent()] == ["pending"]
+    assert subjects == [1, 1, 1, 2, 2, 2, 3]
+    assert [n.kind for n in sent()] == [
+        "storage.limit_warning", "storage.limit_reached", "storage.limit_warning",
+    ]
+    assert sent()[0].subject.endswith(": database is 85% full")
+    assert sent()[0].recipient_user_id == deployment.user_id
+    assert [n.state for n in sent()] == ["pending"] * 3
 
 
 def test_a_reconcile_evaluation_sends_nothing(session, tenant_db, settings, sent):
@@ -396,10 +351,11 @@ def test_every_tick_runs_on_the_first_pass(monkeypatch, settings):
     monkeypatch.setattr(db_worker, "quota_tick", record("quota"))
     monkeypatch.setattr(db_worker, "purge_tick", record("purge"))
     monkeypatch.setattr(db_worker, "orphan_tick", record("orphan"))
+    monkeypatch.setattr(db_worker, "storage_tick", record("storage"))
 
     db_worker.run_db_worker(settings=settings, tenant_db=object(), max_passes=1)
 
-    assert ran == ["quota", "purge", "orphan"]
+    assert ran == ["quota", "storage", "purge", "orphan"]
 
 
 def test_the_worker_starts_without_a_keyring(cli_runner, monkeypatch, settings):

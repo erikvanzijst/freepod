@@ -31,6 +31,8 @@ from app.models import (
     DeploymentBucketRead,
     DeploymentDatabaseRead,
     SftpCredentialsRead,
+    StorageKind,
+    StorageLimitsUpdate,
     HandleClaim,
     HandleRead,
     TosAcceptanceCreate,
@@ -43,6 +45,7 @@ from app.services import http_logs
 from app.services import log_stream
 from app.services import deployments as deployment_service, users as user_service
 from app.services import power as power_service
+from app.services import storage as storage_service
 from app.services.loki import LokiException, LokiQueryClient
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -870,6 +873,58 @@ def start_deployment_endpoint(
     """
     return power_service.start_deployment(
         session, user_id=user_id, deployment_id=deployment_id, actor_user_id=current_user.id
+    )
+
+
+@router.patch(
+    "/{user_id}/deployments/{deployment_id}/storage-limits",
+    dependencies=[Depends(require_in_selection)],
+    openapi_extra=requires(DEPLOYMENTS_WRITE),
+    response_model=DeploymentRead,
+    summary="Change a deployment's storage limits",
+    response_description="The deployment, with its new limits.",
+    responses={
+        403: {"description": "Caller may only change their own deployments."},
+        404: {"description": "No such deployment exists for this user."},
+        409: {
+            "description": "The deployment is neither `ready` nor failed (code "
+            "`deployment_not_ready`), is under maintenance (code `under_maintenance`), or an "
+            "operation is already in progress for it."
+        },
+        422: {
+            "description": "A limit isn't possible: code `no_such_storage`, `limit_too_low` "
+            "or `limit_too_high`. Nothing changes."
+        },
+    },
+)
+def set_storage_limits_endpoint(
+    limits: StorageLimitsUpdate,
+    request: Request,
+    user_id: int = Path(..., description="ID of the user that owns the deployment."),
+    deployment_id: UUID = Path(..., description="UUID of the deployment."),
+    current_user: UserORM = Depends(require_self),
+    session: Session = Depends(get_session),
+) -> DeploymentRead:
+    """Change how much a deployment may store. Only the limits in the request change.
+
+    ## Authorization
+    You may only change your own deployments. Other requests receive `403 Forbidden`.
+    Administrators may go beyond the highest limit.
+
+    ## Behavior
+    The limits are applied in the background, without a restart. A limit can't be
+    lowered. `storage` in the response has each limit and the highest one that the owner
+    can choose. For a deployment that failed, this also tries its last change again, as a
+    new release. Limits that are already set change nothing.
+    """
+    requested = {kind: getattr(limits, kind.limit_field) for kind in StorageKind}
+    return storage_service.set_storage_limits(
+        session,
+        user_id=user_id,
+        deployment_id=deployment_id,
+        actor=current_user,
+        as_admin=acts_as_admin(request, current_user),
+        limits={kind: limit for kind, limit in requested.items() if limit is not None},
     )
 
 

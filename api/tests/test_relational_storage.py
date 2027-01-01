@@ -7,7 +7,6 @@ pass several of these for reasons production does not have.
 
 from __future__ import annotations
 
-from types import SimpleNamespace
 from uuid import uuid4
 
 import psycopg
@@ -18,9 +17,11 @@ from sqlmodel import Session, select
 from app.config import CaelusSettings
 from app.models import (
     DeploymentDatabaseORM,
+    DeploymentStorageORM,
     NotificationORM,
     ProductORM,
     ProductTemplateVersionORM,
+    StorageKind,
     UserORM,
 )
 from app.models.core import _utcnow
@@ -169,7 +170,7 @@ def test_the_allowance_is_the_deployments_limit_or_the_platform_default(session,
     assert rs.resolve_quota_bytes(_deployment(session), settings) == 100 * MEGABYTE
     # Never an unlimited database.
     unlimited = _deployment(session, database_bytes=None)
-    assert rs.resolve_quota_bytes(unlimited, settings) == 1000 * MEGABYTE
+    assert rs.resolve_quota_bytes(unlimited, settings) == 1024 * MEGABYTE
 
 
 def test_an_unreachable_cluster_fails_closed(session, settings):
@@ -508,89 +509,55 @@ def test_a_reconcile_does_not_grant_an_over_quota_tenant_a_write_window(
     assert rs.get_record(session, deployment).quota_state == rs.QUOTA_READONLY
 
 
-def _quota_notices(session) -> list[NotificationORM]:
+def _stored(session, deployment) -> DeploymentStorageORM:
     session.expire_all()
-    return list(session.exec(select(NotificationORM).where(NotificationORM.kind == "database.quota")).all())
+    return session.get(DeploymentStorageORM, (deployment.id, StorageKind.DATABASE))
 
 
-def test_measurements_and_thresholds_are_recorded(session, tenant_db, settings):
+def test_measurements_and_emails_are_recorded(session, tenant_db, settings):
     deployment = _deployment(session)
     rs.ensure_database(session, deployment, tenant_db=tenant_db, settings=settings)
 
-    _evaluate_at(session, deployment, tenant_db, settings, percent=85)
-    record = rs.get_record(session, deployment)
-    assert record.size_bytes == int(rs.resolve_quota_bytes(deployment) * 0.85)
-    assert record.measured_at is not None
-    assert record.warned_threshold == 80
-
-    # Still above 80 but not yet 90: the threshold marker does not move, which
-    # is what stops a hovering deployment being mailed on every sweep.
-    _evaluate_at(session, deployment, tenant_db, settings, percent=87)
-    assert rs.get_record(session, deployment).warned_threshold == 80
-
-    _evaluate_at(session, deployment, tenant_db, settings, percent=92)
-    assert rs.get_record(session, deployment).warned_threshold == 90
-
-    _evaluate_at(session, deployment, tenant_db, settings, percent=100)
-    record = rs.get_record(session, deployment)
-    assert record.warned_threshold == 100
-    assert record.readonly_at is not None
-
-    # Dropping back to ok clears the suppression so the next climb is notified.
-    _evaluate_at(session, deployment, tenant_db, settings, percent=10)
-    record = rs.get_record(session, deployment)
-    assert record.warned_threshold is None and record.warned_at is None
+    notified = []
+    for percent in (85, 92, 100, 75, 10):
+        _evaluate_at(session, deployment, tenant_db, settings, percent=percent)
+        notified.append(_stored(session, deployment).notified_percent)
+        if percent == 85:
+            assert _stored(session, deployment).used_bytes == int(rs.resolve_quota_bytes(deployment) * 0.85)
+    assert notified == [80, 80, 100, 100, None]
+    assert rs.get_record(session, deployment).readonly_at is not None
 
 
-def test_a_reconcile_evaluation_records_no_threshold(session, tenant_db, settings):
-    """`notify=False` must not consume the threshold either."""
+def test_a_reconcile_leaves_the_email_to_the_next_tick(session, tenant_db, settings):
     deployment = _deployment(session)
     rs.ensure_database(session, deployment, tenant_db=tenant_db, settings=settings)
 
     _evaluate_at(session, deployment, tenant_db, settings, percent=85, notify=False)
-    record = rs.get_record(session, deployment)
-    assert record.quota_state == rs.QUOTA_WARNED
-    assert record.warned_threshold is None
-    assert _quota_notices(session) == []
+    assert rs.get_record(session, deployment).quota_state == rs.QUOTA_WARNED
+    assert _stored(session, deployment).notified_percent is None
+    assert session.exec(select(NotificationORM)).all() == []
 
     _evaluate_at(session, deployment, tenant_db, settings, percent=85)
-    assert rs.get_record(session, deployment).warned_threshold == 80
+    assert _stored(session, deployment).notified_percent == 80
+    assert len(session.exec(select(NotificationORM)).all()) == 1
 
 
-@pytest.mark.parametrize("hostname", ["wiki-ana.freepod.app", None])
-def test_threshold_notice_names_the_deployment_and_links_the_dashboard(session, hostname):
-    owner = UserORM(email="ana@example.com")
-    session.add(owner)
-    session.commit()
-    deployment = SimpleNamespace(
-        id=uuid4(), name="wiki-x7k2", display_name="Team wiki_1", hostname=hostname, user_id=owner.id
-    )
-    settings = CaelusSettings(base_url="https://freepod.example")
-    for threshold in (80, rs.READONLY_THRESHOLD):
-        assert rs._notify_threshold(
-            session, deployment, threshold=threshold, size_bytes=900, allowance=1000, settings=settings
-        )
-    session.commit()
-    notices = _quota_notices(session)
-    assert len(notices) == 2
-    for notice in notices:
-        assert notice.recipient_user_id == owner.id
-        assert (notice.action_label, notice.action_url) == ("Open your dashboard", "https://freepod.example")
-        assert notice.subject.startswith("Team wiki_1: ")
-        assert "Team wiki\\_1" in notice.body
-        assert "wiki-x7k2" not in notice.subject + notice.body
-        assert ("<https://wiki-ana.freepod.app>" in notice.body) == bool(hostname)
+def test_raising_the_limit_lifts_read_only(session, tenant_db, settings):
+    deployment = _deployment(session)
+    credentials = rs.ensure_database(session, deployment, tenant_db=tenant_db, settings=settings)
+    used = rs.resolve_quota_bytes(deployment)
+    _evaluate_at(session, deployment, tenant_db, settings, percent=100)
+    assert rs.get_record(session, deployment).quota_state == rs.QUOTA_READONLY
 
-
-def test_a_plain_http_dashboard_is_not_linked(session):
-    owner = UserORM(email="ana@example.com")
-    session.add(owner)
+    deployment.database_limit_bytes = 2 * used
+    session.add(deployment)
     session.commit()
-    deployment = SimpleNamespace(id=uuid4(), name="wiki", display_name="Wiki", hostname=None, user_id=owner.id)
-    rs._notify_threshold(
-        session, deployment, threshold=80, size_bytes=900, allowance=1000,
-        settings=CaelusSettings(base_url="http://localhost:5173"),
-    )
-    session.commit()
-    [notice] = _quota_notices(session)
-    assert notice.action_url is None
+    original = tenant_db.database_size_bytes
+    tenant_db.database_size_bytes = lambda _name: used
+    try:
+        rs.ensure_database(session, deployment, tenant_db=tenant_db, settings=settings)
+    finally:
+        tenant_db.database_size_bytes = original
+    assert rs.get_record(session, deployment).quota_state == rs.QUOTA_OK
+    with _connect_as_tenant(credentials) as conn:
+        conn.execute("CREATE TABLE writable (id int)")

@@ -16,7 +16,16 @@ Freepod has processes in place to protect the platform's data and its users' dat
 
 ## Storage
 
-Each app has a limited amount of storage. If an app needs more, contact [support@freepod.eu](mailto:support@freepod.eu).
+Each app has a storage limit. To see how full an app is, expand it on the [dashboard](app:/).
+
+Freepod emails you when an app's storage is 80% full, and again when it is full. A full app keeps running, but it can't save anything new until you raise its limit or delete files you no longer need.
+
+To raise a limit, expand the app and choose **Change limits**:
+
+- An app's disk can go up to 250 GB. If you need more, contact [support@freepod.eu](mailto:support@freepod.eu).
+- A higher limit costs nothing by itself. You only pay for what the app stores. See [Billing](billing.md).
+- The app keeps running, and the extra room is there in a minute or two.
+- A limit can't be lowered afterwards.
 
 ## Deleting
 

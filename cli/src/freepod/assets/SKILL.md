@@ -168,23 +168,26 @@ E.g.:
 web: sh -c 'alembic upgrade head && uvicorn main:app --host 0.0.0.0 --port $PORT'
 ```
 
-### The size allowance
+### The storage limit
 
-The database's size is limited, and crossing the line changes what the
+The database may use 1 GiB to start with. The account owner can raise that to
+10 GiB on the dashboard, with **Change limits** in the app's details; there is no
+command for it. A higher limit costs nothing by itself, applies without a
+restart, and can't be lowered afterwards. Crossing the limit changes what the
 database will do:
 
 | Usage     | quota_state | What your app sees                                              |
 |-----------|-------------|-----------------------------------------------------------------|
 | under 80% | ok          | nothing                                                         |
-| 80%, 90%  | warned      | nothing — the account owner gets an email                       |
+| 80%       | warned      | nothing — the account owner gets an email                       |
 | **100%**  | readonly    | writes fail: `cannot execute INSERT in a read-only transaction` |
 | **150%**  | blocked     | connections are refused entirely                                |
 
-Falling back under the allowance reverses each step within about a minute.
+Falling back under the limit reverses each step within about a minute.
 
 Two things make the ceiling harder than it looks: deleting rows does not shrink
 a table on its own, and a read-only database refuses `VACUUM` — so a full
-database cannot be emptied out of trouble from inside. Treat the allowance as a
+database cannot be emptied out of trouble from inside. Treat the limit as a
 design constraint, and check usage from the app itself:
 
 ```sql
@@ -223,7 +226,7 @@ errors worth recognizing:
 
 | What you see                                               | What it means                                                                  |
 |------------------------------------------------------------|--------------------------------------------------------------------------------|
-| `cannot execute INSERT in a read-only transaction`         | you are at 100% of the allowance                                               |
+| `cannot execute INSERT in a read-only transaction`         | you are at 100% of the storage limit                                           |
 | `bouncer config error` at connect                          | the role cannot log in — over 150%, or the deployment was deleted              |
 | `connection was closed in the middle of operation`         | the server connection went away mid-query; retry, and check the two rows above |
 | `password authentication failed`                           | you are not using `DATABASE_URL` / `PG*` from the environment                  |
@@ -762,7 +765,7 @@ not one you can lift — which release is live, and what has not been rolled out
 | Exit 5                                | Image built, rollout failed or timed out        | Usually the container exits at startup — check the start command and that it binds `0.0.0.0:$PORT`. `freepod releases` shows which release failed and which is still live |
 | Deploy succeeds, requests hang or 502 | App is not listening where the platform expects | `freepod log` — then bind `0.0.0.0:$PORT`, not a hardcoded port and not `127.0.0.1`                                                                                       |
 | Deploy succeeds, one endpoint 500s    | A runtime fault                                 | `freepod log -f`, then exercise the failing request                                                                                                                       |
-| Writes 500 but reads work             | The database is at 100% of its allowance        | `freepod log` shows `read-only transaction`; the exit is a larger allowance, not a delete — see The database                                                              |
+| Writes 500 but reads work             | The database is at 100% of its storage limit    | `freepod log` shows `read-only transaction`; the exit is a higher limit, which the account owner sets on the dashboard, not a delete — see The database                   |
 | Every request 500s on a database call | Connections refused, or credentials not read    | `freepod log` — `bouncer config error` means the role cannot log in; `password authentication failed` means the app is not using `DATABASE_URL` from the environment      |
 | Logs are clean but behavior is wrong  | What shipped may not be what you think          | `freepod shell ls -la /app` and `freepod shell env` — read the running container instead of theorizing about it                                                           |
 

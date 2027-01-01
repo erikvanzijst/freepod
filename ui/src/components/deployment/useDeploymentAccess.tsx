@@ -4,15 +4,17 @@ import { isTransitionalStatus } from '../../utils/deploymentStatus'
 import { useSftpCredentials } from '../SftpAccessPanel'
 import { SftpAccessDialog } from '../SftpAccessDialog'
 import { useDatabaseDetails } from '../DatabasePanel'
+import { canRaise } from './storage/storageView'
+import { deploymentView } from './deploymentView'
 import { DatabaseAccessDialog } from '../DatabaseAccessDialog'
 
 /**
  * Files and Database access: each appears only once its details resolve, so
  * products without them show nothing. Nothing is requested until `enabled`,
  * since every row asking on mount is two calls per app. Returns the dialogs to
- * render.
+ * render. `onChangeLimits` opens the dialog for storage limits, from a full database.
  */
-export function useDeploymentAccess(userId: number, deployment: Deployment, enabled = true) {
+export function useDeploymentAccess(userId: number, deployment: Deployment, enabled: boolean, onChangeLimits: () => void) {
   const [open, setOpen] = useState<'files' | 'database' | null>(null)
   const sftp = useSftpCredentials(userId, deployment.id, enabled)
   const database = useDatabaseDetails(userId, deployment.id, enabled)
@@ -32,13 +34,26 @@ export function useDeploymentAccess(userId: number, deployment: Deployment, enab
     if (!dbData) refetchDb()
   }, [transitional, enabled, sftpData, dbData, refetchSftp, refetchDb])
 
+  const databaseStorage = deployment.storage?.find((s) => s.kind === 'database')
+  const raisable = databaseStorage && canRaise(databaseStorage) && deploymentView(deployment).canEdit
+  const raiseLimit = () => {
+    setOpen(null)
+    onChangeLimits()
+  }
+
   const dialogs = (
     <>
       {open === 'files' && (
         <SftpAccessDialog userId={userId} deploymentId={deployment.id} hostname={deployment.hostname} onClose={() => setOpen(null)} />
       )}
       {open === 'database' && (
-        <DatabaseAccessDialog userId={userId} deploymentId={deployment.id} hostname={deployment.hostname} onClose={() => setOpen(null)} />
+        <DatabaseAccessDialog
+          userId={userId}
+          deploymentId={deployment.id}
+          hostname={deployment.hostname}
+          onRaiseLimit={raisable ? raiseLimit : undefined}
+          onClose={() => setOpen(null)}
+        />
       )}
     </>
   )
