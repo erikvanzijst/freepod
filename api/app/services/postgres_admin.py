@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import logging
 from contextlib import contextmanager
+from dataclasses import dataclass
 from typing import Any, Iterator, Mapping, Sequence
 
 import psycopg
@@ -33,6 +34,16 @@ class PostgresAdminException(CaelusException):
     """A statement failed, or the tenant cluster is not configured."""
 
 
+@dataclass(frozen=True)
+class DatabaseStatus:
+    """What the cluster says about a database and the role that owns it."""
+
+    size_bytes: int
+    # `default_transaction_read_only` as set on the database, None if it isn't.
+    read_only: str | None
+    can_login: bool
+
+
 def _compose(
     statement: str,
     identifiers: Mapping[str, str] | None = None,
@@ -46,6 +57,11 @@ def _compose(
     }
     slots.update({key: sql.Literal(value) for key, value in (literals or {}).items()})
     return sql.SQL(statement).format(**slots)
+
+
+def _settings(config: Sequence[str] | None) -> dict[str, str]:
+    """A `setconfig` array as a mapping."""
+    return dict(item.split("=", 1) for item in config or [])
 
 
 class AdminSession:
@@ -84,8 +100,16 @@ class AdminSession:
         identifiers: Mapping[str, str] | None = None,
     ) -> list[Any]:
         """The first column of every row."""
-        rows = self._connection.execute(_compose(query, identifiers), params).fetchall()
-        return [row[0] for row in rows]
+        return [row[0] for row in self.fetchall(query, params, identifiers=identifiers)]
+
+    def fetchall(
+        self,
+        query: str,
+        params: Sequence[Any] | None = None,
+        *,
+        identifiers: Mapping[str, str] | None = None,
+    ) -> list[tuple[Any, ...]]:
+        return self._connection.execute(_compose(query, identifiers), params).fetchall()
 
     @contextmanager
     def as_role(self, role: str) -> Iterator[AdminSession]:
@@ -244,9 +268,27 @@ class PostgresAdminClient:
                 (prefix + "%",),
             )
 
-    def database_size_bytes(self, name: str) -> int:
-        """Logical size; needs `pg_read_all_stats`, not CONNECT."""
-        return int(self.fetchval("SELECT pg_database_size(%s)", (name,)) or 0)
+    def database_statuses(self, names: Sequence[str]) -> dict[str, DatabaseStatus]:
+        """The databases that exist, by name, in one query. Sizes need
+        `pg_read_all_stats`, not CONNECT."""
+        with self.session() as session:
+            rows = session.fetchall(
+                "SELECT d.datname, pg_database_size(d.oid), s.setconfig, r.rolcanlogin "
+                "FROM pg_database d JOIN pg_roles r ON r.oid = d.datdba "
+                "LEFT JOIN pg_db_role_setting s ON s.setdatabase = d.oid AND s.setrole = 0 "
+                "WHERE d.datname = ANY(%s)",
+                (list(names),),
+            )
+        return {
+            name: DatabaseStatus(
+                size_bytes=size,
+                read_only=_settings(config).get("default_transaction_read_only"),
+                can_login=can_login,
+            )
+            for name, size, config, can_login in rows
+            # Null for a database that was dropped while the query ran.
+            if size is not None
+        }
 
     def role_settings(self, name: str) -> dict[str, str]:
         """The role's `ALTER ROLE ... SET` values, as a mapping."""
@@ -255,7 +297,7 @@ class PostgresAdminClient:
             "JOIN pg_roles r ON r.oid = s.setrole WHERE r.rolname = %s AND s.setdatabase = 0",
             (name,),
         )
-        return dict(item.split("=", 1) for item in (raw or []))
+        return _settings(raw)
 
     def database_settings(self, name: str) -> dict[str, str]:
         """The database's `ALTER DATABASE ... SET` values, as a mapping."""
@@ -264,7 +306,7 @@ class PostgresAdminClient:
             "JOIN pg_database d ON d.oid = s.setdatabase WHERE d.datname = %s AND s.setrole = 0",
             (name,),
         )
-        return dict(item.split("=", 1) for item in (raw or []))
+        return _settings(raw)
 
     def backend_pids(self, role: str) -> list[int]:
         with self.session() as session:

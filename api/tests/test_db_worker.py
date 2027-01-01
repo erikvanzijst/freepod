@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import psycopg
 import pytest
 from datetime import UTC, datetime, timedelta
+from sqlalchemy import event
 from sqlmodel import Session, select
 
 from app import db_worker
 from app.config import CaelusSettings
-from app.models import NotificationORM
+from app.models import DeploymentORM, DeploymentStorageORM, NotificationORM, StorageKind
 from app.services import relational_storage as rs
 from app.services.errors import IntegrityException
 from tests import tenant_cluster
@@ -20,6 +22,7 @@ from tests.test_relational_storage import (  # noqa: F401  (fixtures)
     _connect_as_tenant,
     _deployment,
     _keyring,
+    _sizes,
     settings,
     tenant_db,
 )
@@ -31,15 +34,11 @@ def session(test_database, db_session):
         yield session
 
 
-def _sized(tenant_db, percent_by_database: dict[str, float], allowance: int):
-    """Report each database as a share of the allowance."""
-    original = tenant_db.database_size_bytes
-
-    def sized(name: str) -> int:
-        return int(allowance * percent_by_database.get(name, 0) / 100)
-
-    tenant_db.database_size_bytes = sized  # type: ignore[method-assign]
-    return original
+def _tick_at(session, tenant_db, settings, deployment, percent: float) -> db_worker.TickResult:
+    """Sweep as though every database were `percent` of this one's allowance."""
+    size = int(rs.resolve_quota_bytes(deployment) * percent / 100)
+    with _sizes(tenant_db, lambda _name: size):
+        return db_worker.quota_tick(session, tenant_db=tenant_db, settings=settings)
 
 
 # ── Tick guarding ─────────────────────────────────────────────────────────
@@ -96,27 +95,19 @@ def test_the_sweep_walks_a_deployment_up_the_ladder_and_back(
 ):
     deployment = _deployment(session)
     credentials = rs.ensure_database(session, deployment, tenant_db=tenant_db, settings=settings)
-    allowance = rs.resolve_quota_bytes(deployment)
-    database = credentials.database
+    assert _tick_at(session, tenant_db, settings, deployment, 10).swept == 1
+    assert rs.get_record(session, deployment).quota_state == rs.QUOTA_OK
 
-    original = _sized(tenant_db, {database: 10}, allowance)
-    try:
-        assert db_worker.quota_tick(session, tenant_db=tenant_db, settings=settings).swept == 1
-        assert rs.get_record(session, deployment).quota_state == rs.QUOTA_OK
-
-        for percent, expected in (
-            (85, rs.QUOTA_WARNED),
-            (100, rs.QUOTA_READONLY),
-            (150, rs.QUOTA_BLOCKED),
-            (120, rs.QUOTA_READONLY),
-            (10, rs.QUOTA_OK),
-        ):
-            _sized(tenant_db, {database: percent}, allowance)
-            result = db_worker.quota_tick(session, tenant_db=tenant_db, settings=settings)
-            assert rs.get_record(session, deployment).quota_state == expected
-            assert str(deployment.id) in result.changed
-    finally:
-        tenant_db.database_size_bytes = original  # type: ignore[method-assign]
+    for percent, expected in (
+        (85, rs.QUOTA_WARNED),
+        (100, rs.QUOTA_READONLY),
+        (150, rs.QUOTA_BLOCKED),
+        (120, rs.QUOTA_READONLY),
+        (10, rs.QUOTA_OK),
+    ):
+        result = _tick_at(session, tenant_db, settings, deployment, percent)
+        assert rs.get_record(session, deployment).quota_state == expected
+        assert str(deployment.id) in result.changed
 
     # Back at the bottom the tenant writes again, which is the property the
     # state name is standing in for.
@@ -135,6 +126,150 @@ def test_a_deployment_awaiting_purge_is_left_alone(session, tenant_db, settings)
     assert not tenant_db.fetchval(
         "SELECT rolcanlogin FROM pg_roles WHERE rolname = %s", (credentials.user,)
     )
+
+
+# ── What a sweep costs, and what it still repairs ─────────────────────────
+
+
+def _can_log_in(tenant_db, credentials) -> bool:
+    return tenant_db.fetchval(
+        "SELECT rolcanlogin FROM pg_roles WHERE rolname = %s", (credentials.user,)
+    )
+
+
+def test_unchanged_databases_cost_the_same_for_one_and_for_many(
+    session, tenant_db, settings, monkeypatch
+):
+    deployment = _deployment(session)
+    rs.ensure_database(session, deployment, tenant_db=tenant_db, settings=settings)
+    connect, execute = psycopg.connect, psycopg.Connection.execute
+
+    def second_sweep() -> list[str]:
+        _tick_at(session, tenant_db, settings, deployment, 85)
+        seen: list[str] = []
+
+        def spy_connect(**kwargs):
+            seen.append("connect")
+            return connect(**kwargs)
+
+        def spy_execute(self, statement, params=None):
+            seen.append(statement.as_string())
+            return execute(self, statement, params)
+
+        def spy_own(_conn, _cursor, statement, *_args):
+            seen.append(statement)
+
+        event.listen(session.get_bind(), "before_cursor_execute", spy_own)
+        try:
+            with monkeypatch.context() as patch:
+                patch.setattr(psycopg, "connect", spy_connect)
+                patch.setattr(psycopg.Connection, "execute", spy_execute)
+                _tick_at(session, tenant_db, settings, deployment, 85)
+        finally:
+            event.remove(session.get_bind(), "before_cursor_execute", spy_own)
+        return seen
+
+    one = second_sweep()
+    for _ in range(3):
+        rs.ensure_database(session, _deployment(session), tenant_db=tenant_db, settings=settings)
+    many = second_sweep()
+
+    assert one.count("connect") == 1
+    assert not any("ALTER" in statement for statement in one)
+    assert len(many) == len(one)
+
+
+@pytest.mark.parametrize(
+    "percent, tampering, expected",
+    [
+        (100, "RESET default_transaction_read_only", "on"),
+        (100, "SET default_transaction_read_only = off", "on"),
+        (10, "SET default_transaction_read_only = on", None),
+    ],
+)
+def test_a_changed_read_only_setting_is_put_back(
+    session, tenant_db, settings, percent, tampering, expected
+):
+    deployment = _deployment(session)
+    credentials = rs.ensure_database(session, deployment, tenant_db=tenant_db, settings=settings)
+    _tick_at(session, tenant_db, settings, deployment, percent)
+
+    with _connect_as_tenant(credentials, autocommit=True) as conn:
+        conn.execute("SET default_transaction_read_only = off")
+        conn.execute(f"ALTER DATABASE {credentials.database} {tampering}")
+    _tick_at(session, tenant_db, settings, deployment, percent)
+
+    found = tenant_db.database_settings(credentials.database)
+    assert found.get("default_transaction_read_only") == expected
+
+
+@pytest.mark.parametrize("percent, tampering, expected", [(10, "NOLOGIN", True), (150, "LOGIN", False)])
+def test_a_changed_login_is_put_back(session, tenant_db, settings, percent, tampering, expected):
+    deployment = _deployment(session)
+    credentials = rs.ensure_database(session, deployment, tenant_db=tenant_db, settings=settings)
+    _tick_at(session, tenant_db, settings, deployment, percent)
+
+    tenant_db.execute(f"ALTER ROLE {{role}} {tampering}", identifiers={"role": credentials.user})
+    _tick_at(session, tenant_db, settings, deployment, percent)
+
+    assert _can_log_in(tenant_db, credentials) is expected
+
+
+def test_a_teardown_during_the_sweep_is_not_undone(
+    session, test_database, tenant_db, settings, monkeypatch
+):
+    """The sweep lists the databases first, so its list can be out of date."""
+    deployment = _deployment(session)
+    credentials = rs.ensure_database(session, deployment, tenant_db=tenant_db, settings=settings)
+    deployment_id = deployment.id
+    real = tenant_db.database_statuses
+
+    def statuses(names):
+        with Session(test_database.engine) as other:
+            torn_down = other.get(DeploymentORM, deployment_id)
+            rs.teardown_database(other, torn_down, tenant_db=tenant_db, settings=settings)
+        return real(names)
+
+    monkeypatch.setattr(tenant_db, "database_statuses", statuses)
+    result = db_worker.quota_tick(session, tenant_db=tenant_db, settings=settings)
+
+    assert (result.changed, result.failed) == ({}, {})
+    assert not _can_log_in(tenant_db, credentials)
+
+
+def test_an_unchanged_database_is_still_measured(session, tenant_db, settings):
+    """The dashboard and the client show when that was."""
+    deployment = _deployment(session)
+    rs.ensure_database(session, deployment, tenant_db=tenant_db, settings=settings)
+    _tick_at(session, tenant_db, settings, deployment, 10)
+
+    def stored() -> DeploymentStorageORM:
+        session.expire_all()
+        return session.get(DeploymentStorageORM, (deployment.id, StorageKind.DATABASE))
+
+    before = stored().used_bytes
+    long_ago = datetime(2026, 1, 1)
+    stored().measured_at = long_ago
+    session.commit()
+    _tick_at(session, tenant_db, settings, deployment, 10)
+
+    assert stored().used_bytes == before
+    assert stored().measured_at > long_ago
+
+
+def test_a_database_that_is_gone_is_reported_and_skipped(session, tenant_db, settings):
+    healthy, broken = _deployment(session), _deployment(session)
+    for deployment in (healthy, broken):
+        credentials = rs.ensure_database(
+            session, deployment, tenant_db=tenant_db, settings=settings
+        )
+    with tenant_db.session(autocommit=True) as conn, conn.as_role(credentials.user):
+        conn.execute("DROP DATABASE {name}", identifiers={"name": credentials.database})
+
+    result = db_worker.quota_tick(session, tenant_db=tenant_db, settings=settings)
+
+    assert result.swept == 1
+    assert list(result.failed) == [str(broken.id)]
 
 
 # ── Threshold notices ──────────────────────────────────────────────────────
@@ -159,17 +294,11 @@ def sent(test_database):
 
 def test_each_level_is_emailed_once(session, tenant_db, settings, sent):
     deployment = _deployment(session)
-    credentials = rs.ensure_database(session, deployment, tenant_db=tenant_db, settings=settings)
-    allowance = rs.resolve_quota_bytes(deployment)
+    rs.ensure_database(session, deployment, tenant_db=tenant_db, settings=settings)
     subjects = []
-    original = tenant_db.database_size_bytes
-    try:
-        for percent in (85, 95, 82, 101, 160, 10, 85):
-            _sized(tenant_db, {credentials.database: percent}, allowance)
-            db_worker.quota_tick(session, tenant_db=tenant_db, settings=settings)
-            subjects.append(len(sent()))
-    finally:
-        tenant_db.database_size_bytes = original  # type: ignore[method-assign]
+    for percent in (85, 95, 82, 101, 160, 10, 85):
+        _tick_at(session, tenant_db, settings, deployment, percent)
+        subjects.append(len(sent()))
 
     assert subjects == [1, 1, 1, 2, 2, 2, 3]
     assert [n.kind for n in sent()] == [
@@ -183,14 +312,9 @@ def test_each_level_is_emailed_once(session, tenant_db, settings, sent):
 def test_a_reconcile_evaluation_sends_nothing(session, tenant_db, settings, sent):
     deployment = _deployment(session)
     rs.ensure_database(session, deployment, tenant_db=tenant_db, settings=settings)
-    allowance = rs.resolve_quota_bytes(deployment)
-    record = rs.get_record(session, deployment)
-    original = tenant_db.database_size_bytes
-    try:
-        _sized(tenant_db, {record.db_name: 95}, allowance)
+    size = int(rs.resolve_quota_bytes(deployment) * 0.95)
+    with _sizes(tenant_db, lambda _name: size):
         rs.ensure_database(session, deployment, tenant_db=tenant_db, settings=settings)
-    finally:
-        tenant_db.database_size_bytes = original  # type: ignore[method-assign]
 
     assert sent() == []
 

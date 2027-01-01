@@ -28,7 +28,8 @@ allowance.
 The system SHALL measure a deployment's usage as the logical size of its PostgreSQL
 database and compare it against its allowance to derive a quota state of `ok`,
 `warned`, `readonly` or `blocked`. Usage SHALL be compared as the rounded percentage of
-storage-fullness.
+storage-fullness. The number of requests that the scheduled sweep makes SHALL NOT depend on
+how many databases are unchanged.
 
 #### Scenario: Usage below the warning threshold
 - **WHEN** a database is measured at 79% of its allowance
@@ -39,8 +40,9 @@ storage-fullness.
 - **THEN** the measured size and the time of measurement are recorded
 
 ### Requirement: Read-only enforcement is re-asserted on every evaluation
-Because a database owner can clear the read-only setting, the system SHALL re-assert it
-on every quota evaluation while the deployment remains at or above its allowance.
+Because a database owner can change the read-only setting, every quota evaluation SHALL
+compare the database's real settings with what its quota state calls for, and put back what
+differs. Settings that are right SHALL NOT be written again.
 
 #### Scenario: A cleared setting is restored
 - **WHEN** a tenant clears the read-only setting on their own database and the deployment is next evaluated
@@ -49,6 +51,10 @@ on every quota evaluation while the deployment remains at or above its allowance
 #### Scenario: Read-only is lifted when usage falls below the allowance
 - **WHEN** a deployment that was read-only is measured below its allowance
 - **THEN** read-only is cleared and the quota state returns to `ok` or `warned`
+
+#### Scenario: Nothing changed
+- **WHEN** a database and its role are as their quota state calls for
+- **THEN** neither is altered
 
 ### Requirement: Login refusal is enforced by role state, not by pooler configuration
 Refusal of login SHALL be enforced by revoking the deployment role's ability to log in

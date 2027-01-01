@@ -206,7 +206,8 @@ reconcile so a tenant's `RESET` does not survive one.
 The database is bounded by the deployment's `database_limit_bytes`, or
 `CAELUS_DEFAULT_DATABASE_LIMIT_BYTES` where it has none, and
 `caelus db-worker` escalates usage through warning, read-only and
-login-refusal states, re-asserting each on every evaluation. Deleting a
+login-refusal states, and puts a setting that the owner changed back on its
+next pass. Deleting a
 deployment revokes access and records a `purge_after` deadline; the db-worker's
 purge tick is the only thing that destroys tenant data, and **no backups exist
 that a tenant can reach** — an accidental `DROP TABLE` is unrecoverable for
