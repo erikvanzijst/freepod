@@ -23,11 +23,18 @@ export function BillRow({ bill, open, existing, onToggle }: BillRowProps) {
         aria-expanded={open}
         direction="row"
         alignItems="center"
-        spacing={2}
+        spacing={{ xs: 1, sm: 2 }}
         sx={{ width: 1, py: 1.75, px: 0, border: 0, background: 'none', color: 'inherit', font: 'inherit', textAlign: 'left', cursor: 'pointer' }}
       >
-        <Typography sx={{ flex: 1, fontSize: 15 }}>{billedMonthAndYear(bill.period_end)}</Typography>
-        {bill.net_cents === 0 && <Typography sx={{ fontSize: 14, color: fg.faint, whiteSpace: 'nowrap' }}>Nothing to pay</Typography>}
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          alignItems={{ sm: 'center' }}
+          justifyContent="space-between"
+          sx={{ flex: 1, minWidth: 0 }}
+        >
+          <Typography sx={{ fontSize: 15 }}>{billedMonthAndYear(bill.period_end)}</Typography>
+          {bill.net_cents === 0 && <Typography sx={{ fontSize: 14, color: fg.faint, whiteSpace: 'nowrap' }}>Nothing to pay</Typography>}
+        </Stack>
         <Typography sx={{ fontSize: 15, minWidth: 56, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
           {formatCents(bill.net_cents)}
         </Typography>
