@@ -32,17 +32,18 @@ def test_current_tos_version_matches_markdown():
     )
 
 
-# The retention period the Terms publish is a promise about two subsystems, and
-# both reclaim on their own setting. A change to either without the other makes
-# the published number false for one of them.
-_RETENTION_DAYS = re.compile(r"destroyed after a retention period of \*\*(\d+) day")
+# The Terms promise by when every copy of a deleted deployment is erased. The last one
+# can be in a backup made just before the platform reclaimed the data itself: backups
+# are kept for 14 days, and cleaned up daily (volume-backups).
+_ERASED_WITHIN = re.compile(r"erased within \*\*(\d+) days\*\*")
+_BACKUP_DAYS = 14 + 1
 
 
-def test_published_retention_matches_what_the_platform_reclaims_on():
-    published = _RETENTION_DAYS.search(TOS_MARKDOWN.read_text())
-    assert published, "the Terms no longer state a retention period"
+def test_deleted_data_is_erased_within_the_time_that_the_terms_promise():
+    published = _ERASED_WITHIN.search(TOS_MARKDOWN.read_text(encoding="utf-8"))
+    assert published, "the Terms no longer say by when deleted data is erased"
     days = int(published.group(1))
 
     settings = get_settings()
-    assert days == settings.deployment_bucket_expiry_days
-    assert days == settings.deployment_database_purge_grace_days
+    assert settings.deployment_bucket_expiry_days + _BACKUP_DAYS <= days
+    assert settings.deployment_database_purge_grace_days + _BACKUP_DAYS <= days

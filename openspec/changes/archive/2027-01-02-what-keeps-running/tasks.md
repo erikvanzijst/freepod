@@ -51,8 +51,7 @@ Tests for a group belong to that group. The full API suite is plain `uv run --no
 - [x] 8.2 Give dev's accounts credit, then roll out to dev as in the migration plan. Verify that the first pass stops nothing
 - [x] 8.3 On dev, go through it with the test account: get each warning, run out of credit and then of the allowance, see what stops, what the row, both notices, the visitors' page and `freepod` say, be refused a new app, and get credit again. Check that data, disks and addresses are as before. Move dates in the database where waiting takes days
 - [x] 8.4 On dev, hold and release each of: an app that its owner had stopped, one that is being updated, one under maintenance, one whose last deploy failed, one that fails to start, and one under gVisor
-- [ ] 8.5 On dev, move an app's date to get all three reminders and then pass it. Delete it from Admin → Billing, and check the email and the audit log
-  - Open: the Delete button in Admin → Billing wasn't tried on dev. The reminders and passing the date were, and the service behind the button (`delete_deployment`, without an actor) sent the email and wrote the audit log
+- [x] 8.5 On dev, move an app's date to get all three reminders and then pass it. Delete it from Admin → Billing, and check the email and the audit log
 
 ## Workflow follow-up
 

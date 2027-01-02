@@ -2,7 +2,7 @@
 
 ---
 
-**Effective date:** 2026-11-26  
+**Effective date:** 2027-02-15  
 **Controller:** Freepod (`[entity type]`), `[REGISTERED ADDRESS]`,
 enterprise number `[BE 0xxx.xxx.xxx]` ("**Freepod**", "**we**").  
 **Contact / data-protection queries:** privacy@freepod.eu  
@@ -39,7 +39,7 @@ what it received (see Sections 3 and 4).
 | Category | Examples | Source |
 |---|---|---|
 | **Account data** | name, email, password hash, organisation | You, at sign-up |
-| **Billing data** | plan, transaction records, partial card/payment identifiers | You / `[payment provider]` |
+| **Billing data** | what your apps used and what it costs, your credit, and your bills | Automatically |
 | **Usage & technical data** | IP address, device/browser, log and access records, resource metrics | Automatically |
 | **Support data** | messages, tickets, correspondence; feedback you send from the Feedback tab, with the screenshot of the page unless you remove it, the page's address, your browser and screen size, the version of Freepod you were using, and recent errors on the page | You / automatically, when you send feedback |
 | **Cookies / similar** | session and analytics identifiers | Automatically — see Section 8 |
@@ -49,6 +49,9 @@ what it received (see Sections 3 and 4).
 
 We do not intentionally collect special-category data about account holders.
 
+We do not collect or keep card or bank details. Payments are handled by our
+payment provider, Mollie, which receives those details from you directly.
+
 ---
 
 ## 3. Why we use it and our legal bases (GDPR Article 6)
@@ -56,7 +59,7 @@ We do not intentionally collect special-category data about account holders.
 | Purpose | Legal basis |
 |---|---|
 | Provide and operate the Service, manage your account | **Contract** (Art. 6(1)(b)) |
-| Process payments and prevent payment fraud | **Contract** / **Legal obligation** / **Legitimate interests** |
+| Calculate your usage, make your bills, process payments and prevent payment fraud | **Contract** / **Legal obligation** / **Legitimate interests** |
 | Secure the Service, prevent abuse, ensure network/info security | **Legitimate interests** (Art. 6(1)(f)) |
 | Comply with legal, tax, and accounting obligations | **Legal obligation** (Art. 6(1)(c)) |
 | Send service/administrative messages | **Contract** / **Legitimate interests** |
@@ -76,7 +79,7 @@ your rights; you may object as described in Section 6.
 We share Personal Data with:
 
 - **Service providers / processors** acting on our behalf (e.g. infrastructure
-  hosting, `[payment provider / merchant of record]`, `[email provider]`,
+  hosting, payments by Mollie, `[email provider]`,
   support tooling), bound by data-processing terms;
 - **Operators of Third-Party Applications you sign in to with Freepod** — only
   your name, email address and a stable account identifier, only for an

@@ -33,7 +33,7 @@ class CaelusSettings(BaseSettings):
     # parity by construction, and a CI test binds it to the ToS markdown so the
     # two cannot drift. The CAELUS_CURRENT_TOS_VERSION override exists only as an
     # emergency escape hatch and is not populated in normal operation.
-    current_tos_version: str = "2026-11-16"
+    current_tos_version: str = "2027-02-15"
 
     database_url: str = "postgresql+psycopg://caelus:caelus@localhost:5432/caelus"
     static_path: Path = Path(__file__).parent.parent / "static"
@@ -237,10 +237,8 @@ class CaelusSettings(BaseSettings):
     tenant_db_pooler_port: int = 6432
 
     # How long a deleted deployment's database survives before the purge tick
-    # drops it. Deliberately the same number as
-    # `deployment_bucket_expiry_days`: a tenant reads one retention period in
-    # `legal/`, and two subsystems reclaiming on different days would make that
-    # statement false for one of them.
+    # drops it. Like `deployment_bucket_expiry_days`, it has to fit in the time within
+    # which the Terms promise that every copy is erased, backups included.
     deployment_database_purge_grace_days: int = 1
 
     # How often the housekeeping worker measures every provisioned database.
