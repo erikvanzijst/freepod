@@ -177,6 +177,7 @@ def summarize(
             "applied": current.get("applied"),
             "reason": current.get("reason"),
             "starts_again_at": current.get("starts_again_at"),
+            "can_start_at": current.get("can_start_at"),
             "kept_until": current.get("kept_until"),
         },
         "state": state(record),

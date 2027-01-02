@@ -941,9 +941,11 @@ class DeploymentPowerRead(SQLModel):
     applied: Literal["running", "stopped"]
     # Why the desired power is `stopped`; null while it is `running`.
     reason: Optional[Literal["manual", "payment", "maintenance"]] = None
-    # While it is stopped for `payment`, one of these two, as days in UTC: when it starts
-    # again by itself, or the last day on which it is kept.
+    # While it is stopped for `payment`, one of these three, as days in UTC: when it starts
+    # again by itself, when its owner, who had stopped it, can start it again, or the last
+    # day on which it is kept.
     starts_again_at: Optional[date] = None
+    can_start_at: Optional[date] = None
     kept_until: Optional[date] = None
 
 

@@ -146,12 +146,17 @@ Power rows SHALL belong to exactly one deployment and SHALL be removed when that
 
 ### Requirement: Deployment reads say when a held deployment runs again
 
-Every deployment read, single and listed, SHALL say for a deployment whose desired power is `stopped` with reason `payment` either when it starts again by itself, or until when it is kept, and nothing for any other. Both SHALL be days in UTC. The first SHALL be the 1st of the month after the desired power row was recorded, for a product that the allowance covers. The second SHALL be the 60th day after that row was recorded, for any other.
+Every deployment read, single and listed, SHALL say for a deployment whose desired power is `stopped` with reason `payment` one date, and for any other none. Dates SHALL be days in UTC. For a product that the allowance covers, it SHALL be the 1st of the month after the desired power row was recorded: when the deployment starts again by itself, or, if its owner had stopped it, when they can start it. For any other product, it SHALL be the 60th day after that row, until when it is kept.
 
 #### Scenario: Held until the next allowance
 
 - **WHEN** a deployment that the allowance covers is held in January
 - **THEN** its read says that it starts again on February 1, and has no date until which it is kept
+
+#### Scenario: Held after its owner had stopped it
+
+- **WHEN** that deployment had been stopped by its owner before it was held
+- **THEN** its read says that it can be started from February 1, and not that it starts again
 
 #### Scenario: Held without credit
 

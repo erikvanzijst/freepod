@@ -9,6 +9,7 @@ transaction with the reconcile it enqueues; the reconciler applies it.
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable
 from datetime import datetime, timedelta
 from uuid import UUID
 
@@ -42,6 +43,8 @@ CODE_UNDER_MAINTENANCE = "under_maintenance"
 # and a release each time. The next one within two days is that same attempt, repeated.
 RETRY_AFTER = timedelta(days=1)
 REPEAT_WITHIN = timedelta(days=2)
+
+_APPLIED = (DeploymentPowerORM.ended_at.is_not(None), DeploymentPowerORM.error.is_(None))
 
 
 def under_maintenance(deployment: DeploymentORM) -> bool:
@@ -143,8 +146,7 @@ def _last_applied(session: Session, deployment_id: UUID, *where) -> DeploymentPo
         select(DeploymentPowerORM)
         .where(
             DeploymentPowerORM.deployment_id == deployment_id,
-            DeploymentPowerORM.ended_at.is_not(None),
-            DeploymentPowerORM.error.is_(None),
+            *_APPLIED,
             *where,
         )
         .order_by(DeploymentPowerORM.id.desc())
@@ -162,8 +164,36 @@ def held_for_payment(deployment: DeploymentORM) -> bool:
 
 def owners_choice(session: Session, deployment_id: UUID) -> str:
     """The power its owner last chose, whatever the platform did since."""
-    chosen = _last_applied(session, deployment_id, DeploymentPowerORM.reason == POWER_REASON_MANUAL)
-    return chosen.state if chosen is not None else POWER_STATE_RUNNING
+    stopped = _stopped_by_owner(session, [deployment_id])
+    return POWER_STATE_STOPPED if stopped else POWER_STATE_RUNNING
+
+
+def _stopped_by_owner(session: Session, deployment_ids: list[UUID]) -> set[UUID]:
+    """Those whose newest `manual` row that was applied without an error is a stop."""
+    chosen = session.exec(
+        select(DeploymentPowerORM.deployment_id, DeploymentPowerORM.state)
+        .distinct(DeploymentPowerORM.deployment_id)
+        .where(
+            DeploymentPowerORM.deployment_id.in_(deployment_ids),
+            DeploymentPowerORM.reason == POWER_REASON_MANUAL,
+            *_APPLIED,
+        )
+        .order_by(DeploymentPowerORM.deployment_id, DeploymentPowerORM.id.desc())
+    )
+    return {deployment_id for deployment_id, state in chosen if state == POWER_STATE_STOPPED}
+
+
+def correct_dates(session: Session, reads: Iterable[DeploymentRead]) -> None:
+    """Say when its owner can start it, of a deployment that won't start by itself because
+    they had stopped it. At most one statement, whatever the number of reads."""
+    waiting = [read for read in reads if read.power.starts_again_at is not None]
+    if not waiting:
+        return
+    stopped = _stopped_by_owner(session, [read.id for read in waiting])
+    for read in waiting:
+        if read.id in stopped:
+            read.power.can_start_at = read.power.starts_again_at
+            read.power.starts_again_at = None
 
 
 def can_hold(session: Session, deployment: DeploymentORM, *, now: datetime) -> bool:

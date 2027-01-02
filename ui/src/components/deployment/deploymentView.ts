@@ -107,14 +107,23 @@ export function powerLabel(d: Deployment): string {
 }
 
 function heldLabel(d: Deployment): string {
-  const startsAgain = d.power.starts_again_at
+  const { starts_again_at: startsAgain, can_start_at: canStart } = d.power
+  if (canStart) return 'Stopped'
   if (!startsAgain) return 'Stopped, credit used up'
   return startsSoon(startsAgain) ? 'Starts again soon' : `Stopped until ${dayName(startsAgain)}`
 }
 
 function held(d: Deployment): DeploymentProblem | undefined {
   if (d.status !== 'ready' || !isHeld(d) || powerPhase(d) !== 'stopped') return undefined
-  const { starts_again_at: startsAgain, kept_until: keptUntil } = d.power
+  const { starts_again_at: startsAgain, can_start_at: canStart, kept_until: keptUntil } = d.power
+  if (canStart) {
+    return {
+      title: 'You stopped this app.',
+      message: startsSoon(canStart)
+        ? 'You have a new free allowance, and can start it again soon.'
+        : `You can start it again from ${dayName(canStart)}, when you get a new free allowance.`,
+    }
+  }
   if (startsAgain) {
     return startsSoon(startsAgain)
       ? { title: 'You have a new free allowance.', message: 'Your data is safe, and this app starts again by itself soon.' }

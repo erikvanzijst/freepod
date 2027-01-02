@@ -329,6 +329,8 @@ export interface DeploymentPower {
   reason?: 'manual' | 'payment' | 'maintenance' | null
   /** When nothing pays for it: the day a new free allowance starts it again, or... */
   starts_again_at?: IsoDate | null
+  /** ...the day its owner, who had stopped it, can start it again, or... */
+  can_start_at?: IsoDate | null
   /** ...the last day it is kept. */
   kept_until?: IsoDate | null
 }

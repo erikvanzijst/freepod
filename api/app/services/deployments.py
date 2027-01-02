@@ -536,6 +536,7 @@ def _read_with_vars(session: Session, deployment: DeploymentORM) -> DeploymentRe
     read.pending = reported.pending
     read.auth = app_access.auth_summaries(session, [deployment]).get(deployment.id)
     read.storage = storage_service.reads(session, [deployment])[deployment.id]
+    power_service.correct_dates(session, [read])
     return read
 
 
@@ -556,6 +557,7 @@ def list_deployments(
     for read in reads:
         read.auth = summaries.get(read.id)
         read.storage = storage[read.id]
+    power_service.correct_dates(session, reads)
     return reads
 
 
@@ -744,6 +746,7 @@ def delete_deployment(
     deployment = _get_deployment_orm(session, deployment_id=deployment_id)
     read = DeploymentRead.model_validate(deployment)
     read.storage = storage_service.reads(session, [deployment])[deployment.id]
+    power_service.correct_dates(session, [read])
     return read
 
 

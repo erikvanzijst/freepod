@@ -84,7 +84,7 @@ describe('BillingNotice', () => {
   })
 
   it('says until when the allowance is used up', async () => {
-    await show({ runs: 'none' }, [waiting('Wiki'), waiting('Blog')])
+    await show({ runs: 'none' }, [app('Old', { can_start_at: '2027-02-01' }), waiting('Wiki'), waiting('Blog')])
     expect(notice()).toHaveAccessibleName("This month's free allowance is used up")
     expect(notice()).toHaveTextContent('Your apps have stopped until February 1, when you get a new allowance. Your data is safe.')
     expect(screen.getByRole('link', { name: 'View usage' })).toHaveAttribute('href', '/settings/usage')
@@ -112,6 +112,7 @@ describe('BillingNotice', () => {
     ['its owner stopped it', 'none', app('Wiki', { reason: 'manual' })],
     ['credit was just granted', 'all', kept('Immich')],
     ['a new month has started', 'covered', waiting('Wiki')],
+    ['its owner had already stopped it', 'none', app('Wiki', { can_start_at: '2027-02-01' })],
     ['it is being deleted', 'none', app('Wiki', { kept_until: '2027-03-03' }, { status: 'deleting' })],
   ] as const)('shows nothing when %s', async (_when, runs, deployment) => {
     const { container } = await show({ runs }, [deployment])

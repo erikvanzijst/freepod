@@ -64,6 +64,7 @@ def explain_payment_stop(current: Dict[str, Any], env_name: str) -> Tuple[str, s
     """Why nothing pays for a deployment, and what comes next: the state it is
     in, which fits after "the deployment is", and a sentence."""
     starts_again = _date(current.get("starts_again_at"))
+    can_start = _date(current.get("can_start_at"))
     kept_until = _date(current.get("kept_until"))
     if starts_again and starts_again <= _today():
         return (
@@ -74,6 +75,16 @@ def explain_payment_stop(current: Dict[str, Any], env_name: str) -> Tuple[str, s
         return (
             f"stopped until {_day(starts_again)}: this month's free allowance is used up",
             "It starts again by itself.",
+        )
+    if can_start and can_start <= _today():
+        return (
+            "stopped: you have a new free allowance",
+            "You stopped it yourself, and can start it again soon.",
+        )
+    if can_start:
+        return (
+            "stopped: this month's free allowance is used up",
+            f"You stopped it yourself, and can start it again from {_day(can_start)}.",
         )
     see = f"See {ENVIRONMENTS[env_name].url('/settings/billing')}"
     if kept_until:

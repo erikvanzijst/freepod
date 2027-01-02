@@ -21,6 +21,11 @@ The client SHALL turn the platform's refusals into actionable messages. A deploy
 - **WHEN** the platform refuses start for a deployment that the allowance covers, in January
 - **THEN** the client says that this month's free allowance is used up and that the deployment starts again by itself on February 1
 
+#### Scenario: A deployment that its owner had stopped
+
+- **WHEN** the platform refuses start for such a deployment, and its owner had stopped it before the allowance was used up
+- **THEN** the client says that they can start it again from February 1, and not that it starts again by itself
+
 #### Scenario: A deployment held for maintenance
 
 - **WHEN** the platform refuses start with code `under_maintenance`

@@ -14,7 +14,7 @@ from app.models.core import DeploymentPowerORM
 from app.services import deployments as deployment_service
 from tests.conftest import ADMIN_EMAIL, make_bare_deployment
 
-NO_DATES = {"starts_again_at": None, "kept_until": None}
+NO_DATES = {"starts_again_at": None, "can_start_at": None, "kept_until": None}
 
 
 def _admin_id(db_session) -> int:
@@ -91,6 +91,36 @@ def test_a_held_deployment_has_one_date(client, db_session, covered, held, start
     assert (read["starts_again_at"], read["kept_until"]) == (starts_again_at, kept_until)
 
 
+@pytest.mark.parametrize(
+    ("before", "covered", "starts_again_at", "can_start_at", "kept_until"),
+    [
+        ([("stopped", None)], True, None, "2027-02-01", None),
+        ([("stopped", None), ("running", None)], True, "2027-02-01", None, None),
+        ([("running", None), ("stopped", "no room")], True, "2027-02-01", None, None),
+        ([("stopped", None), ("running", "it crashes")], True, None, "2027-02-01", None),
+        ([("stopped", None)], False, None, None, "2027-03-21"),
+    ],
+)
+def test_a_held_deployment_that_its_owner_had_stopped(
+    client, db_session, before, covered, starts_again_at, can_start_at, kept_until
+):
+    deployment = make_bare_deployment(db_session, _admin_id(db_session))
+    deployment.desired_template.product.free_allowance = covered
+    for state, error in before:
+        row = _power(db_session, deployment, state)
+        row.ended_at, row.error = datetime(2027, 1, 5), error
+    held = _power(db_session, deployment, "stopped", reason="payment")
+    held.created_at = datetime(2027, 1, 20)
+    _set(db_session, deployment, desired=held, applied=held)
+    expected = {
+        "starts_again_at": starts_again_at, "can_start_at": can_start_at, "kept_until": kept_until,
+    }
+    listed = client.get(f"/api/users/{deployment.user_id}/deployments").json()
+    for read in (_read(client, deployment), *(d["power"] for d in listed if d["id"] == str(deployment.id))):
+        assert {key: read[key] for key in expected} == expected
+    assert len(listed) == 1
+
+
 @pytest.fixture
 def no_kubectl(monkeypatch):
     def refuse(*args, **kwargs):
@@ -119,14 +149,15 @@ def _statements_listing(db_session, user_id: int) -> tuple[list[str], list]:
 def test_listing_reads_power_without_a_query_per_deployment(db_session, client, no_kubectl):
     user_id = _admin_id(db_session)
     first = make_bare_deployment(db_session, user_id)
-    single, _ = _statements_listing(db_session, user_id)
-
-    for state in ("stopped", "running"):
-        deployment = make_bare_deployment(db_session, user_id)
-        row = _power(db_session, deployment, state)
-        _set(db_session, deployment, desired=row, applied=row)
     stop = _power(db_session, first, "stopped", reason="payment")
     _set(db_session, first, desired=stop)
+    single, reads = _statements_listing(db_session, user_id)
+    assert reads[0].power.starts_again_at is not None
+
+    for state, reason in (("stopped", "manual"), ("running", "manual"), ("stopped", "payment")):
+        deployment = make_bare_deployment(db_session, user_id)
+        row = _power(db_session, deployment, state, reason=reason)
+        _set(db_session, deployment, desired=row, applied=row)
 
     many, reads = _statements_listing(db_session, user_id)
     assert len(many) == len(single)
@@ -134,6 +165,7 @@ def test_listing_reads_power_without_a_query_per_deployment(db_session, client, 
     assert sorted((r.power.desired, r.power.applied) for r in reads) == [
         ("running", "running"),
         ("stopped", "running"),
+        ("stopped", "stopped"),
         ("stopped", "stopped"),
     ]
 

@@ -194,7 +194,7 @@ def test_a_deployment_that_nothing_pays_for(make_api, tmp_path, payment_today, d
 def test_raw_power_is_in_the_json(make_api, tmp_path):
     power = {
         "desired": "stopped", "applied": "stopped", "reason": "payment",
-        "starts_again_at": None, "kept_until": "2027-03-03",
+        "starts_again_at": None, "can_start_at": None, "kept_until": "2027-03-03",
     }
     summary = summary_for(make_api, tmp_path, Platform(record(power=power)))
     assert summary["power"] == power

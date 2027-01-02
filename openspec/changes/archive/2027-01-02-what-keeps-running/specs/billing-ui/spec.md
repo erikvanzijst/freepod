@@ -9,6 +9,10 @@ The dashboard and Account → Billing SHALL show a notice above everything else 
 - **WHEN** an account's apps are stopped until February 1
 - **THEN** the notice says that this month's free allowance is used up, that the apps start again on February 1 and that the data is safe
 
+#### Scenario: Nothing starts again
+- **WHEN** the allowance is used up, and the only stopped apps are ones that their owner had stopped
+- **THEN** the notice doesn't say that apps start again
+
 #### Scenario: The credit is used up
 - **WHEN** Immich and Nextcloud are stopped and kept until March 3
 - **THEN** the notice names both, says that the data is safe, and says from when they can be deleted

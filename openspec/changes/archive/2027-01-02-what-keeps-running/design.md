@@ -123,12 +123,13 @@ KEEP_DAYS = 60
 REMIND_DAYS = (30, 7, 1)
 ```
 
-A held app has one of two dates. Both are derived from when its desired power row was recorded, never from today, and both are days in UTC:
+A held app has one of three dates. All are derived from when its desired power row was recorded, never from today, and are days in UTC:
 
 - **covered by the allowance:** it starts again on the 1st of the month after that;
+- **covered, and its owner had stopped it:** they can start it again from that same day. It doesn't start by itself;
 - **otherwise:** it is kept until the 60th day after that. Stopped on January 2, whatever the time, it is kept until March 3 and past its date from March 4, 00:00 UTC.
 
-`DeploymentPowerRead` gets both as optional fields of type `date`, `starts_again_at` and `kept_until`, set in `DeploymentORM.power` from rows that a listing already loads.
+`DeploymentPowerRead` gets them as optional fields of type `date`: `starts_again_at`, `can_start_at` and `kept_until`. `DeploymentORM.power` sets the first and the last from rows that a listing already loads. What the owner chose needs an older row, so `power.correct_dates` sets the second for a whole listing at once, with the query that `release` uses.
 
 - A hold that is lifted and comes back is a new row, so the 60 days start again.
 - A start that fails leaves the old row in place, and with it the date, for as long as the app may run.
@@ -379,7 +380,7 @@ apps: int
 max_apps: int | None
 ```
 
-`BillingOverview` gets `past_date: list[PastDateApp]`, oldest first. `DeploymentPowerRead` gets `starts_again_at` and `kept_until`. `POST …/deployments` documents its two codes. Every new field is an addition, and `caelus get-billing` and `get-billing-overview` print them without any work.
+`BillingOverview` gets `past_date: list[PastDateApp]`, oldest first. `DeploymentPowerRead` gets `starts_again_at`, `can_start_at` and `kept_until`. `POST …/deployments` documents its two codes. Every new field is an addition, and `caelus get-billing` and `get-billing-overview` print them without any work.
 
 ### D9. Screens
 
@@ -406,6 +407,8 @@ Look at the existing pages for the style. Corners are 10 to 12 px. The notices a
 |---|---|---|
 | `starts_again_at` | Stopped until February 1 | **This month's free allowance is used up.** "Your data is safe, and this app starts again by itself on February 1." |
 | `starts_again_at`, today or earlier | Starts again soon | **You have a new free allowance.** "Your data is safe, and this app starts again by itself soon." |
+| `can_start_at` | Stopped | **You stopped this app.** "You can start it again from February 1, when you get a new free allowance." |
+| `can_start_at`, today or earlier | Stopped | **You stopped this app.** "You have a new free allowance, and can start it again soon." |
 | `kept_until` | Stopped, credit used up | **Your credit is used up, so this app has stopped for now.** "Your data is safe. This app becomes eligible for deletion on March 3, 2027. Would you like to keep it? Let us know." |
 | `kept_until`, past | Stopped, credit used up | **Your credit is used up, so this app is stopped.** "We kept it until March 3, 2027, and it can now be deleted. Would you like to keep it? Let us know." |
 
@@ -433,6 +436,8 @@ Otherwise the sentence says what pays: the allowance if the app is covered and t
 |---|---|
 | `starts_again_at` | "stopped until February 1: this month's free allowance is used up" / "It starts again by itself." |
 | `starts_again_at`, today or earlier | "stopped: starts again soon" / "You have a new free allowance, and it starts again by itself." |
+| `can_start_at` | "stopped: this month's free allowance is used up" / "You stopped it yourself, and can start it again from February 1." |
+| `can_start_at`, today or earlier | "stopped: you have a new free allowance" / "You stopped it yourself, and can start it again soon." |
 | `kept_until` | "stopped: your credit is used up" / "Its data is kept until March 3, 2027. See https://freepod.eu/settings/billing" |
 | `kept_until`, past | the same / "Its data was kept until March 3, 2027 and can now be deleted. See …" |
 | neither, from an older platform | "stopped: nothing pays for it" / "See …" |

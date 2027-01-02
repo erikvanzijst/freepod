@@ -18,7 +18,7 @@ from tests.conftest import ADMIN_EMAIL, auth_header, create_user, make_bare_depl
 
 OWNER = "owner@example.com"
 OTHER = "other@example.com"
-NO_DATES = {"starts_again_at": None, "kept_until": None}
+NO_DATES = {"starts_again_at": None, "can_start_at": None, "kept_until": None}
 
 
 def _rows(db_session, deployment_id) -> list[DeploymentPowerORM]:

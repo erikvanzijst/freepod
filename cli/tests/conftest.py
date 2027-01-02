@@ -395,6 +395,16 @@ PAYMENT_STOPS = [
         "You have a new free allowance, and it starts again by itself.",
     ),
     (
+        {"can_start_at": "2027-02-01"},
+        "stopped: this month's free allowance is used up",
+        "You stopped it yourself, and can start it again from February 1.",
+    ),
+    (
+        {"can_start_at": "2027-01-20"},
+        "stopped: you have a new free allowance",
+        "You stopped it yourself, and can start it again soon.",
+    ),
+    (
         {"starts_again_at": None, "kept_until": "2027-01-20"},
         "stopped: your credit is used up",
         f"Its data is kept until January 20, 2027. See {BILLING}",
