@@ -2,7 +2,7 @@
 
 ---
 
-**Effective date:** 2026-11-16  
+**Effective date:** 2027-02-15  
 **Provider:** Freepod VZW  
 organised under the laws of Belgium, with registered office at
 `[REGISTERED ADDRESS]`, enterprise number `[BE 0xxx.xxx.xxx]`
@@ -16,6 +16,9 @@ Freepod hosting service, websites, APIs, and related software (together, the
 Service, you ("**Customer**", "**you**") agree to these Terms. If you do not
 agree, do not use the Service.
 
+If you accept this version before its effective date, it applies to you from the
+moment you accept it.
+
 If you are entering into these Terms on behalf of a company or other
 organisation, you represent that you have authority to bind that organisation,
 and "you" refers to that organisation.
@@ -27,15 +30,17 @@ and "you" refers to that organisation.
 - **"Customer Content"** — any data, files, documents, images, software,
   configuration, or other material that you or your end users upload to, store
   on, generate within, or transmit through the Service.
-- **"Instance"** — a hosted application environment, storage volume, and
-  associated resources provisioned to you through the Service.
+- **"App"** — an application that you run on the Service, with the storage and
+  other resources provisioned for it. It is a Third-Party Application or one that
+  you build yourself. Our website and documentation also call it a pod or a
+  deployment.
 - **"Third-Party Application"** — any open-source or third-party software
   application that Freepod makes available for deployment, or that you otherwise
-  request, and that you choose to provision and operate as part of your Instance.
-  Freepod is not the author of Third-Party Applications and does not control
-  their functionality or data-processing behaviour.
-- **"End User"** — any person you permit to access or use your Instance or
-  Customer Content.
+  request, and that you choose to provision and operate as an App. Freepod is not
+  the author of Third-Party Applications and does not control their functionality
+  or data-processing behaviour.
+- **"End User"** — any person you permit to access or use your Apps or Customer
+  Content.
 - **"Acceptable Use Policy"** or **"AUP"** — the policy at https://freepod.eu/legal/aup,
   incorporated into these Terms by reference.
 - **"DPA"** — the Data Processing Agreement at https://freepod.eu/legal/dpa, incorporated into
@@ -43,7 +48,11 @@ and "you" refers to that organisation.
 - **"Consumer"** — a natural person acting for purposes outside their trade,
   business, craft, or profession, within the meaning of applicable consumer
   protection law.
-- **"Fees"** — the subscription and usage charges for the Service.
+- **"Free Allowance"** — an amount of usage per calendar month that we may offer
+  without charge, for Apps of the products that we select.
+- **"Credit"** — an amount that we grant to your account, and that pays for usage
+  that a Free Allowance does not cover.
+- **"Fees"** — the charges for your usage of the Service.
 
 ---
 
@@ -65,14 +74,13 @@ the extent caused by our failure to provide reasonable security measures.
 
 ## 3. The Service
 
-3.1 **What we provide.** Freepod provisions and operates user-owned hosted
-application Instances (including storage, networking, and compute resources) on
-shared cloud infrastructure, on a subscription basis, as described on our
-website and in your selected plan.
+3.1 **What we provide.** Freepod hosts and operates your Apps (including storage,
+networking, and compute resources) on shared cloud infrastructure, as described
+on our website.
 
 3.2 **Changes to the Service.** We may modify, add, or discontinue features of
-the Service. Where a change materially reduces core functionality of a paid
-plan, we will give reasonable advance notice and, for affected Consumers, the
+the Service. Where a change materially reduces core functionality of the
+Service, we will give reasonable advance notice and, for affected Consumers, the
 rights described in Section 12 (Consumer provisions).
 
 3.3 **"As available".** The Service is provided on an "as available" basis.
@@ -118,6 +126,13 @@ upstream project is abandoned or a security issue arises. Where reasonably
 practicable we will give you advance notice. Freepod is not obliged to continue
 offering any particular Third-Party Application.
 
+3.9 **Limits.** The Service has limits, such as on how much each App can store and
+on how many Apps an account can have. An App that reaches a storage limit may be
+unable to save new data until you raise the limit or remove data. The current
+limits are shown in your account or in our documentation. We may change them, and
+will give reasonable advance notice where a lower limit would affect an App you
+already have.
+
 ---
 
 ## 4. Customer Content and ownership
@@ -158,22 +173,22 @@ a breach of our obligations under the DPA or applicable mandatory law.
 
 5.3 **Backups we provide.** Any backups we perform are for our operational
 purposes (e.g. disaster recovery) and do not create an obligation to restore
-specific Customer Content on request unless expressly stated in your plan.
+specific Customer Content on request unless we have expressly agreed to one in
+writing.
 
 5.4 **No self-service restore.** The Service provides no backup, snapshot, or
 point-in-time restore that you can reach — not through the application, the
 CLI, or a support request. This applies to the database and the object storage
-provided with a deployment alike: if you delete or overwrite data, you cannot
-get it back.
+provided with an App alike: if you delete or overwrite data, you cannot get it
+back.
 Section 5.1 is not boilerplate here; your own exports are the only copy you can
 rely on.
 
-5.5 **Retention after deletion.** When you delete a deployment, its access is
-revoked immediately and its data — both its database and its object storage —
-is destroyed after a retention period of **1 day**. Copies of its volumes in our
-operational backups (Section 5.3) are never restored and are deleted within
-**16 days** of the deletion. We may change these periods; the current values are
-the ones published here.
+5.5 **Deletion is permanent.** When an App is deleted, by you or by us, its access
+is revoked immediately and its data, including its database and object storage, is
+permanently deleted. You cannot get it back. Copies that remain for technical
+reasons, such as in our operational backups (Section 5.3), are not available to
+you and are erased within **16 days** of the deletion.
 
 ---
 
@@ -198,23 +213,55 @@ actual or suspected violations.
 
 ## 7. Fees, billing, and taxes
 
-7.1 **Fees.** You agree to pay the Fees for your selected plan. Unless stated
-otherwise, subscriptions renew automatically for successive terms until
-cancelled.
+7.1 **Usage-based Fees.** The Service has no subscription and no minimum term.
+Fees are based on what your Apps use, such as processing power, memory and
+storage, at the prices published on our website. Data that we store for you
+counts as usage for as long as we store it, also while an App is stopped. We
+settle usage per calendar month (UTC), after the month has ended.
 
-7.2 **Taxes.** Fees are exclusive of taxes unless stated. Where Freepod (or its
+7.2 **What pays for usage.** Usage is paid for, in this order, by your Free
+Allowance (if any, and applicable to select Apps only), by your Credit, and by a
+payment method, if you have added one. You only owe Fees for usage that remains
+for a payment method to pay. If you have not added one, you owe us nothing for
+usage that your Free Allowance and Credit do not cover, and Section 7.4 applies.
+
+7.3 **Free Allowance and Credit.** We provide these voluntarily. A Free Allowance
+only covers Apps of the products that we select, which share one allowance per
+account. Credit can pay for any App. Neither can be transferred, exchanged for
+money or paid out. What is left of a Free Allowance at the end of a month expires.
+What is left of your Credit carries over to the next month. We may change or end
+the Free Allowance, including which products it covers, with at least 30 days'
+notice. We do not take back Credit, unless it was granted by mistake or obtained
+by abuse.
+
+7.4 **When nothing pays for an App.** We may stop an App when neither a Free
+Allowance, nor your Credit, nor a payment method pays for its usage. We may stop
+all your Apps when you reach a spending limit that applies to your account. We
+will tell you by email when we do. While an App is stopped, it cannot be reached
+or started, and you may not be able to add new ones. Apps that a Free Allowance
+covers can run again from the start of the next calendar month.
+
+7.5 **How long we keep a stopped App.** We keep an App that we stopped under
+Section 7.4 or 7.8, with its Customer Content, for at least **60 days** from the
+day we stopped it. We will email you the date until which we keep it, and remind
+you before that date. Until then, you may ask us for an export of its Customer
+Content, which we will provide where technically feasible. If the App may still not
+run after that date, we may permanently delete it and its Customer Content
+(Section 5.5). Deleting an App does not close your account.
+
+7.6 **Taxes.** Fees are exclusive of taxes unless stated. Where Freepod (or its
 payment provider / merchant of record) is required to collect VAT, GST, sales
 tax, or similar, those amounts will be added.
 
-7.3 **Payment provider.** Payments are processed by Mollie. Your use of
+7.7 **Payment provider.** Payments are processed by Mollie. Your use of
 payment services may be subject to their terms.
 
-7.4 **Non-payment.** If Fees are overdue, we may suspend the Service after
-reasonable notice. See Section 11.
+7.8 **Non-payment.** If Fees are overdue, we may stop all your Apps after
+reasonable notice, until the Fees are paid. Section 7.5 then applies to them.
 
-7.5 **Price changes.** We may change Fees for future billing periods with at
-least 30 days' notice. For Consumers, price changes take effect no earlier
-than the next renewal and you may cancel before they apply.
+7.9 **Price changes.** We may change our prices with at least 30 days' notice. New
+prices only apply to usage after they take effect. If you do not accept them, you
+may stop using the Service before then (Section 11.1).
 
 ---
 
@@ -238,7 +285,7 @@ acting for a third-party controller) and Freepod is a processor or sub-processor
 limited to hosting it, as set out in Section 3.7 and the DPA. You are responsible
 for the lawfulness of that processing, including any privacy notices, cookie or
 other consents (such as for cookies or tracking the application sets), and
-responses to data-subject requests relating to data held within your Instance.
+responses to data-subject requests relating to data held within your Apps.
 **Freepod's Privacy Policy does not cover personal data processed by Third-Party
 Applications you operate**, and Freepod does not, by deploying an application on
 your instruction, become its controller.
@@ -270,7 +317,7 @@ relating to certain offences against minors), and a good-faith statement of
 accuracy.
 
 9.3 **Our action.** Upon a valid notice or our own awareness, we may remove or
-disable access to the content, suspend the relevant Instance, and notify
+disable access to the content, suspend the relevant App, and notify
 affected parties as required by law. We will act in a diligent, non-arbitrary,
 and objective manner and, where required, provide a statement of reasons and
 information on redress.
@@ -298,23 +345,26 @@ grants to a Consumer and that cannot be excluded. See Section 12.
 
 ## 11. Suspension and termination
 
-11.1 **By you.** You may cancel your subscription at any time, effective at the
-end of the current billing period, via Application -> Delete.
+11.1 **By you.** You may stop using the Service at any time, without giving a
+reason, by deleting your Apps on the dashboard or with the `freepod` command-line
+client. A deleted App has no further usage. You still owe any Fees for usage
+before you deleted it. To close your account as well, contact
+support@freepod.eu.
 
 11.2 **By us.** We may suspend or terminate the Service, in whole or part, with
 notice where practicable, if: (a) you materially breach these Terms or the AUP;
 (b) Fees are overdue; (c) required by law or a valid order; or (d) your use
 poses a security, legal, or operational risk to the Service or others. Where the
 risk is severe (e.g. illegal content, active attack), suspension may be
-immediate.
+immediate. Section 7 governs how we stop and delete Apps because nothing pays for
+them or because Fees are overdue.
 
-11.3 **Effect of termination.** Upon termination, your right to use the Service
-ends. For 30 days after termination (the "**Export Window**"), you may
-request export of Customer Content where technically feasible, **except** where
-termination results from a legal prohibition or serious AUP violation. After the
-Export Window, we may permanently delete Customer Content, subject to backup
-cycles and legal-retention requirements. **You are responsible for retrieving
-Customer Content before deletion.**
+11.3 **Effect of termination by us.** When we terminate the Service for a reason
+other than those in Section 7, your right to use it ends and we stop your Apps.
+Section 7.5 then applies to them: we keep them for at least 60 days from the day
+we stopped them, during which you may ask for an export. This does **not** apply
+where termination results from a legal prohibition or a serious AUP violation. **You
+are responsible for retrieving Customer Content before it is deleted.**
 
 11.4 **Survival.** Sections 4.3, 5, 10, 13, 14, 15, and 16 survive termination.
 
@@ -327,13 +377,12 @@ non-waivable statutory rights under the consumer law of your country of
 residence, including conformity rights and remedies for defective digital
 services.
 
-12.2 **Right of withdrawal.** If you are an EU/EEA Consumer, you generally have
-the right to withdraw from a distance contract within 14 days without giving a
-reason. **However**, by subscribing you may expressly request that the Service
-begin during the withdrawal period and acknowledge that you lose the right of
-withdrawal once the Service has been fully performed, or — for digital content —
-once performance has begun with your prior express consent and acknowledgement
-of loss of the right.
+12.2 **Right of withdrawal.** If you are an EU/EEA Consumer, you have the right to
+withdraw from your contract with us within 14 days of entering into it, without
+giving a reason, by telling us at support@freepod.eu. By adding an App, you
+expressly request that we start providing the Service right away, during those 14
+days. If you then withdraw, you only owe Fees for your usage until that moment.
+After the 14 days, you can still leave at any time (Section 11.1).
 
 12.3 **Liability that cannot be excluded.** Nothing in these Terms excludes or
 limits our liability for death or personal injury caused by our negligence, for
@@ -342,8 +391,11 @@ misconduct, or for any other liability that cannot be excluded under applicable
 mandatory law. The caps in Section 13 apply to Consumers only to the extent
 permitted by such law.
 
-12.4 **Online dispute resolution.** The European Commission provides an ODR
-platform at https://ec.europa.eu/consumers/odr.
+12.4 **Out-of-court dispute resolution.** If we cannot resolve a complaint
+together, you can turn to a consumer dispute resolution body. In Belgium, that is
+the Consumer Mediation Service at https://consumerombudsman.be. The European
+Commission lists the bodies in other countries at
+https://consumer-redress.ec.europa.eu/dispute-resolution-bodies.
 
 ---
 
@@ -412,10 +464,10 @@ any dispute arising out of or relating to these Terms.
 ## 16. General
 
 16.1 **Changes to these Terms.** We may update these Terms. For material
-changes, we will give reasonable advance notice (e.g. by email or in-product).
-For Consumers, changes apply from the next renewal and continued use after the
-effective date constitutes acceptance; if you do not accept, you may cancel
-before the change takes effect.
+changes, we will give at least 30 days' notice by email or in-product, unless the
+law requires a change sooner. Changes apply from their effective date, and
+continued use after it constitutes acceptance. If you do not accept them, you may
+stop using the Service before that date (Section 11.1).
 
 16.2 **Force majeure.** We are not liable for any failure or delay caused by
 events beyond our reasonable control (including infrastructure or
@@ -426,9 +478,9 @@ disputes, or governmental action).
 assign them to an affiliate or in connection with a merger, acquisition, or sale
 of assets, on notice.
 
-16.4 **Entire agreement.** These Terms, together with the AUP, DPA, Privacy
-Policy, and any plan-specific terms, are the entire agreement between you and us
-regarding the Service and supersede prior agreements on its subject matter.
+16.4 **Entire agreement.** These Terms, together with the AUP, DPA, and Privacy
+Policy, are the entire agreement between you and us regarding the Service and
+supersede prior agreements on its subject matter.
 
 16.5 **Severability.** If any provision is held unenforceable, it will be
 modified to the minimum extent necessary, and the remaining provisions remain in

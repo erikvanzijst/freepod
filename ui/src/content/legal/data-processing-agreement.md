@@ -9,7 +9,7 @@ Customer's behalf.
 In case of conflict between this DPA and the Terms, this DPA prevails with
 respect to the processing of Personal Data.
 
-**Effective date:** 2026-09-27  
+**Effective date:** 2027-02-15  
 This DPA takes effect on the effective date of the Terms and is versioned
 alongside them.
 
@@ -114,13 +114,13 @@ the Customer in meeting its own notification obligations.
 
 3.8 **Deletion or return.** At the Customer's choice, delete or return all
 Personal Data after the end of the provision of the Service, and delete existing
-copies, unless EU or Member-State law requires storage. This aligns with the
-Export Window and deletion terms in the Terms. A deleted deployment's database
-and object storage are destroyed after the retention period stated in the Terms
-(Section 5.5), and copies in the Processor's operational backups within the
-period stated there; the Processor operates no tenant-reachable backup or restore
-facility, so return of Personal Data must be exported by the Customer before
-deletion.
+copies, unless EU or Member-State law requires storage. When an App is deleted,
+the Personal Data in it is deleted, and remaining copies are erased, as Section
+5.5 of the Terms describes. The Processor operates no tenant-reachable backup or
+restore facility, so return of Personal Data must be exported by the Customer
+before deletion. An App that Freepod stopped is kept for the period in Section 7.5
+of the Terms. The Customer instructs Freepod to keep the Personal Data in it
+during that period, and permits Freepod to delete it afterwards.
 
 3.9 **Audits and information.** Make available to the Customer information
 necessary to demonstrate compliance with Article 28, and allow for and
@@ -190,21 +190,20 @@ long as Freepod processes Personal Data on the Customer's behalf.
 - **Roles:** The Customer is the Controller (or, where the Customer is itself a
   processor for a third-party controller, the Customer is a processor and Freepod
   is a Sub-processor). Freepod is the Processor.
-- **Subject matter:** Freepod's hosting and operation of the Customer's
-  Instance(s) and any deployed Third-Party Applications, and the storage and
+- **Subject matter:** Freepod's hosting and operation of the Customer's Apps,
+  including any deployed Third-Party Applications, and the storage and
   related processing of Personal Data contained therein, as necessary to provide
   the Service.
 - **Duration:** For the term of the Terms and until deletion or return of the
-  Personal Data in accordance with Section 3.8 (the Export Window and the
-  expiry of operational backups, Section 5.5 of the Terms).
-- **Frequency:** Continuous, for as long as the Instance exists.
+  Personal Data in accordance with Section 3.8.
+- **Frequency:** Continuous, for as long as the App exists.
 - **Nature of processing:** Storage, hosting, hosting-related computation,
   transmission, caching, backup, replication, restoration, deletion, and security
   and operational monitoring of Personal Data, performed at the Customer's
   direction. Freepod does not access the content of the Personal Data except as
   necessary to provide, secure, or support the Service, or as required by law.
 - **Purpose of processing:** To provide the Service — that is, to host and operate
-  the Customer's chosen application Instance(s) and store the associated data on
+  the Customer's chosen Apps and store the associated data on
   the Customer's behalf.
 - **Categories of Data Subjects (determined by the Customer):** may include, for
   example, the Customer's own customers, clients, members, or subscribers; the
@@ -222,17 +221,14 @@ long as Freepod processes Personal Data on the Customer's behalf.
 - **Special-category and criminal-offence data (Articles 9 and 10):** The Service
   is **not specifically designed or marketed for** special-category Personal Data
   (Article 9) or criminal-offence data (Article 10). The Customer may
-  nevertheless technically store such data within its Instance (for example, a
+  nevertheless technically store such data within its Apps (for example, a
   photo or document may reveal it). The Customer is **solely responsible** for
   determining the lawfulness of any such processing, for having a valid Article 9
   or Article 10 basis, and for implementing any additional safeguards required.
 - **Retention:** Personal Data is retained while it remains in the Customer's
-  Instance and during the Export Window after termination, after which it is
-  deleted in accordance with Section 3.8 and the expiry of operational backups
-  (Section 5.5 of the Terms), unless
-  applicable law requires longer retention. A deleted deployment's database and
-  object storage are destroyed after the retention period in the Terms
-  (Section 5.5), currently 1 day.
+  Apps, which includes the period for which Freepod keeps a stopped App (Section
+  7.5 of the Terms). It is then deleted in accordance with Section 3.8, unless
+  applicable law requires longer retention.
 
 ## Annex 2 — Technical and organisational measures (Article 32)
 
@@ -240,7 +236,7 @@ long as Freepod processes Personal Data on the Customer's behalf.
   access.
 - **Encryption:** encryption in transit (TLS); encryption at rest where
   implemented.
-- **Network security:** firewalling, isolation between customer Instances,
+- **Network security:** firewalling, isolation between customer Apps,
   intrusion monitoring.
 - **Resilience:** backups, disaster-recovery procedures, monitoring.
 - **Operational security:** logging, change management, vulnerability management,

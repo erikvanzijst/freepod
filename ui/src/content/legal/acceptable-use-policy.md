@@ -2,7 +2,7 @@
 
 ---
 
-**Effective date:** 2026-07-01  
+**Effective date:** 2027-02-15  
 **Provider:** Freepod ("Freepod").  
 **Abuse reports:** abuse@freepod.eu
 
@@ -61,29 +61,26 @@ systems (whether ours or a third party's).
 3.3 **Abuse Service resources**, including: unauthorised cryptocurrency mining;
 deliberately circumventing usage limits, quotas, or billing; or consuming
 resources in a manner that degrades the Service for other customers
-("noisy-neighbour" abuse) beyond the limits of your plan.
+("noisy-neighbour" abuse) beyond the limits that apply to your account.
 
-3.4 **Resell, sublicense, or provide the Service to third parties** except as
-expressly permitted by your plan.
-
-3.5 **Use the Service for high-risk applications** where failure could lead to
+3.4 **Use the Service for high-risk applications** where failure could lead to
 death, personal injury, or severe environmental or property damage (e.g. life-
 support, nuclear, aircraft, or emergency-response systems), unless expressly
 agreed in writing. The Service is not designed or warranted for such uses.
 
-3.6 **Misrepresent your identity** or forge headers/identifiers to disguise the
+3.5 **Misrepresent your identity** or forge headers/identifiers to disguise the
 origin of content or traffic.
 
 ---
 
 ## 4. Security and operational responsibilities
 
-4.1 You must keep your Instances, applications, and dependencies reasonably
-secure and up to date, and must not knowingly run vulnerable software that
-endangers the Service or others.
+4.1 You must keep your Apps and their dependencies reasonably secure and up to
+date, and must not knowingly run vulnerable software that endangers the Service or
+others.
 
-4.2 You must safeguard your credentials and promptly remediate compromised
-Instances on notice from us.
+4.2 You must safeguard your credentials and promptly remediate compromised Apps on
+notice from us.
 
 4.3 You must respond promptly to abuse notices we forward to you.
 
@@ -112,7 +109,7 @@ act diligently.
 6.1 **Our rights.** We may investigate suspected violations and, in our
 reasonable discretion and proportionate to the violation: (a) remove or disable
 access to content; (b) throttle, suspend, or terminate the Service or an
-Instance; (c) suspend or close the account; and (d) take any action required by
+App; (c) suspend or close the account; and (d) take any action required by
 law.
 
 6.2 **Severity-based response.** For severe violations (e.g. CSAM, active

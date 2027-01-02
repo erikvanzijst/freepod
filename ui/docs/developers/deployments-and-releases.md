@@ -101,7 +101,7 @@ A deployment can also be deleted from the [dashboard](app:/).
 Deleting a deployment:
 
 - stops the application and frees its hostname once the deletion has finished;
-- deletes its [PostgreSQL database](storage/postgresql.mdx) and [object storage bucket](storage/object-storage.mdx). Access ends immediately; the data is destroyed after one day and cannot be recovered;
+- deletes its [PostgreSQL database](storage/postgresql.mdx) and [object storage bucket](storage/object-storage.mdx). Access ends immediately, and the data cannot be recovered;
 - deletes its variables;
 - ends usage metering for it.
 
