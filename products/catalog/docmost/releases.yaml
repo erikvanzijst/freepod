@@ -1,3 +1,17 @@
+- version: "0.99.0"
+  notes: |-
+    A refreshed look, a block actions menu, and a free starter
+    license for small workspaces.
+
+    - The interface got a refresh: a cleaner, more consistent look,
+      plus a new graphite dark mode
+    - Block actions: open a block's menu from its handle, or drag
+      the handle to move a block, on touch devices too
+    - Cmd+K / Ctrl+K lists your recently viewed pages
+    - Choose how pages sort in the sidebar, including A-Z
+    - Workspaces of up to 2 members can activate a free starter
+      license for Business features
+    - New languages: Finnish, Swedish and Danish
 - version: "0.98.2"
   notes: |-
     A maintenance update that brings security fixes. Nothing about how
