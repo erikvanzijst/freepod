@@ -614,6 +614,16 @@ def test_the_disk_claim_follows_the_catalog_without_a_new_template(db_session, c
         assert len(templates(db_session, product.id)) == 1
 
 
+def test_own_identity_follows_the_catalog_without_a_new_template(db_session, catalog_dir, static_dir):
+    for allowed in (None, True, None):
+        fields = {} if allowed is None else {"own_identity": allowed}
+        write_document(catalog_dir, with_product(**fields))
+        reconcile(db_session, catalog_dir)
+        product = products(db_session)[0]
+        assert product.own_identity is bool(allowed)
+        assert len(templates(db_session, product.id)) == 1
+
+
 def test_the_allowance_is_left_alone(db_session, catalog_dir, static_dir):
     write_document(catalog_dir, with_product())
     reconcile(db_session, catalog_dir)

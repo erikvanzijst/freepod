@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 import pytest
 from sqlmodel import select
 
-from app.models import DeploymentDelegationORM, DeploymentORM
+from app.models import DeploymentDelegationORM, DeploymentORM, ProductORM
 from app.services import deployments as deployment_service
 from tests.conftest import (
     auth_header,
@@ -67,6 +67,8 @@ def account(client, db_session):
 def template(client, db_session):
     """A canonical template to create deployments from."""
     product_id = client.post("/api/products", json={"name": "app", "description": "app"}).json()["id"]
+    db_session.get(ProductORM, product_id).own_identity = True
+    db_session.commit()
     template_id = client.post(
         f"/api/products/{product_id}/templates",
         json={
@@ -231,8 +233,10 @@ def test_a_selected_deployments_source_is_answered(client, account):
     assert resp.json().get("code") == "source_not_linked"
 
 
-def test_a_delegate_updates_a_selected_deployment(client, account):
+def test_a_delegate_updates_a_selected_deployment(client, db_session, account):
     owner, studio, blog, _ = account
+    db_session.get(DeploymentORM, blog).desired_template.product.own_identity = True
+    db_session.commit()
     resp = client.put(
         f"/api/users/{owner}/deployments/{blog}", json={"name": "renamed"}, headers=through(studio)
     )

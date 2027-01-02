@@ -23,7 +23,7 @@ SCHEMA = {
 
 def _setup(db_session):
     user = make_accepted_user(db_session, "owner@example.com")
-    product = ProductORM(name="Nextcloud")
+    product = ProductORM(name="Nextcloud", own_identity=True)
     db_session.add(product)
     db_session.flush()
     template = ProductTemplateVersionORM(

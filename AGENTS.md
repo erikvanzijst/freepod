@@ -37,9 +37,11 @@ This repository is a monorepo with:
   [add-build-subsystem](openspec/changes/archive/2026-08-14-add-build-subsystem/design.md),
   [add-deployment-logs](openspec/changes/archive/2026-08-18-add-deployment-logs/design.md),
   [builds-belong-to-deployments](openspec/changes/archive/2026-09-25-builds-belong-to-deployments/design.md)
-- **A deployment has an identity of its own**: an owner-chosen `name`,
+- **A deployment has an identity of its own**: a `name`,
   unique among the owner's live deployments, and an optional description and
-  icon that fall back to the product's. The `name` column keeps the generated
+  icon that fall back to the product's. Owners may change them only where
+  the product's catalog file sets `own_identity`, as Custom's does; clients
+  read that field and never check for a product. The `name` column keeps the generated
   Helm release name; the owner's name is `display_name`, which reads report
   as `name`. A project file claims top-level keys as `managed_fields`, which
   only a request carrying the list may change. An update releases only when

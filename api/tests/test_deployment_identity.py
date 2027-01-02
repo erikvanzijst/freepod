@@ -17,6 +17,7 @@ from app.models import (
     DeploymentORM,
     DeploymentReconcileJobORM,
     DeploymentReleaseORM,
+    ProductTemplateVersionORM,
 )
 from app.services import deployment_identity
 from app.services.jobs import JobService
@@ -56,9 +57,16 @@ def _product(client, name="Nextcloud"):
     return template_id
 
 
+def _own_identity(db_session, template_id, allowed) -> None:
+    db_session.get(ProductTemplateVersionORM, template_id).product.own_identity = allowed
+    db_session.commit()
+
+
 @pytest.fixture
-def setup(client):
-    return create_user(client, OWNER)["id"], _product(client)
+def setup(client, db_session):
+    user_id, template_id = create_user(client, OWNER)["id"], _product(client)
+    _own_identity(db_session, template_id, True)
+    return user_id, template_id
 
 
 def _create(client, setup, host, *, email=OWNER, **extra):
@@ -485,3 +493,40 @@ def test_a_take_over_keeps_the_value_and_the_file_can_claim_it_back(client, db_s
     assert _put(client, setup, created["id"], description="Edited").status_code == 200
     back = _put(client, setup, created["id"], description="From the file again", managed_fields=["description"])
     assert (back.json()["managed_fields"], back.json()["description"]) == (["description"], "From the file again")
+
+
+# ── Products whose apps have no identity of their own ────────────────────
+
+
+IDENTITY = [{"name": "Photos"}, {"description": "Ours"}, {"icon": _image("PNG")}, {"managed_fields": ["name"]}]
+
+
+@pytest.mark.parametrize("fields", IDENTITY)
+def test_a_create_with_an_identity_is_refused(client, db_session, setup, fields):
+    _own_identity(db_session, setup[1], False)
+    resp = _create(client, setup, "a.example.com", **fields)
+    assert (resp.status_code, resp.json()["code"]) == (409, "identity_not_editable")
+    assert db_session.exec(select(DeploymentORM)).all() == []
+
+
+@pytest.mark.parametrize("fields", IDENTITY)
+def test_an_update_of_the_identity_is_refused(client, db_session, setup, fields):
+    _own_identity(db_session, setup[1], False)
+    created = _created(client, setup, "a.example.com")
+    _ready(db_session, created["id"])
+    resp = _put(client, setup, created["id"], **fields)
+    assert (resp.status_code, resp.json()["code"]) == (409, "identity_not_editable")
+
+
+def test_an_update_that_repeats_the_identity_is_accepted(client, db_session, setup):
+    _own_identity(db_session, setup[1], False)
+    created = _created(client, setup, "a.example.com", managed_fields=["auth"])
+    _ready(db_session, created["id"])
+    assert created["name"] == "Nextcloud"
+    assert created["desired_template"]["product"]["own_identity"] is False
+    resp = _put(
+        client, setup, created["id"], name="Nextcloud", description=None, icon=None,
+        user_values_json={"host": "b.example.com"}, managed_fields=["auth"],
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["hostname"] == "b.example.com"

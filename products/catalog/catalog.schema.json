@@ -275,6 +275,11 @@
           "default": null,
           "title": "Disk Claim"
         },
+        "own_identity": {
+          "default": false,
+          "title": "Own Identity",
+          "type": "boolean"
+        },
         "features": {
           "items": {
             "$ref": "#/$defs/ListingFeature"

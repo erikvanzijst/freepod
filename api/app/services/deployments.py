@@ -395,6 +395,9 @@ def create_deployment(
 
     storage_class = _choose_storage_class()
 
+    identity.refuse_identity_changes(
+        template, [key for key in identity.IDENTITY_KEYS if getattr(payload, key) is not None]
+    )
     if payload.name is not None:
         display_name = identity.normalize_name(payload.name)
         identity.require_name_free(session, user_id=user.id, name=display_name)
@@ -846,6 +849,7 @@ def update_deployment(session: Session, update: DeploymentUpdate) -> DeploymentR
     )
 
     columns, changed = _identity_changes(deployment, update)
+    identity.refuse_identity_changes(target_template, changed)
     changed_values = identity.changed_chart_keys(stored_values, new_user_values)
     if update.managed_fields is not None:
         columns["managed_fields"] = identity.validate_managed_fields(

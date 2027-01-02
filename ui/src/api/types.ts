@@ -72,6 +72,8 @@ export interface ProductSummary {
   icon_url?: string | null
   tagline?: string | null
   template_id?: number | null
+  /** Whether its apps' owners may change their name, description and icon. */
+  own_identity?: boolean
 }
 
 export interface ProductTemplate {

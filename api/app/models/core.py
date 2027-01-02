@@ -335,6 +335,12 @@ class ProductORM(ProductBase, table=True):
     # The claim that an app's disk limit is for, with `{release}` for the release's
     # name. Null when its apps have no disk. Written only by the catalog reconciler.
     disk_claim: Optional[str] = Field(default=None, sa_column=Column(Text(), nullable=True))
+    # Whether the owner of an app may give it a name, description and icon of its own.
+    # Written only by the catalog reconciler.
+    own_identity: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default=text("false")),
+    )
     template: "ProductTemplateVersionORM" = Relationship(
         back_populates="products",
         sa_relationship_kwargs={"foreign_keys": "ProductORM.template_id", "lazy": "joined"},
@@ -417,6 +423,8 @@ class ProductSummary(SQLModel):
     icon_url: Optional[str] = None
     tagline: Optional[str] = None
     template_id: Optional[int] = None
+    # Whether its apps' owners may change their name, description and icon.
+    own_identity: bool = False
 
     @model_validator(mode="before")
     @classmethod

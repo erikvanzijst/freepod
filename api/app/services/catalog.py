@@ -156,6 +156,8 @@ class ProductBlock(CatalogModel):
     # The PersistentVolumeClaim that the disk limit is for, with `{release}` for the
     # release's name. Without it, the product's apps have no disk to their owners.
     disk_claim: str | None = None
+    # Whether the owner of an app may give it a name, description and icon of its own.
+    own_identity: bool = False
     features: list[ListingFeature] = Field(default_factory=list)
     links: list[ListingLink] = Field(default_factory=list)
     screenshots: list[CatalogScreenshot] = Field(default_factory=list, max_length=SCREENSHOTS_MAX_COUNT)
@@ -675,6 +677,7 @@ def document_from_product(
             license=product.license,
             typical_cost_cents=product.typical_cost_cents,
             disk_claim=product.disk_claim,
+            own_identity=product.own_identity,
             features=product.features or [],
             links=product.links or [],
         ),
@@ -948,6 +951,7 @@ class CatalogReconciler:
         product.license = block.license
         product.typical_cost_cents = block.typical_cost_cents
         product.disk_claim = block.disk_claim
+        product.own_identity = block.own_identity
         product.features = [feature.model_dump(mode="json") for feature in block.features]
         product.links = [link.model_dump(mode="json") for link in block.links]
         product.curated = True

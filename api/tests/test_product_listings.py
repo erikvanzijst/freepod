@@ -21,7 +21,7 @@ from app.models import (
 from tests.conftest import client  # noqa: F401
 
 ANONYMOUS = {"X-Freepod-Email": ""}
-SUMMARY_FIELDS = {"id", "name", "slug", "icon_url", "tagline", "template_id"}
+SUMMARY_FIELDS = {"id", "name", "slug", "icon_url", "tagline", "template_id", "own_identity"}
 LISTING_ONLY = {"license", "features", "links", "screenshots"}
 
 FEATURE = {"title": "Sync", "body": "Backs up your phone.", "icon": "sync"}

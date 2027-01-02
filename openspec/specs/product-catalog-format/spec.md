@@ -277,3 +277,14 @@ The `product` block MAY hold `disk_claim`: the name of the PersistentVolumeClaim
 #### Scenario: Not a valid name
 - **WHEN** a catalog file sets a `disk_claim` that can't be the name of a claim
 - **THEN** validation fails with an error that names the field
+
+### Requirement: A catalog file states whether its apps have an identity of their own
+The `product` block MAY hold `own_identity`, a boolean that is false when it is left out: whether the owner of an app may give it a name, description and icon of its own (deployment-identity).
+
+#### Scenario: Custom
+- **WHEN** Custom's catalog file sets `own_identity: true`
+- **THEN** owners can change the name, description and icon of their Custom apps
+
+#### Scenario: Left out
+- **WHEN** a catalog file leaves it out, as Nextcloud's does
+- **THEN** owners can't change those of their Nextcloud apps

@@ -48,7 +48,9 @@ export function DeployDialog({ product, userId, onClose, deployment, onLaunched,
   const [hostnameValid, setHostnameValid] = useState(true)
   const [requiredFilled, setRequiredFilled] = useState(true)
   const [tosAccepted, setTosAccepted] = useState(false)
-  const [identity, setIdentity] = useState<IdentityDraft | null>(deployment ? identityDraft(deployment) : null)
+  const [identity, setIdentity] = useState<IdentityDraft | null>(
+    deployment?.desired_template.product.own_identity ? identityDraft(deployment) : null,
+  )
   const [nameError, setNameError] = useState<string | undefined>()
 
   const isEditMode = Boolean(deployment)

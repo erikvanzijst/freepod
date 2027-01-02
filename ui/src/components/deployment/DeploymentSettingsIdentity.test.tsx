@@ -64,7 +64,7 @@ const template: ProductTemplate = {
     required: ['hostname'],
   },
   created_at: '2026-01-01T00:00:00Z',
-  product: custom,
+  product: { ...custom, own_identity: true },
 }
 
 function deployment(overrides: Partial<Deployment> = {}): Deployment {
@@ -130,6 +130,14 @@ describe('Settings: the deployment identity', () => {
     })
     expect(body).not.toHaveProperty('icon')
     expect(body).not.toHaveProperty('managed_fields')
+  })
+
+  it('leaves the identity out for a product whose apps have none of their own', async () => {
+    open(deployment({ desired_template: { ...template, product: custom } }))
+    await clickUpdate()
+    await waitFor(() => expect(updateDeploymentMock).toHaveBeenCalledTimes(1))
+    expect(screen.queryByTestId('deployment-identity')).not.toBeInTheDocument()
+    expect(updateDeploymentMock.mock.calls[0][2]).not.toHaveProperty('name')
   })
 
   it('leaves a setting the deployment never had out of a rename', async () => {

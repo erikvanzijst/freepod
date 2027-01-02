@@ -2,11 +2,36 @@
 
 ## Purpose
 A deployment's own identity: the name, description and icon its owner knows it by,
-falling back to its product's where the owner has set none, whatever the product.
+falling back to its product's where the owner has set none. The product decides whether
+the owner may set them.
 
 ## Requirements
 
-### Requirement: Every deployment has a name its owner chooses
+### Requirement: The product decides whether its apps have an identity of their own
+
+A product SHALL have `own_identity`, which its catalog file sets and which is false by
+default. Every deployment read SHALL report it on the template's product. Where it is
+false, a create that gives a name, description or icon, an update that changes one, and
+a `managed_fields` that names one SHALL be refused with `409` and code
+`identity_not_editable`; an update that repeats the current values SHALL be accepted.
+Clients SHALL offer to edit the identity by this field alone, never by which product it is.
+
+#### Scenario: Renaming a Nextcloud
+
+- **WHEN** an owner sends an update that renames their Nextcloud deployment
+- **THEN** the request is refused with `409` and code `identity_not_editable`
+
+#### Scenario: Settings of a Nextcloud
+
+- **WHEN** an owner opens the settings of their Nextcloud deployment
+- **THEN** they hold no name, description or icon
+
+#### Scenario: Repeating the current name
+
+- **WHEN** an update of a Nextcloud deployment changes its hostname and repeats its name
+- **THEN** the update is accepted
+
+### Requirement: Every deployment has a name
 
 A deployment SHALL have a `name`: free-form text of 1 to 100 characters after trimming
 surrounding whitespace, containing no control characters. It SHALL be stored as
@@ -66,7 +91,7 @@ is in use, the platform SHALL append ` 2`, ` 3` and so on, taking the first free
 
 ### Requirement: A name can be changed and nothing else follows it
 
-The owner SHALL be able to rename a deployment at any status other than `deleting` or
+Where the product allows it, the owner SHALL be able to rename a deployment at any status other than `deleting` or
 `deleted`. A rename SHALL change neither the hostname nor the release name, SHALL create
 no release, and SHALL queue no reconcile.
 
@@ -79,7 +104,8 @@ no release, and SHALL queue no reconcile.
 
 ### Requirement: Description and icon fall back to the product's
 
-A deployment MAY carry its own `description`, up to 500 characters, and its own icon.
+Where the product allows it, a deployment MAY carry its own `description`, up to 500
+characters, and its own icon.
 Where it carries none, every surface that shows the deployment SHALL show its product's
 description or icon. Clearing either SHALL restore the product's.
 

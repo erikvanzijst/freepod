@@ -5,6 +5,7 @@ product:
   name: Custom user app
   description: External developer app harness
   icon: icon.png
+  own_identity: true
 upstream:
   source:
     type: github-release

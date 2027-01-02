@@ -9,7 +9,7 @@ from uuid import UUID
 import pytest
 from sqlmodel import select
 
-from app.models import DeploymentORM, DeploymentReleaseORM
+from app.models import DeploymentORM, DeploymentReleaseORM, ProductORM
 from tests.conftest import (
     auth_header,
     client,  # noqa: F401
@@ -51,6 +51,8 @@ def _template(client, product_id: int, version: str, schema: dict) -> int:
 def product(client, db_session):
     user_id = create_user(client, OWNER)["id"]
     product_id = client.post("/api/products", json={"name": "Nextcloud", "description": "d"}).json()["id"]
+    db_session.get(ProductORM, product_id).own_identity = True
+    db_session.commit()
     return user_id, product_id
 
 

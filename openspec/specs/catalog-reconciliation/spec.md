@@ -367,3 +367,10 @@ The reconciler SHALL write `disk_claim` to the product and clear it when the cat
 #### Scenario: Added to an existing product
 - **WHEN** `disk_claim` is added to a catalog file and the reconciler runs
 - **THEN** the product has it, and its template versions are the same as before
+
+### Requirement: Own identity is applied without a new template
+The reconciler SHALL write `own_identity` to the product, false when the catalog file doesn't have it. Changing it SHALL NOT create a template version, so that existing apps follow at once.
+
+#### Scenario: Added to an existing product
+- **WHEN** `own_identity: true` is added to a catalog file and the reconciler runs
+- **THEN** the product has it, and its template versions are the same as before

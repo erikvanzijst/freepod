@@ -11,9 +11,9 @@ To change them, select the app on the dashboard to expand its row, select **Sett
 
 ## Name, description and icon
 
-Each app has a name, shown on its dashboard row and on its **Sign in with Freepod** page. A new app is named after the product, such as **Nextcloud**, or **Nextcloud 2** when that name is taken. Names are unique among your apps, ignoring case.
+Each app has a name, shown on its dashboard row and on its **Sign in with Freepod** page. A new app is named after the product, such as **Nextcloud**, or **Nextcloud 2** when you already have one. The name, description and icon of an app from the catalog can't be changed.
 
-**Settings** also changes the app's name, its description and its icon. **Upload** takes any image your browser can open, lets you crop it to a square, and resizes it for you. Until you upload one, the app shows the product's icon; **Reset** returns to it. Changing only the name, description or icon does not restart the app.
+For an app you build yourself, **Settings** also changes its name, its description and its icon. Names are unique among your apps, ignoring case. **Upload** takes any image your browser can open, lets you crop it to a square, and resizes it for you. Until you upload one, the app shows a default icon; **Reset** returns to it. Changing only the name, description or icon does not restart the app.
 
 ## Settings managed by `.freepod.json`
 

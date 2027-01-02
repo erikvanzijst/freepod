@@ -51,6 +51,15 @@ class ManagedByProjectFile(ConflictException):
         )
 
 
+class IdentityNotEditable(ConflictException):
+    def __init__(self, keys: Iterable[str], product_name: str):
+        super().__init__(
+            f"The {' and '.join(k for k in IDENTITY_KEYS if k in set(keys))} of a "
+            f"{product_name} app cannot be changed",
+            code="identity_not_editable",
+        )
+
+
 class ImmutableValue(ConflictException):
     def __init__(self, path: str):
         self.path = path
@@ -180,6 +189,13 @@ def icon_differs(encoded: str | None, *, current_sha256: str | None) -> bool:
     return hashlib.sha256(data).hexdigest() != current_sha256
 
 
+def refuse_identity_changes(template: ProductTemplateVersionORM, changed: Iterable[str]) -> None:
+    """Refuse an identity of its own to an app whose product doesn't allow one."""
+    keys = set(changed) & set(IDENTITY_KEYS)
+    if keys and not template.product.own_identity:
+        raise IdentityNotEditable(keys, template.product.name)
+
+
 def chart_keys(template: ProductTemplateVersionORM) -> set[str]:
     chart = derive_projections(template.values_schema_json).chart
     properties = (chart or {}).get("properties") or {}
@@ -187,6 +203,8 @@ def chart_keys(template: ProductTemplateVersionORM) -> set[str]:
 
 
 def validate_managed_fields(keys: Iterable[str], template: ProductTemplateVersionORM) -> list[str]:
+    keys = list(keys)
+    refuse_identity_changes(template, keys)
     allowed = set(IDENTITY_KEYS) | chart_keys(template)
     result: list[str] = []
     for key in keys:

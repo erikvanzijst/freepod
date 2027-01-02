@@ -7,7 +7,7 @@ import pytest
 from sqlmodel import select
 
 from app.config import get_settings
-from app.models import DeploymentORM, UserORM
+from app.models import DeploymentORM, ProductTemplateVersionORM, UserORM
 from tests.conftest import client, db_session  # noqa: F401
 from tests.conftest import auth_header, create_user
 
@@ -235,6 +235,8 @@ def _deployed(client, db_session, email, name):
     """A user with a deployment, created while their acceptance was current."""
     user = create_user(client, email)
     template_id = _setup_product_template(client, name)
+    db_session.get(ProductTemplateVersionORM, template_id).product.own_identity = True
+    db_session.commit()
     resp = client.post(
         f"/api/users/{user['id']}/deployments",
         json=_create_body(template_id, f"{name}.example.com"),

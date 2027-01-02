@@ -796,6 +796,8 @@ def test_apps_past_their_date(db_session, account, photos, wiki):
 def test_update_of_a_held_app_keeps_it_stopped(db_session, account, photos):
     _enforce(db_session, account)
     _finish(db_session, photos)
+    photos.desired_template.product.own_identity = True
+    db_session.commit()
     read = deployment_service.update_deployment(
         db_session, DeploymentUpdate(id=photos.id, user_id=account.id, name="Pictures")
     )
