@@ -1,5 +1,7 @@
-FROM bitnami/kubectl AS kubectl
-FROM derailed/k9s AS k9s
+# Pinned: an untagged image that moves invalidates every layer below, and CI then
+# rebuilds the whole image in each job.
+FROM registry.k8s.io/kubectl:v1.37.4 AS kubectl
+FROM derailed/k9s:v0.60.0 AS k9s
 FROM alpine:3.22 AS helm
 # Keep in sync with api/Dockerfile. Official release, pinned and checksummed:
 # d3fk/helm only publishes `latest`, and helm v4.2.2 drops trailing newlines
@@ -17,7 +19,7 @@ FROM mcr.microsoft.com/devcontainers/python:3.13-trixie
 ARG PI_VERSION=0.85.1
 
 COPY --from=k9s /bin/k9s /usr/local/bin/k9s
-COPY --from=kubectl /opt/bitnami/kubectl/bin/kubectl /usr/local/bin/kubectl
+COPY --from=kubectl /bin/kubectl /usr/local/bin/kubectl
 COPY --from=helm /helm /usr/local/bin/helm
 COPY --from=golang /usr/local/go /usr/local/go
 COPY --from=ghcr.io/opentofu/opentofu:1.13.13-minimal /usr/local/bin/tofu /usr/local/bin/tofu
