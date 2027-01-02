@@ -33,9 +33,11 @@ A power row's state SHALL be either `running` or `stopped`, enforced by the data
 ### Requirement: The reason is one of a closed set
 
 A power row's reason SHALL be one of `manual`, `payment` or `maintenance`, enforced by the database.
-- `manual` covers an owner, administrator or operator action, in either direction.
-- `payment` is reserved for stopping a deployment in payment arrears. No component produces it yet, but the schema SHALL accept it, so that the later phase adds a producer without a migration.
-- `maintenance` is a stop the platform holds while an operator works on the deployment. Only the platform records it, and only the platform lifts it.
+- `manual` covers an owner, administrator or operator action, and the platform putting back what one of them chose.
+- `payment` is a stop the platform holds while nothing pays for the deployment.
+- `maintenance` is a stop the platform holds while an operator works on the deployment.
+
+Only the platform records and lifts the last two.
 
 #### Scenario: An unknown reason is rejected
 
@@ -141,3 +143,27 @@ Power rows SHALL belong to exactly one deployment and SHALL be removed when that
 
 - **WHEN** a deployment row is deleted
 - **THEN** its power rows are deleted with it
+
+### Requirement: Deployment reads say when a held deployment runs again
+
+Every deployment read, single and listed, SHALL say for a deployment whose desired power is `stopped` with reason `payment` either when it starts again by itself, or until when it is kept, and nothing for any other. Both SHALL be days in UTC. The first SHALL be the 1st of the month after the desired power row was recorded, for a product that the allowance covers. The second SHALL be the 60th day after that row was recorded, for any other.
+
+#### Scenario: Held until the next allowance
+
+- **WHEN** a deployment that the allowance covers is held in January
+- **THEN** its read says that it starts again on February 1, and has no date until which it is kept
+
+#### Scenario: Held without credit
+
+- **WHEN** a deployment that the allowance doesn't cover was held on January 2
+- **THEN** its read says that it is kept until March 3, and not when it starts again
+
+#### Scenario: Just after midnight
+
+- **WHEN** it is February 1, 00:10 UTC, and that deployment hasn't been released yet
+- **THEN** its read still says February 1, and not March 1
+
+#### Scenario: Stopped by its owner
+
+- **WHEN** a deployment is stopped with reason `manual`
+- **THEN** its read has neither date

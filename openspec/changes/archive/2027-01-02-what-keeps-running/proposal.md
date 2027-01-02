@@ -37,6 +37,7 @@ During the free period, the allowance is €100 a month and covers every app, so
 - `monthly-bills`: the monthly email and the administrators' summary mention apps that are still stopped
 - `deployment-create-contract`: a new app is refused when nothing pays for it or the account has the most it can have
 - `deployment-power-api`: the platform holds and releases an app over money, also one whose last change failed
+- `deployment-release-ledger`: holding an app whose last deploy failed creates a release
 - `deployment-power-data-model`: the reason `payment` is now used, and reads say until when
 - `deployment-power-ui`: the row says why an app is stopped and when it runs again
 - `deploy-dialog-shared`: the install card says when an app can't be added

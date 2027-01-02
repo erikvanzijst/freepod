@@ -4,7 +4,7 @@ One query says what each app cost per unbilled month, and `bill_lines` turns a m
 lines. The bill, the page, the email and the administrators' overview all use these two,
 so they always agree. Amounts are euro cents excluding VAT, months are calendar months in
 UTC. Rationale: openspec/changes/archive/2026-12-31-monthly-bills/design.md and
-openspec/changes/what-keeps-running/design.md.
+openspec/changes/archive/2027-01-02-what-keeps-running/design.md.
 """
 
 from __future__ import annotations

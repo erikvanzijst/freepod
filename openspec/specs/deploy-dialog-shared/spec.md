@@ -41,9 +41,8 @@ The `DeployDialogContent` component SHALL accept: product (for header display), 
 The Dashboard's `DeployDialog` SHALL show a card between the header and the app settings when
 installing an app, and none when editing a deployment. The card SHALL show, in this order, what
 the app costs in a typical month, the titles of the features in the product's listing, and what
-pays for it: the free allowance if it covers the product, else the account's credit if any is
-left, else that Freepod is free for now. It SHALL omit the cost or the features when the listing
-has none.
+pays for it: the free allowance if it covers the product and isn't used up, else the account's
+credit. It SHALL omit the cost or the features when the listing has none.
 
 #### Scenario: Installing an app with listed features
 - **WHEN** a user installs an app whose listing has the features "Passkeys" and "Autofill"
@@ -166,3 +165,22 @@ the deployment holds.
 #### Scenario: A name the field cannot hold is not prefilled
 - **WHEN** the owner's display name is longer than the field's `maxLength`
 - **THEN** the field starts empty
+
+### Requirement: An app that can't be added says why
+When nothing would pay for the app, or the account has the most apps it can have, the install dialog SHALL say so in place of what pays for the app, and what to do about it. It SHALL then show neither the app settings nor a Launch button. It SHALL NOT mention payment methods.
+
+#### Scenario: The maximum number of apps
+- **WHEN** a user with 50 apps opens an app to install, and 50 is the maximum
+- **THEN** the dialog says that an account can have 50 apps, and to remove one or contact support
+
+#### Scenario: No credit left
+- **WHEN** a user without credit opens an app that the allowance doesn't cover
+- **THEN** the dialog says that their credit is used up, and how to get help
+
+#### Scenario: The allowance is used up
+- **WHEN** a user without credit opens an app that the allowance covers, after using it up in January
+- **THEN** the dialog says that they can add the app from February 1
+
+#### Scenario: It changed in the meantime
+- **WHEN** the platform refuses the new app although the dialog offered it
+- **THEN** the dialog shows the platform's explanation
