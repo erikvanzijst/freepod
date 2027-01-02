@@ -7,10 +7,10 @@ anything from it.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Annotated, Any, Optional
+from typing import Annotated, Any, Literal, Optional
 from uuid import UUID
 
 from pydantic import BeforeValidator, StringConstraints
@@ -99,6 +99,7 @@ class CreditORM(SQLModel, table=True):
 class AuditAction(StrEnum):
     CREDIT_GRANTED = "credit.granted"
     STORAGE_LIMITS_CHANGED = "storage.limits_changed"
+    APP_DELETED = "app.deleted"
 
 
 class AuditLogORM(SQLModel, table=True):
@@ -144,6 +145,11 @@ class BillRead(SQLModel):
     net_cents: int
 
 
+# Which of an account's apps may run: all, those the free allowance covers, or none.
+Runs = Literal["all", "covered", "none"]
+NearlyUsed = Literal["allowance", "credit"]
+
+
 class BillingRead(SQLModel):
     """An account's current month so far. Amounts are euro cents excluding VAT."""
 
@@ -157,6 +163,12 @@ class BillingRead(SQLModel):
     allowance_covers_all: bool
     credit_left_cents: int
     recorded_through: Optional[datetime] = None
+    runs: Runs
+    # What keeps the running apps running and is at least 80% used.
+    nearly_used: Optional[NearlyUsed] = None
+    apps: int
+    # Null without a maximum.
+    max_apps: Optional[int] = None
 
 
 CREDIT_REASON_MAX = 200
@@ -216,6 +228,21 @@ class AccountBilling(SQLModel):
     credit_left_cents: int
 
 
+class PastDateApp(SQLModel):
+    """An app that nothing pays for and that was kept until a day that has passed."""
+
+    deployment_id: UUID
+    user_id: int
+    email: str
+    name: str
+    hostname: Optional[str] = None
+    stopped_at: datetime
+    kept_until: date
+    stored_bytes: int
+    # When its owner was last reminded of this date.
+    reminded_at: Optional[datetime] = None
+
+
 class BillingOverview(SQLModel):
     """Every account's billing. ``last_month`` is null until one has closed since billing
     started."""
@@ -223,3 +250,5 @@ class BillingOverview(SQLModel):
     month_start: datetime
     last_month: Optional[MonthTotals] = None
     accounts: list[AccountBilling]
+    # Oldest first.
+    past_date: list[PastDateApp]

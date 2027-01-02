@@ -18,6 +18,8 @@ from tests.conftest import (
 from tests.test_deployment_identity import _ready
 from tests.test_route_scopes import _routes
 
+pytestmark = pytest.mark.usefixtures("many_apps")
+
 OWNER = "owner@example.com"
 OTHER = "someone@example.com"
 STUDIO_SCOPES = "deployments:write git:write"

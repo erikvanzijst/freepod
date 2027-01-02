@@ -94,6 +94,7 @@ export function DeploymentRow({ deployment, userId, deletePending, onEdit, onDel
         <Stack spacing={2.5} sx={{ pl: { xs: 1, sm: 10 }, pr: 1, pb: 3 }}>
           {view.status.hint && <Typography sx={{ fontSize: 14, color: fg.muted }}>{view.status.hint}</Typography>}
           {view.problem && <ProblemNotice problem={view.problem} />}
+          {view.held && <ProblemNotice problem={view.held} tone="waiting" />}
           {power.error && <Alert severity="warning">{power.error}</Alert>}
 
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(6, auto)' }, justifyContent: 'start', columnGap: 5, rowGap: 2 }}>

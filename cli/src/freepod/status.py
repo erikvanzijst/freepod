@@ -22,10 +22,10 @@ from .delete import address, read_deployment
 from .power import (
     MAINTENANCE_END,
     MAINTENANCE_STOP,
-    PAYMENT_REMEDY,
-    PAYMENT_STOP,
+    PAYMENT,
     RUNNING,
     STOPPED,
+    explain_payment_stop,
     power,
 )
 from .project import PROJECT_FILE, Project, require_project
@@ -47,7 +47,6 @@ _POWER_STATE = {
 
 _STOP_TEXT = {
     "manual": "stopped — `freepod start` runs it",
-    "payment": f"{PAYMENT_STOP} — {PAYMENT_REMEDY[0].lower()}{PAYMENT_REMEDY[1:].rstrip('.')}",
     "maintenance": f"{MAINTENANCE_STOP} — {MAINTENANCE_END}",
 }
 
@@ -177,6 +176,8 @@ def summarize(
             "desired": current.get("desired"),
             "applied": current.get("applied"),
             "reason": current.get("reason"),
+            "starts_again_at": current.get("starts_again_at"),
+            "kept_until": current.get("kept_until"),
         },
         "state": state(record),
         "release": _release(record),
@@ -208,6 +209,8 @@ def _state_text(summary: Dict[str, Any]) -> str:
         return "being deleted"
     if name == "stopped":
         reason = summary["power"].get("reason")
+        if reason == PAYMENT:
+            return " — ".join(explain_payment_stop(summary["power"], summary["environment"]))
         return _STOP_TEXT.get(reason, f"stopped ({reason})" if reason else "stopped")
     return name
 

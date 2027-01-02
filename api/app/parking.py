@@ -76,6 +76,7 @@ _PAGE = Template("""<!doctype html>
     overflow-wrap: anywhere;
   }
   p { margin: 0; color: var(--muted); font-size: 0.9375rem; text-wrap: pretty; }
+  a { color: inherit; }
   footer {
     margin-top: 2.5rem;
     padding-top: 1.5rem;
@@ -90,7 +91,7 @@ _PAGE = Template("""<!doctype html>
   <main>
     <div class="dot" aria-hidden="true"></div>
     <h1>$host is stopped.</h1>
-    <p>Its owner has stopped this app. Its data is kept, and it will be served here again once it is started.</p>
+    <p>This app isn't running right now. If it's yours, you can see why on your <a href="$dashboard">Freepod dashboard</a>.</p>
     <footer>Freepod</footer>
   </main>
 </body>
@@ -151,11 +152,18 @@ class ParkingGuard:
     @staticmethod
     async def _park(scope: Scope, send: Send) -> None:
         host = request_host(scope)
+        dashboard = f"{get_settings().base_url.rstrip('/')}/"
         if _is_browser_navigation(scope):
-            body = _PAGE.substitute(host=html.escape(host, quote=True)).encode()
+            body = _PAGE.substitute(
+                host=html.escape(host, quote=True), dashboard=html.escape(dashboard, quote=True)
+            ).encode()
             content_type = b"text/html; charset=utf-8"
         else:
-            body = f"{host} is stopped.\n".encode()
+            body = (
+                f"{host} is stopped.\n"
+                "This app isn't running right now. If it's yours, you can see why on your "
+                f"Freepod dashboard: {dashboard}\n"
+            ).encode()
             content_type = b"text/plain; charset=utf-8"
         await send(
             {

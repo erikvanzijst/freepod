@@ -2,11 +2,11 @@ import { useState } from 'react'
 import { Box, Button, Collapse, Stack, Typography } from '@mui/material'
 import OpenInNewRounded from '@mui/icons-material/OpenInNewRounded'
 import ErrorOutlineRounded from '@mui/icons-material/ErrorOutlineRounded'
-import CreditCardOffRounded from '@mui/icons-material/CreditCardOffRounded'
+import PauseCircleOutlineRounded from '@mui/icons-material/PauseCircleOutlineRounded'
 import type { Deployment } from '../../api/types'
 import { fg, MONO } from '../landing/landingTokens'
 import { SUPPORT_EMAIL } from '../../content/contact'
-import { toneColor, type DeploymentProblem, type DeploymentView } from './deploymentView'
+import { toneColor, type DeploymentProblem, type DeploymentView, type Tone } from './deploymentView'
 
 export interface DeploymentCardProps {
   deployment: Deployment
@@ -38,7 +38,7 @@ export function OpenButton({ view, label = 'Open', fullWidth = false }: { view: 
 export function StatusLine({ view, size = 14 }: { view: DeploymentView; size?: number }) {
   const color = toneColor[view.status.tone]
   return (
-    <Stack direction="row" alignItems="center" spacing={0.85} sx={{ minWidth: 0 }}>
+    <Stack direction="row" alignItems="center" spacing={0.85} sx={{ minWidth: 0, maxWidth: '100%' }}>
       <Box
         component="span"
         sx={{
@@ -52,7 +52,7 @@ export function StatusLine({ view, size = 14 }: { view: DeploymentView; size?: n
           '@keyframes dpPulse': { '0%, 100%': { opacity: 1 }, '50%': { opacity: 0.35 } },
         }}
       />
-      <Typography noWrap sx={{ fontSize: size, color: view.status.tone === 'ok' ? fg.muted : color, fontWeight: 500 }}>
+      <Typography sx={{ fontSize: size, minWidth: 0, whiteSpace: { sm: 'nowrap' }, color: view.status.tone === 'ok' ? fg.muted : color, fontWeight: 500 }}>
         {view.status.label}
       </Typography>
     </Stack>
@@ -70,15 +70,21 @@ const linkSx = {
   '&:hover': { color: fg.primary },
 } as const
 
+interface ProblemNoticeProps {
+  problem: DeploymentProblem
+  tone?: Extract<Tone, 'problem' | 'waiting'>
+  compact?: boolean
+}
+
 /** A problem in plain words, with the raw error tucked away for support. */
-export function ProblemNotice({ problem, compact = false }: { problem: DeploymentProblem; compact?: boolean }) {
+export function ProblemNotice({ problem, tone = 'problem', compact = false }: ProblemNoticeProps) {
   const [details, setDetails] = useState(false)
-  const payment = problem.title === 'Payment failed'
-  const color = payment ? toneColor.waiting : toneColor.problem
+  const color = toneColor[tone]
+  const Icon = tone === 'waiting' ? PauseCircleOutlineRounded : ErrorOutlineRounded
   return (
     <Box sx={{ p: compact ? 1.5 : 2, borderRadius: '10px', background: `${color}14`, border: `1px solid ${color}40` }}>
       <Stack direction="row" spacing={1.25} alignItems="flex-start">
-        {payment ? <CreditCardOffRounded sx={{ fontSize: 19, color, mt: 0.15 }} /> : <ErrorOutlineRounded sx={{ fontSize: 19, color, mt: 0.15 }} />}
+        <Icon sx={{ fontSize: 19, color, mt: 0.15 }} />
         <Box sx={{ minWidth: 0, flex: 1 }}>
           <Typography sx={{ fontWeight: 600, fontSize: 14.5 }}>{problem.title}</Typography>
           <Typography sx={{ fontSize: 13.5, color: fg.muted, lineHeight: 1.5 }}>{problem.message}</Typography>

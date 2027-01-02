@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import sys
+from datetime import date
 from typing import Callable, List, Optional
 
 import httpx
@@ -376,3 +377,37 @@ def write_user_config(helpers) -> None:
 
     path = ensure_config_dir() / "config.json"
     path.write_text(json.dumps({"credential": {"helpers": helpers}}), encoding="utf-8")
+
+
+BILLING = "https://freepod.eu/settings/billing"
+
+#: On January 20, 2027: the dates the platform sends with a stop because nothing
+#: pays for it, and how the client explains them.
+PAYMENT_STOPS = [
+    (
+        {"starts_again_at": "2027-02-01", "kept_until": None},
+        "stopped until February 1: this month's free allowance is used up",
+        "It starts again by itself.",
+    ),
+    (
+        {"starts_again_at": "2027-01-20", "kept_until": None},
+        "stopped: starts again soon",
+        "You have a new free allowance, and it starts again by itself.",
+    ),
+    (
+        {"starts_again_at": None, "kept_until": "2027-01-20"},
+        "stopped: your credit is used up",
+        f"Its data is kept until January 20, 2027. See {BILLING}",
+    ),
+    (
+        {"starts_again_at": None, "kept_until": "2027-01-19"},
+        "stopped: your credit is used up",
+        f"Its data was kept until January 19, 2027 and can now be deleted. See {BILLING}",
+    ),
+    ({}, "stopped: nothing pays for it", f"See {BILLING}"),
+]
+
+
+@pytest.fixture
+def payment_today(monkeypatch):
+    monkeypatch.setattr("freepod.power._today", lambda: date(2027, 1, 20))

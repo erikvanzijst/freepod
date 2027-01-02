@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import subprocess
+from datetime import datetime
 
 import pytest
 from sqlalchemy import event
@@ -12,6 +13,8 @@ from app.models import DeploymentORM
 from app.models.core import DeploymentPowerORM
 from app.services import deployments as deployment_service
 from tests.conftest import ADMIN_EMAIL, make_bare_deployment
+
+NO_DATES = {"starts_again_at": None, "kept_until": None}
 
 
 def _admin_id(db_session) -> int:
@@ -43,21 +46,22 @@ def _read(client, deployment) -> dict:
 
 def test_a_never_stopped_deployment_reads_running(client, db_session):
     deployment = make_bare_deployment(db_session, _admin_id(db_session))
-    assert _read(client, deployment) == {"desired": "running", "applied": "running", "reason": None}
+    assert _read(client, deployment) == {"desired": "running", "applied": "running", "reason": None, **NO_DATES}
 
 
 def test_a_stopping_deployment(client, db_session):
     deployment = make_bare_deployment(db_session, _admin_id(db_session))
     stop = _power(db_session, deployment, "stopped")
     _set(db_session, deployment, desired=stop)
-    assert _read(client, deployment) == {"desired": "stopped", "applied": "running", "reason": "manual"}
+    assert _read(client, deployment) == {"desired": "stopped", "applied": "running", "reason": "manual", **NO_DATES}
 
 
 def test_a_stopped_deployment(client, db_session):
     deployment = make_bare_deployment(db_session, _admin_id(db_session))
     stop = _power(db_session, deployment, "stopped", reason="payment")
     _set(db_session, deployment, desired=stop, applied=stop)
-    assert _read(client, deployment) == {"desired": "stopped", "applied": "stopped", "reason": "payment"}
+    read = _read(client, deployment)
+    assert (read["desired"], read["applied"], read["reason"]) == ("stopped", "stopped", "payment")
 
 
 def test_a_starting_deployment_has_no_reason(client, db_session):
@@ -65,7 +69,26 @@ def test_a_starting_deployment_has_no_reason(client, db_session):
     stop = _power(db_session, deployment, "stopped")
     start = _power(db_session, deployment, "running")
     _set(db_session, deployment, desired=start, applied=stop)
-    assert _read(client, deployment) == {"desired": "running", "applied": "stopped", "reason": None}
+    assert _read(client, deployment) == {"desired": "running", "applied": "stopped", "reason": None, **NO_DATES}
+
+
+@pytest.mark.parametrize(
+    ("covered", "held", "starts_again_at", "kept_until"),
+    [
+        (True, datetime(2027, 1, 31, 23, 59), "2027-02-01", None),
+        (True, datetime(2027, 12, 5), "2028-01-01", None),
+        (False, datetime(2027, 1, 2, 0, 0), None, "2027-03-03"),
+        (False, datetime(2027, 1, 2, 23, 59), None, "2027-03-03"),
+    ],
+)
+def test_a_held_deployment_has_one_date(client, db_session, covered, held, starts_again_at, kept_until):
+    deployment = make_bare_deployment(db_session, _admin_id(db_session))
+    deployment.desired_template.product.free_allowance = covered
+    stop = _power(db_session, deployment, "stopped", reason="payment")
+    stop.created_at = held
+    _set(db_session, deployment, desired=stop, applied=stop)
+    read = _read(client, deployment)
+    assert (read["starts_again_at"], read["kept_until"]) == (starts_again_at, kept_until)
 
 
 @pytest.fixture
@@ -102,7 +125,7 @@ def test_listing_reads_power_without_a_query_per_deployment(db_session, client, 
         deployment = make_bare_deployment(db_session, user_id)
         row = _power(db_session, deployment, state)
         _set(db_session, deployment, desired=row, applied=row)
-    stop = _power(db_session, first, "stopped")
+    stop = _power(db_session, first, "stopped", reason="payment")
     _set(db_session, first, desired=stop)
 
     many, reads = _statements_listing(db_session, user_id)

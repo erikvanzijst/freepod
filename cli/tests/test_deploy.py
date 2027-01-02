@@ -19,7 +19,7 @@ from freepod.deploy import (
     wait_until_settled,
 )
 
-from conftest import json_response
+from conftest import PAYMENT_STOPS, json_response
 
 IMAGE = "7@sha256:" + "a" * 64
 TOS_VERSION = "2026-07-01"
@@ -1041,6 +1041,31 @@ def test_deploying_to_a_stopped_deployment_says_it_stays_stopped(make_api, tmp_p
     said = "\n".join(messages)
     assert "stays stopped" in said and "freepod start" in said
     assert not [p for m, p in platform.calls if m == "POST" and p.endswith("/start")]
+
+
+@pytest.mark.parametrize("dates, state, remedy", PAYMENT_STOPS)
+def test_deploying_while_nothing_pays_for_it(make_api, tmp_path, payment_today, dates, state, remedy):
+    def held(**kwargs):
+        record = deployment(**kwargs)
+        record["power"] = {"desired": "stopped", "applied": "stopped", "reason": "payment", **dates}
+        return record
+
+    platform = Platform(
+        reads=[held(status="ready", generation=3), held(status="ready", generation=4)],
+        update=held(status="provisioning", generation=4),
+    )
+    project_at(
+        tmp_path,
+        values={"hostname": "myapp-erik.freepod.app"},
+        pointer={"id": deployment()["id"], "name": "custom-d8dtx4"},
+    )
+    messages = []
+
+    run(make_api, platform, tmp_path, echo=messages.append)
+
+    said = "\n".join(messages)
+    assert f"The release is applied, but the deployment is {state}.\n  {remedy}" in said
+    assert "freepod start" not in said
 
 
 def test_deploying_to_a_running_deployment_says_nothing_about_power(make_api, tmp_path):

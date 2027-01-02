@@ -340,7 +340,7 @@ def get_user(
         400: {"description": "`user_values_json` fails validation against the template schema, or (code `image_not_retained`) the values carry an image that is no longer retained."},
         403: {"description": "Caller may only create deployments for their own account."},
         404: {"description": "The user or desired template does not exist."},
-        409: {"description": "The desired template is not the product's current version, the chosen hostname or (code `name_in_use`) name is already in use, an operation is already in progress, or a duplicate deployment exists."},
+        409: {"description": "The desired template is not the product's current version, the chosen hostname or (code `name_in_use`) name is already in use, an operation is already in progress, a duplicate deployment exists, (code `too_many_apps`) the account has the most apps it can have, or (code `nothing_pays`) neither its credit nor its free allowance pays for the app."},
     },
 )
 def create_deployment(
@@ -390,7 +390,9 @@ def create_deployment(
       the product's current version, the chosen hostname is already in use, an
       operation is already in progress, or a duplicate deployment already
       exists. Code `name_in_use` — the owner has a live deployment of that
-      name.
+      name. Code `too_many_apps` — the account has the most apps it can have.
+      Code `nothing_pays` — neither the account's credit nor its free
+      allowance pays for the app. The detail of both is meant for the owner.
     """
     payload.user_id = user_id
     deployment = deployment_service.create_deployment(
@@ -958,6 +960,9 @@ def delete_deployment_endpoint(
     - **deployment_id** — UUID of the deployment to delete.
 
     ## Behavior
+    When an administrator deletes an app that nothing paid for and that was past the
+    date until which it was kept, its owner gets an email.
+
     Deletion is asynchronous: the deployment enters the `deleting` state and its
     teardown proceeds in the background. The call is idempotent — deleting a
     deployment that is already being deleted still returns `204`. Returns no
@@ -969,7 +974,9 @@ def delete_deployment_endpoint(
     - **404 Not Found** — no such deployment exists for this user.
     - **409 Conflict** — an operation is already in progress for this deployment.
     """
-    deployment_service.delete_deployment(session, user_id=user_id, deployment_id=deployment_id)
+    deployment_service.delete_deployment(
+        session, user_id=user_id, deployment_id=deployment_id, actor_user_id=current_user.id
+    )
 
 
 @router.get(

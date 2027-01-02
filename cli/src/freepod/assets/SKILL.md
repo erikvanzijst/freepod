@@ -773,9 +773,15 @@ things those rules miss. Two wrinkles:
 
 ## When it goes wrong
 
-Start with `freepod status`. It says whether the deployment runs at all — a
-stopped one serves a "stopped" page, and a stop for payment or maintenance is
-not one you can lift — which release is live, and what has not been rolled out.
+Start with `freepod status`. It says whether the deployment runs at all, which
+release is live, and what has not been rolled out. A stopped deployment serves a
+"stopped" page. You can lift only the owner's own stop, with `freepod start`:
+
+- Stopped for maintenance: it returns to how it was once that ends.
+- Stopped because nothing pays for it: this month's free allowance or the credit
+  is used up. `freepod status` says until when. Deploying again, or creating
+  another deployment, doesn't help. Tell the user what it says: only the
+  account's owner can do something about it, on the dashboard.
 
 | Symptom                               | What it means                                   | What to do                                                                                                                                                                |
 |---------------------------------------|-------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------|

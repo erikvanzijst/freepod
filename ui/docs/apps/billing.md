@@ -14,7 +14,21 @@ Apps are billed by what they use: CPU, memory, databases, object storage and dis
 - The **free allowance** is €100 per month, for all your apps together. What you don't use doesn't carry over to the next month.
 - **Credit** pays for what the free allowance doesn't. What you don't use stays on your account.
 
-You are not charged for usage that neither covers. Freepod announces a change to this by email at least 30 days in advance.
+You are not charged for usage that neither covers, and apps stop once both are used up. Freepod announces a change to this by email at least 30 days in advance.
+
+## When the allowance is used up
+
+You get an email when your apps have used 80% of the free allowance. If it runs out and you have no credit, your apps stop until the 1st of the next month. Then they start again by themselves, except those you stopped yourself. Until then, they can't be started and you can't add new ones.
+
+- The data of a stopped app is kept.
+- What it stores still counts as usage.
+- Credit keeps your apps running after the allowance is used up.
+
+If you need more in a month, contact [support@freepod.eu](mailto:support@freepod.eu).
+
+## Number of apps
+
+An account can have up to 50 apps, including the applications you deploy with the `freepod` client. To add another, [delete one](managing/deleting-an-app.md) or contact support.
 
 ## Bills
 

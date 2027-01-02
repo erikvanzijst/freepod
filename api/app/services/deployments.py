@@ -28,7 +28,7 @@ from app.models import (
 from app.models.core import DeploymentPowerORM
 from app.network_policy import deployment_namespace_labels
 from app.services.jobs import JobService
-from app.services import admin_notices, app_access, object_storage, relational_storage
+from app.services import admin_notices, app_access, billing, object_storage, relational_storage
 from app.services import delegation
 from app.services import deployment_identity as identity
 from app.services import image_retention
@@ -384,6 +384,7 @@ def create_deployment(
     _validate_user_values(template, user_values)
 
     require_current_tos(user)
+    billing.require_can_add(session, user=user, product=template.product)
 
     # No deployment exists yet, so any named build is refused -- see
     # `_validate_build_reference`.
@@ -710,17 +711,20 @@ def get_bucket_details(
     return object_storage.get_bucket_details(deployment, viewer_id=viewer_id, usage=usage)
 
 
-def delete_deployment(session: Session, *, user_id: int, deployment_id: UUID) -> DeploymentRead:
+def delete_deployment(
+    session: Session, *, user_id: int, deployment_id: UUID, actor_user_id: int | None
+) -> DeploymentRead:
     """Mark a deployment as deleted.
 
     Retrieves the deployment ensuring it belongs to the given user. If not found,
     raises NotFoundException. Otherwise, sets the status to ``deleting``,
     empties its own selection and removes the keys added through it, and
     commits the transaction (the reconciler worker will perform the actual
-    deletion).
+    deletion). Without an actor the platform does it.
     """
     deployment = _get_deployment_orm(session, user_id=user_id, deployment_id=deployment_id)
     if deployment.status not in (DEPLOYMENT_STATUS_DELETING, DEPLOYMENT_STATUS_DELETED):
+        billing.record_deletion(session, deployment, actor_user_id=actor_user_id)
         deployment.status = DEPLOYMENT_STATUS_DELETING
         deployment.generation += 1
         deployment.last_error = None
@@ -982,6 +986,34 @@ def update_deployment(session: Session, update: DeploymentUpdate) -> DeploymentR
         deployment.desired_template_id,
     )
     return _read_with_vars(session, deployment)
+
+
+def repeat_release(session: Session, deployment: DeploymentORM) -> None:
+    """Make a new release like the desired one, to apply it again. For a deployment the
+    caller locked; never commits, and queues no reconcile.
+
+    Nothing is validated: the values were accepted before, and one that would be refused
+    now, such as a hostname that no longer resolves, must not stand in the way.
+    """
+    desired = session.get(DeploymentReleaseORM, deployment.desired_release_id)
+    assert desired is not None
+    release = DeploymentReleaseORM(
+        id=uuid4(),
+        number=_next_release_number(session, deployment_id=deployment.id),
+        deployment_id=deployment.id,
+        template_id=desired.template_id,
+        build_id=desired.build_id,
+        values_json=deepcopy(desired.values_json),
+    )
+    session.add(release)
+    session.flush()
+    vars_service.snapshot_release(session, release_id=release.id, deployment_id=deployment.id)
+    deployment.desired_release_id = release.id
+    deployment.status = DEPLOYMENT_STATUS_PROVISIONING
+    deployment.generation += 1
+    deployment.last_error = None
+    session.add(deployment)
+    session.flush()
 
 
 def _update_row(

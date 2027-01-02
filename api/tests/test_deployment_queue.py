@@ -92,7 +92,7 @@ def test_delete_deployment_sets_state_and_enqueues_delete_job(db_session):
     ).one()
     JobService(db_session).mark_job_done(job_id=create_job.id)
 
-    deleted = deployments.delete_deployment(db_session, user_id=user.id, deployment_id=dep.id)
+    deleted = deployments.delete_deployment(db_session, user_id=user.id, deployment_id=dep.id, actor_user_id=user.id)
     assert deleted.status == DEPLOYMENT_STATUS_DELETING
     assert deleted.generation == 2
     deleted_orm = db_session.get(deployments.DeploymentORM, dep.id)

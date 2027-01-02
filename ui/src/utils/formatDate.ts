@@ -4,7 +4,8 @@
  * local time and shift every one by the viewer's offset.
  */
 export function parseUtc(iso: string): Date {
-  return new Date(/[zZ]|[+-]\d\d:\d\d$/.test(iso) ? iso : `${iso}Z`)
+  // A date without a time is midnight UTC by itself.
+  return new Date(/^\d{4}-\d\d-\d\d$|[zZ]|[+-]\d\d:\d\d$/.test(iso) ? iso : `${iso}Z`)
 }
 
 /**

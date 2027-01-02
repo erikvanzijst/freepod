@@ -36,6 +36,18 @@ vi.mock('../api/endpoints', () => ({
   recordTosAcceptance: (...args: unknown[]) => recordTosAcceptanceMock(...args),
 }))
 
+const billing = (more = {}) => ({
+  month_end: '2027-02-01T00:00:00',
+  allowance_cents: 10000,
+  allowance_left_cents: 10000,
+  credit_left_cents: 0,
+  lines: [],
+  runs: 'covered',
+  apps: 1,
+  max_apps: 50,
+  ...more,
+})
+
 function renderWithQuery(ui: React.ReactNode) {
   const client = new QueryClient({
     defaultOptions: {
@@ -92,7 +104,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   getTosAcceptanceMock.mockResolvedValue(NOT_ACCEPTED)
   getProductListingMock.mockReset().mockResolvedValue({ features: [], free_allowance: true })
-  getBillingMock.mockReset().mockResolvedValue({ allowance_cents: 10000, credit_left_cents: 0, lines: [] })
+  getBillingMock.mockReset().mockResolvedValue(billing())
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -142,6 +154,37 @@ describe('DeployDialog', () => {
     await waitFor(() => expect(getProductListingMock).toHaveBeenCalled())
     expect(await screen.findByText('App settings:')).toBeInTheDocument()
     expect(screen.queryByRole('list', { name: 'Features' })).toBeNull()
+  })
+
+  it.each([
+    [true, { apps: 50, runs: 'all' }, 'You have 50 apps', "That's the most an account can have. Remove one to add another, or contact support if you need more."],
+    [false, {}, 'You have no credit left', "Hello World needs credit to run. Contact support if you'd like to use it."],
+    [true, { runs: 'none' }, "This month's free allowance is used up", 'You can add Hello World from February 1.'],
+  ])('says why an app cannot be added (covered: %s, %o)', async (free_allowance, more, title, text) => {
+    listTemplatesMock.mockResolvedValue([helloTemplate])
+    getProductListingMock.mockResolvedValue({ features: [], typical_cost_cents: 100, free_allowance })
+    getBillingMock.mockResolvedValue(billing(more))
+
+    renderWithQuery(<DeployDialog product={helloWorld} userId={1} onClose={vi.fn()} />)
+
+    expect(await screen.findByRole('region', { name: title })).toHaveTextContent(text)
+    expect(screen.getByText("That's a typical month.")).toBeInTheDocument()
+    expect(screen.queryByText('App settings:')).toBeNull()
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Launch' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['there is no maximum', () => getBillingMock.mockResolvedValue(billing({ runs: 'all', apps: 90, max_apps: null }))],
+    ['billing cannot be loaded', () => getBillingMock.mockRejectedValue(new Error('down'))],
+  ])('can be launched when %s', async (_when, mock) => {
+    listTemplatesMock.mockResolvedValue([helloTemplate])
+    mock()
+    renderWithQuery(<DeployDialog product={helloWorld} userId={1} onClose={vi.fn()} />)
+    await waitFor(() => expect(getBillingMock).toHaveBeenCalled())
+    expect(await screen.findByText('App settings:')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Launch' })).toBeInTheDocument()
   })
 
   it('prefills the hostname with the app name', async () => {

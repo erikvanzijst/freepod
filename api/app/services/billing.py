@@ -1,16 +1,17 @@
-"""Monthly bills by usage, and the credit that pays for them.
+"""Monthly bills by usage, the credit that pays for them, and which apps may run.
 
 One query says what each app cost per unbilled month, and `bill_lines` turns a month into
 lines. The bill, the page, the email and the administrators' overview all use these two,
 so they always agree. Amounts are euro cents excluding VAT, months are calendar months in
-UTC. Rationale: openspec/changes/archive/2026-12-31-monthly-bills/design.md.
+UTC. Rationale: openspec/changes/archive/2026-12-31-monthly-bills/design.md and
+openspec/changes/what-keeps-running/design.md.
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from uuid import UUID
 
 from sqlalchemy import func, text
@@ -29,16 +30,27 @@ from app.models import (
     CreditORM,
     CreditRead,
     DeploymentORM,
+    DeploymentStorageORM,
     MonthTotals,
+    NearlyUsed,
     NotificationORM,
+    PastDateApp,
     ProductORM,
+    Runs,
     UserORM,
 )
 from app.models.billing import CREDIT_REASON_MAX, MAX_CENTS, one_line
 from app.models.core import DeploymentPowerORM
-from app.services import admin_notices, notifications
-from app.services.errors import NotFoundException, ValidationException
-from app.services.reconcile_constants import POWER_STATE_STOPPED
+from app.services import admin_notices, billing_emails, notifications, power
+from app.services.admin_notices import AccountApps, FailedApp
+from app.services.billing_emails import ACCOUNT_REASON, SUPPORT_EMAIL, App
+from app.services.errors import ConflictException, NotFoundException, ValidationException
+from app.services.reconcile_constants import (
+    DEPLOYMENT_STATUS_ERROR,
+    POWER_REASON_PAYMENT,
+    POWER_STATE_RUNNING,
+    POWER_STATE_STOPPED,
+)
 from app.services.usage.report import current_month, recorded_through
 from app.services.usage.sampler import usage_behind
 
@@ -49,6 +61,11 @@ MIN_BILL_CENTS = 500
 CUSTOM_SLUG = "custom"
 # Administrators hear about missing bills from this day of the next month on.
 DELAYED_FROM_DAY = 3
+# How many days before an app's date its owner is reminded.
+REMIND_DAYS = (30, 7, 1)
+
+CODE_TOO_MANY_APPS = "too_many_apps"
+CODE_NOTHING_PAYS = "nothing_pays"
 
 # An account's open period starts where its last bill ended. That is looked up once per
 # account, before the join: per row, it makes the query for all accounts slow.
@@ -117,6 +134,12 @@ class Preview:
     lines: list[BillLine]
     allowance_left_cents: int
     credit_left_cents: int
+    runs: Runs
+
+
+def may_run(runs: Runs, *, covered: bool) -> bool:
+    """Whether an app may run, which the free allowance covers or not."""
+    return runs == "all" or (runs == "covered" and covered)
 
 
 def bill_lines(
@@ -162,10 +185,13 @@ def preview(
     lines = bill_lines(
         months.get(this_month, []), balance=balance, paying=paying, allowance_cents=allowance_cents
     )
+    allowance_left = allowance_cents + _amount(lines, FREE_ALLOWANCE)
+    credit_left = max(balance, 0) + _amount(lines, CREDIT)
     return Preview(
         lines=lines,
-        allowance_left_cents=allowance_cents + _amount(lines, FREE_ALLOWANCE),
-        credit_left_cents=max(balance, 0) + _amount(lines, CREDIT),
+        allowance_left_cents=allowance_left,
+        credit_left_cents=credit_left,
+        runs="all" if paying or credit_left else "covered" if allowance_left else "none",
     )
 
 
@@ -254,20 +280,27 @@ def report_month(session: Session, *, now: datetime) -> None:
         NotificationORM.kind == kind, NotificationORM.dedupe_key == key
     )
     if due and session.exec(announced.limit(1)).first() is None:
-        announce(session, totals, month=f"{month:%B}", dedupe_key=key)
+        extra = {} if totals.missing else {"past_date": len(_past_date(session, now=now))}
+        announce(session, totals, month=f"{month:%B}", dedupe_key=key, **extra)
         session.commit()
 
 
 def read_billing(session: Session, *, user_id: int, now: datetime | None = None) -> BillingRead:
     """An account's current month so far, and what is left to pay for it."""
     account = _live_account(session, user_id)
+    return _read(session, account, _account_preview(session, account, now=now), now=now)
+
+
+def _read(
+    session: Session, account: UserORM, result: Preview, *, now: datetime | None
+) -> BillingRead:
     this_month, next_month = current_month(now)
-    result = _account_preview(session, account, now=now)
     not_covered = select(ProductORM.id).where(
         ProductORM.deleted_at.is_(None),
         ProductORM.free_allowance.is_(False),
         ProductORM.slug.is_distinct_from(CUSTOM_SLUG),
     )
+    apps = _apps(session, account.id)
     return BillingRead(
         month_start=this_month,
         month_end=next_month,
@@ -278,6 +311,10 @@ def read_billing(session: Session, *, user_id: int, now: datetime | None = None)
         allowance_covers_all=session.exec(not_covered.limit(1)).first() is None,
         credit_left_cents=result.credit_left_cents,
         recorded_through=recorded_through(session),
+        runs=result.runs,
+        nearly_used=_nearly_used(session, account, result, apps),
+        apps=len(apps),
+        max_apps=max_apps(account),
     )
 
 
@@ -340,6 +377,7 @@ def billing_overview(session: Session, *, now: datetime | None = None) -> Billin
         month_start=this_month,
         last_month=_month_totals(session, period_end=this_month, usage=usage),
         accounts=accounts,
+        past_date=_past_date(session, now=now),
     )
 
 
@@ -359,6 +397,7 @@ def grant_credit(
         raise ValidationException(f"The amount must be 1 to {MAX_CENTS} cents")
     if not 1 <= len(reason) <= CREDIT_REASON_MAX:
         raise ValidationException(f"The reason must be 1 to {CREDIT_REASON_MAX} characters")
+    now = _utcnow()
     account = _lock_account(session, user_id)
     if account is None or account.deleted_at is not None:
         raise NotFoundException("User not found")
@@ -372,7 +411,19 @@ def grant_credit(
         )
     )
     session.flush()
-    left = _account_preview(session, account).credit_left_cents
+    result = _account_preview(session, account, now=now)
+    left = result.credit_left_cents
+    started = [
+        _as_app(app)
+        for app in _locked_apps(session, account.id)
+        if may_run(result.runs, covered=_covered(app))
+        and power.can_release(session, app, now=now)
+        and _release(session, app, now=now).runs
+    ]
+    starting = ""
+    if started:
+        which = "This app is" if len(started) == 1 else "These apps are"
+        starting = f"\n\n{which} starting again:\n\n{billing_emails.app_list(started)}"
     notifications.queue(
         session,
         kind="credit.granted",
@@ -382,7 +433,7 @@ def grant_credit(
             f"We've added **{notifications.euro(cents)}** credit to your account:\n\n"
             f"> {notifications.md(reason)}\n\n"
             f"You now have **{notifications.euro(left)}** credit. It covers any app, and what "
-            "you don't use carries over to the next month."
+            f"you don't use carries over to the next month.{starting}"
         ),
         action=notifications.link("View your credit", "/settings/billing"),
         reason=ACCOUNT_REASON,
@@ -391,7 +442,347 @@ def grant_credit(
     return CreditRead(credit_left_cents=left)
 
 
-ACCOUNT_REASON = "You received this email because you have a Freepod account."
+# ── What may run ──────────────────────────────────────────────────────────
+
+
+def accounts_with_apps(session: Session) -> list[int]:
+    """Every account that has an app, deleted accounts included."""
+    return list(
+        session.exec(
+            select(DeploymentORM.user_id)
+            .where(DeploymentORM.deleted_at.is_(None))
+            .distinct()
+            .order_by(DeploymentORM.user_id)
+        )
+    )
+
+
+@dataclass(frozen=True)
+class Enforced:
+    """What one check of an account did."""
+
+    stopped: int
+    started: int
+    # For the email to administrators, which leaves out repeated attempts.
+    report: AccountApps
+
+
+def enforce(session: Session, *, user_id: int, now: datetime) -> Enforced:
+    """Stop the apps that nothing pays for, start those that may run again, and email
+    their owner. Doing it again changes nothing."""
+    account = _lock_account(session, user_id)
+    assert account is not None
+    result = _account_preview(session, account, now=now)
+    apps = _locked_apps(session, account.id)
+    failed = [
+        FailedApp(
+            app.display_name, app.hostname, "stop" if row.reason == POWER_REASON_PAYMENT else "start"
+        )
+        for app in apps
+        if (row := power.failed_since(session, app, since=now - timedelta(hours=1)))
+    ]
+    held: list[App] = []
+    started: list[App] = []
+    stopped_count = started_count = 0
+    for app in apps:
+        if may_run(result.runs, covered=_covered(app)):
+            if power.can_release(session, app, now=now):
+                released = _release(session, app, now=now)
+                started_count += released.runs
+                if released.runs and released.first:
+                    started.append(_as_app(app))
+        elif power.can_hold(session, app, now=now):
+            owner_stopped = (
+                power.owners_choice(session, app.id) == POWER_STATE_STOPPED
+            )
+            first = power.hold(session, app, now=now)
+            stopped_count += not owner_stopped
+            if first:
+                held.append(_as_app(app, owner_stopped=owner_stopped))
+
+    announced = sum(not app.owner_stopped for app in held)
+    uncovered = any(not app.covered for app in held)
+    if account.deleted_at is None:
+        _email_owner(session, account, result, held=held, started=started, now=now)
+    session.commit()
+    return Enforced(
+        stopped=stopped_count,
+        started=started_count,
+        report=AccountApps(
+            email=account.email,
+            stopped=announced,
+            used_up="credit" if uncovered else "free allowance",
+            failed=failed,
+        ),
+    )
+
+
+def _email_owner(
+    session: Session,
+    account: UserORM,
+    result: Preview,
+    *,
+    held: list[App],
+    started: list[App],
+    now: datetime,
+) -> None:
+    """Queue what follows from a check: about the apps it held and started, and the
+    warnings and reminders that are due."""
+    read = _read(session, account, result, now=now)
+    apps = _apps(session, account.id)
+    running = [_as_app(app) for app in apps if _runs(app)]
+    if any(not app.covered for app in held):
+        billing_emails.credit_used_up(session, account.id, read, held, running)
+    elif stopped := [app for app in held if not app.owner_stopped]:
+        billing_emails.allowance_used_up(session, account.id, read, stopped)
+    if started:
+        billing_emails.apps_restarted(session, account.id, read, started)
+
+    if read.nearly_used == "allowance":
+        billing_emails.allowance_warning(session, account.id, read, running)
+    elif read.nearly_used == "credit":
+        grant = _last_grant(session, account.id)
+        assert grant is not None
+        billing_emails.credit_warning(
+            session,
+            account.id,
+            read,
+            running,
+            granted_cents=grant.amount_cents,
+            granted_at=grant.created_at,
+        )
+
+    today = now.date()
+    kept = [
+        app
+        for app in map(_as_app, apps)
+        if app.kept_until
+        and app.kept_until >= today
+        and not may_run(result.runs, covered=app.covered)
+    ]
+    kept.sort(key=lambda app: app.kept_until)
+    for day in sorted({app.kept_until for app in kept}):
+        due = [days for days in REMIND_DAYS if (day - today).days <= days]
+        if due:
+            billing_emails.deletion_warning(
+                session, account.id, kept, dedupe_key=f"{_reminder_key(day)}{min(due)}"
+            )
+
+
+def _reminder_key(kept_until: date) -> str:
+    """What the dedupe keys of all reminders of a date start with."""
+    return f"{kept_until:%Y-%m-%d}:"
+
+
+def _nearly_used(
+    session: Session, account: UserORM, result: Preview, apps: list[DeploymentORM]
+) -> NearlyUsed | None:
+    """Which of the allowance and the credit is at least 80% used, if apps that run now
+    would stop without the rest."""
+    covered = [_covered(app) for app in apps if _runs(app)]
+    if result.runs == "covered":
+        nearly = result.allowance_left_cents * 5 <= get_settings().free_allowance_cents
+        return "allowance" if nearly and any(covered) else None
+    if result.runs == "none" or _is_paying(account):
+        return None
+    need_credit = any(not c or not result.allowance_left_cents for c in covered)
+    grant = _last_grant(session, account.id) if need_credit else None
+    nearly = grant is not None and result.credit_left_cents * 5 <= grant.amount_cents
+    return "credit" if nearly else None
+
+
+def _last_grant(session: Session, user_id: int) -> CreditORM | None:
+    return session.exec(
+        select(CreditORM)
+        .where(CreditORM.user_id == user_id, CreditORM.amount_cents > 0)
+        .order_by(CreditORM.created_at.desc())
+        .limit(1)
+    ).first()
+
+
+def max_apps(account: UserORM) -> int | None:
+    """The most apps an account can have, or None without a maximum."""
+    return None if _is_paying(account) else get_settings().free_max_apps
+
+
+def require_can_add(session: Session, *, user: UserORM, product: ProductORM) -> None:
+    """Refuse a new app that nothing would pay for, or one too many. Locks the account
+    until the caller's transaction ends, so that two at once can't both be the last."""
+    account = _lock_account(session, user.id)
+    assert account is not None
+    most = max_apps(account)
+    if most is not None and len(_live_apps(session, account.id)) >= most:
+        raise ConflictException(
+            f"An account can have {most} {'app' if most == 1 else 'apps'}. Remove one to add "
+            f"another, or contact {SUPPORT_EMAIL} if you need more.",
+            code=CODE_TOO_MANY_APPS,
+        )
+    now = _utcnow()
+    if may_run(
+        _account_preview(session, account, now=now).runs, covered=product.free_allowance
+    ):
+        return
+    if product.free_allowance:
+        _, next_month = current_month(now)
+        detail = (
+            "This month's free allowance is used up. You can add this app from "
+            f"{notifications.short_date(next_month)}."
+        )
+    else:
+        detail = (
+            f"You have no credit left, so this app can't be added. Contact {SUPPORT_EMAIL} "
+            "if you'd like to use it."
+        )
+    raise ConflictException(detail, code=CODE_NOTHING_PAYS)
+
+
+def record_deletion(
+    session: Session, deployment: DeploymentORM, *, actor_user_id: int | None
+) -> None:
+    """Record that someone else than its owner deletes an app, and tell the owner if it was
+    past its date. In the caller's transaction, before the app is marked as deleted."""
+    if actor_user_id == deployment.user_id:
+        return
+    session.add(
+        AuditLogORM(
+            user_id=deployment.user_id,
+            actor_user_id=actor_user_id,
+            action=AuditAction.APP_DELETED,
+            detail={"deployment_id": str(deployment.id)},
+        )
+    )
+    account = deployment.user
+    if account.deleted_at is not None or not _past_its_date(
+        deployment, _account_preview(session, account).runs, today=_utcnow().date()
+    ):
+        return
+    billing_emails.app_deleted(
+        session,
+        account.id,
+        _as_app(deployment),
+        stopped_at=deployment.desired_power.created_at,
+        has_others=len(_live_apps(session, account.id)) > 1,
+    )
+
+
+def _past_its_date(app: DeploymentORM, runs: Runs, *, today: date) -> bool:
+    kept_until = app.power.kept_until
+    return (
+        kept_until is not None and kept_until < today and not may_run(runs, covered=_covered(app))
+    )
+
+
+def _past_date(session: Session, *, now: datetime | None) -> list[PastDateApp]:
+    """The apps that were kept until a day that has passed, oldest first."""
+    now = now or _utcnow()
+    held = session.exec(
+        select(DeploymentORM)
+        .join(DeploymentPowerORM, DeploymentPowerORM.id == DeploymentORM.desired_power_id)
+        .where(
+            DeploymentORM.deleted_at.is_(None),
+            DeploymentPowerORM.reason == POWER_REASON_PAYMENT,
+        )
+    ).all()
+    today = now.date()
+    late = [app for app in held if (app.power.kept_until or today) < today]
+    runs = {
+        account.id: _account_preview(session, account, now=now).runs
+        for account in {app.user_id: app.user for app in late}.values()
+    }
+    late = [app for app in late if _past_its_date(app, runs[app.user_id], today=today)]
+    if not late:
+        return []
+    stored = dict(
+        session.exec(
+            select(DeploymentStorageORM.deployment_id, func.sum(DeploymentStorageORM.used_bytes))
+            .where(DeploymentStorageORM.deployment_id.in_([app.id for app in late]))
+            .group_by(DeploymentStorageORM.deployment_id)
+        ).all()
+    )
+    reminders = session.exec(
+        select(
+            NotificationORM.recipient_user_id, NotificationORM.dedupe_key, NotificationORM.sent_at
+        )
+        .where(
+            NotificationORM.kind == "data.deletion_warning",
+            NotificationORM.recipient_user_id.in_(list(runs)),
+            NotificationORM.sent_at.is_not(None),
+        )
+    ).all()
+    return sorted(
+        (
+            PastDateApp(
+                deployment_id=app.id,
+                user_id=app.user_id,
+                email=app.user.email,
+                name=app.display_name,
+                hostname=app.hostname,
+                stopped_at=app.desired_power.created_at,
+                kept_until=app.power.kept_until,
+                stored_bytes=int(stored.get(app.id, 0)),
+                reminded_at=max(
+                    (
+                        sent_at
+                        for user_id, key, sent_at in reminders
+                        if user_id == app.user_id
+                        and key.startswith(_reminder_key(app.power.kept_until))
+                    ),
+                    default=None,
+                ),
+            )
+            for app in late
+        ),
+        key=lambda app: (app.stopped_at, app.name),
+    )
+
+
+@dataclass(frozen=True)
+class _Released:
+    runs: bool
+    first: bool
+
+
+def _release(session: Session, app: DeploymentORM, *, now: datetime) -> _Released:
+    first = power.release(session, app, now=now)
+    return _Released(runs=_runs(app), first=first)
+
+
+def _covered(app: DeploymentORM) -> bool:
+    return app.desired_template.product.free_allowance
+
+
+def _runs(app: DeploymentORM) -> bool:
+    """Whether an app is meant to run. One whose installation failed never has."""
+    never_ran = app.status == DEPLOYMENT_STATUS_ERROR and app.applied_release_id is None
+    return app.power.desired == POWER_STATE_RUNNING and not never_ran
+
+
+def _as_app(app: DeploymentORM, *, owner_stopped: bool = False) -> App:
+    return App(
+        name=app.display_name,
+        hostname=app.hostname,
+        covered=_covered(app),
+        owner_stopped=owner_stopped,
+        kept_until=app.power.kept_until,
+    )
+
+
+def _apps(session: Session, user_id: int) -> list[DeploymentORM]:
+    """An account's apps, by name."""
+    return list(
+        session.exec(
+            select(DeploymentORM)
+            .where(DeploymentORM.user_id == user_id, DeploymentORM.deleted_at.is_(None))
+            .order_by(func.lower(DeploymentORM.display_name))
+        )
+    )
+
+
+def _locked_apps(session: Session, user_id: int) -> list[DeploymentORM]:
+    """An account's apps, each locked. Its account has to be locked first."""
+    for deployment_id in sorted(_live_apps(session, user_id)):
+        power.locked_deployment(session, deployment_id=deployment_id)
+    return _apps(session, user_id)
 
 
 def _announce_bill(
@@ -436,6 +827,13 @@ def _announce_bill(
         rows.append(f"| {name} | {euro(line.net_cents)} |")
     rows.append(f"| **To pay** | **{euro(sum(line.net_cents for line in lines))}** |")
     table = "\n".join(rows)
+    kept = [
+        app
+        for app in map(_as_app, _apps(session, user_id))
+        if app.kept_until and app.kept_until >= _utcnow().date()
+    ]
+    # With credit, they are about to start.
+    stopped = f"{billing_emails.still_stopped(kept)}\n\n" if kept and not credit_left else ""
     notifications.queue(
         session,
         kind="bill.nothing_due",
@@ -443,7 +841,7 @@ def _announce_bill(
         subject=f"No payment due for {month:%B}",
         heading=heading,
         body=(
-            f"{text}\n\n{table}\n\n"
+            f"{text}\n\n{table}\n\n{stopped}"
             "Freepod is free for now. We'll tell you at least 30 days before that changes."
         ),
         action=notifications.link("View your bill", "/settings/billing"),

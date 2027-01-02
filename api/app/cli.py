@@ -1030,7 +1030,7 @@ def delete_deployment(user_id: int, deployment_id: UUID) -> None:
         _require_cli_user(session)
         try:
             deployment = deployment_service.delete_deployment(
-                session, user_id=user_id, deployment_id=deployment_id
+                session, user_id=user_id, deployment_id=deployment_id, actor_user_id=None
             )
         except CaelusException as e:
             _exit_for_domain_error(e)
@@ -1343,7 +1343,8 @@ def billing_worker(
         False, "--once", help="Run a single pass and exit, rather than looping"
     ),
 ) -> None:
-    """Run the billing worker: make the monthly bills once a month's usage is in.
+    """Run the billing worker: make the monthly bills once a month's usage is in, and stop
+    and start apps by what is left to pay for them.
 
     Deliberately does not verify the var keyring, like `usage-worker`: nothing here
     decrypts a tenant secret.

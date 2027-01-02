@@ -47,10 +47,14 @@ POWER_STATE_STOPPED = "stopped"
 POWER_STATES: tuple[str, ...] = (POWER_STATE_RUNNING, POWER_STATE_STOPPED)
 
 POWER_REASON_MANUAL = "manual"
-# Reserved for stopping an account's deployments over billing; nothing produces it yet.
+# Set and lifted only by the billing worker and by granting credit, while nothing pays
+# for the deployment.
 POWER_REASON_PAYMENT = "payment"
 # Set and lifted only by an operator, while the platform works on the deployment.
 POWER_REASON_MAINTENANCE = "maintenance"
+
+# How long a deployment that is stopped for `payment` is kept, unless it starts again by itself.
+KEEP_DAYS = 60
 
 POWER_REASONS: tuple[str, ...] = (
     POWER_REASON_MANUAL,

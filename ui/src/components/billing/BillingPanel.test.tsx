@@ -40,6 +40,10 @@ const billing = (more: Partial<Billing> = {}): Billing => ({
   allowance_covers_all: true,
   credit_left_cents: 0,
   recorded_through: '2027-01-12T10:00:00',
+  runs: 'all',
+  nearly_used: null,
+  apps: 2,
+  max_apps: 3,
   ...more,
 })
 

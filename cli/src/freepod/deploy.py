@@ -701,7 +701,7 @@ def finish_rollout(
 
     from .power import stopped_notice  # power imports delete, which imports this module
 
-    notice = stopped_notice(final)
+    notice = stopped_notice(final, api.env.name)
     if notice:
         echo(notice)
 

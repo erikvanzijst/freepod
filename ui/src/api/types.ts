@@ -153,6 +153,12 @@ export interface Billing {
   /** False when the allowance only pays for Custom apps. */
   allowance_covers_all: boolean
   credit_left_cents: number
+  /** Which apps may run; `covered` are those that the allowance pays for. */
+  runs: 'all' | 'covered' | 'none'
+  nearly_used: 'allowance' | 'credit' | null
+  apps: number
+  /** Null without a maximum. */
+  max_apps: number | null
   recorded_through: IsoDate | null
 }
 
@@ -185,11 +191,26 @@ export interface AccountBilling {
   credit_left_cents: number
 }
 
+/** An app that nothing pays for and that was kept until a day that has passed. */
+export interface PastDateApp {
+  deployment_id: string
+  user_id: number
+  email: string
+  name: string
+  hostname: string | null
+  stopped_at: IsoDate
+  kept_until: IsoDate
+  stored_bytes: number
+  /** When its owner was last reminded of this date. */
+  reminded_at: IsoDate | null
+}
+
 export interface BillingOverview {
   month_start: IsoDate
   /** Null until a month has closed since billing started. */
   last_month: BilledMonth | null
   accounts: AccountBilling[]
+  past_date: PastDateApp[]
 }
 
 export interface ProductRelease {
@@ -306,6 +327,10 @@ export interface DeploymentPower {
   applied: PowerState
   /** Why the desired power is `stopped`; null while it is `running`. */
   reason?: 'manual' | 'payment' | 'maintenance' | null
+  /** When nothing pays for it: the day a new free allowance starts it again, or... */
+  starts_again_at?: IsoDate | null
+  /** ...the last day it is kept. */
+  kept_until?: IsoDate | null
 }
 
 export interface DeploymentAuth {

@@ -16,7 +16,7 @@ The app shows **Stopping** while it shuts down, then **Stopped**. While it is st
 
 Select the stopped app on the dashboard to expand its row, and select **Start**. The app shows **Starting** until it runs again, which usually takes a minute or two.
 
-A stopped app runs again only when you start it. [Automatic updates](automatic-updates.md) are still installed while it is stopped, and the new version first runs when you start the app.
+An app that you stopped runs again only when you start it. An app that stopped because the free allowance is used up shows **Stopped until** and a date, and starts again by itself on that day; see [Billing](../billing.md#when-the-allowance-is-used-up). [Automatic updates](automatic-updates.md) are still installed while it is stopped, and the new version first runs when you start the app.
 
 ## Good to know
 

@@ -297,6 +297,8 @@ class CaelusSettings(BaseSettings):
     # the credit a new account starts with. Euro cents excluding VAT.
     free_allowance_cents: NonNegativeInt = 200
     starting_credit_cents: NonNegativeInt = 1000
+    # The most apps an account without a payment method can have.
+    free_max_apps: PositiveInt = 3
     # Usage before this day is never billed. The first of a month, UTC.
     billing_start: date = date(2027, 1, 1)
 

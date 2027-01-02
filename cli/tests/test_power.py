@@ -11,7 +11,7 @@ from freepod import EXIT_ERROR, EXIT_OK, EXIT_USAGE, FreepodError, UsageError
 from freepod.cli import main
 from freepod.power import RUNNING, STOPPED, change
 
-from conftest import json_response
+from conftest import PAYMENT_STOPS, json_response
 from test_deploy import deployment, project_at
 
 POINTER = {"id": deployment()["id"], "name": "custom-d8dtx4"}
@@ -136,14 +136,20 @@ def test_a_failed_deployment_needs_a_deploy_first(make_api, tmp_path):
         run(make_api, platform, tmp_path, RUNNING)
 
 
-def test_a_payment_stop_cannot_be_started_from_the_cli(make_api, tmp_path):
+@pytest.mark.parametrize("dates, state, remedy", PAYMENT_STOPS)
+def test_a_payment_stop_cannot_be_started_from_the_cli(
+    make_api, tmp_path, payment_today, dates, state, remedy
+):
     project_at(tmp_path, pointer=POINTER)
+    held = record("stopped", "stopped", reason="payment")
+    held["power"].update(dates)
     platform = Platform(
-        [record("stopped", "stopped", reason="payment")],
+        [held],
         answer=(409, {"detail": "Deployment is stopped for payment and cannot be started", "code": "not_startable"}),
     )
-    with pytest.raises(FreepodError, match="stopped for payment"):
+    with pytest.raises(FreepodError) as refused:
         run(make_api, platform, tmp_path, RUNNING)
+    assert str(refused.value) == f"the deployment is {state}.\n  {remedy}"
 
 
 def test_a_maintenance_stop_cannot_be_started_from_the_cli(make_api, tmp_path):
