@@ -397,6 +397,15 @@ def db_session(test_database):
         yield session
 
 
+@pytest.fixture
+def many_apps(monkeypatch):
+    """An account can have more apps than by default."""
+    monkeypatch.setenv("CAELUS_FREE_MAX_APPS", "50")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
 @pytest.fixture()
 def cli_runner(test_database, db_session, monkeypatch):
     """The `caelus` CLI, pointed at the same clean test database, acting as a

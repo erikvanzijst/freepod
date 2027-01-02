@@ -18,6 +18,7 @@ from tests.conftest import ADMIN_EMAIL, auth_header, create_user, make_bare_depl
 
 OWNER = "owner@example.com"
 OTHER = "other@example.com"
+NO_DATES = {"starts_again_at": None, "can_start_at": None, "kept_until": None}
 
 
 def _rows(db_session, deployment_id) -> list[DeploymentPowerORM]:
@@ -402,11 +403,11 @@ def test_the_owner_stops_and_starts(client, db_session, owned):
     deployment, owner = owned
     resp = client.post(_url(deployment, "stop"), headers=auth_header(OWNER))
     assert resp.status_code == 200, resp.text
-    assert resp.json()["power"] == {"desired": "stopped", "applied": "running", "reason": "manual"}
+    assert resp.json()["power"] == {"desired": "stopped", "applied": "running", "reason": "manual", **NO_DATES}
     _apply(db_session, deployment)
     resp = client.post(_url(deployment, "start"), headers=auth_header(OWNER))
     assert resp.status_code == 200, resp.text
-    assert resp.json()["power"] == {"desired": "running", "applied": "stopped", "reason": None}
+    assert resp.json()["power"] == {"desired": "running", "applied": "stopped", "reason": None, **NO_DATES}
     assert [r.actor_user_id for r in _rows(db_session, deployment.id)] == [owner["id"], owner["id"]]
 
 

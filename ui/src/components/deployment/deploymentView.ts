@@ -3,6 +3,8 @@ import { resolveApiPath } from '../../api/client'
 import { ensureUrl } from '../../utils/format'
 import { underMaintenance } from '../../utils/deploymentStatus'
 import { supportMailto } from '../../content/contact'
+import { dayAndYear, dayName } from '../billing/billingDates'
+import { isHeld, isPast, startsSoon } from './heldApp'
 
 export type Tone = 'ok' | 'busy' | 'waiting' | 'problem' | 'muted'
 
@@ -26,6 +28,8 @@ export interface DeploymentView {
   docsUrl: string | null
   status: { label: string; tone: Tone; hint?: string; progress: boolean }
   problem?: DeploymentProblem
+  /** Why nothing pays for the app, and until when it is stopped or kept. */
+  held?: DeploymentProblem
   version?: string
   /** e.g. "v1.120.2". */
   versionLabel?: string
@@ -102,6 +106,49 @@ export function powerLabel(d: Deployment): string {
   return reason && reason !== 'manual' ? `${label} (${reason})` : label
 }
 
+function heldLabel(d: Deployment): string {
+  const { starts_again_at: startsAgain, can_start_at: canStart } = d.power
+  if (canStart) return 'Stopped'
+  if (!startsAgain) return 'Stopped, credit used up'
+  return startsSoon(startsAgain) ? 'Starts again soon' : `Stopped until ${dayName(startsAgain)}`
+}
+
+function held(d: Deployment): DeploymentProblem | undefined {
+  if (d.status !== 'ready' || !isHeld(d) || powerPhase(d) !== 'stopped') return undefined
+  const { starts_again_at: startsAgain, can_start_at: canStart, kept_until: keptUntil } = d.power
+  if (canStart) {
+    return {
+      title: 'You stopped this app.',
+      message: startsSoon(canStart)
+        ? 'You have a new free allowance, and can start it again soon.'
+        : `You can start it again from ${dayName(canStart)}, when you get a new free allowance.`,
+    }
+  }
+  if (startsAgain) {
+    return startsSoon(startsAgain)
+      ? { title: 'You have a new free allowance.', message: 'Your data is safe, and this app starts again by itself soon.' }
+      : {
+          title: "This month's free allowance is used up.",
+          message: `Your data is safe, and this app starts again by itself on ${dayName(startsAgain)}.`,
+        }
+  }
+  if (!keptUntil) return undefined
+  const date = dayAndYear(keptUntil)
+  const keep = 'Would you like to keep it? Let us know.'
+  return {
+    ...(isPast(keptUntil)
+      ? {
+          title: 'Your credit is used up, so this app is stopped.',
+          message: `We kept it until ${date}, and it can now be deleted. ${keep}`,
+        }
+      : {
+          title: 'Your credit is used up, so this app has stopped for now.',
+          message: `Your data is safe. This app becomes eligible for deletion on ${date}. ${keep}`,
+        }),
+    support: supportRequest(d),
+  }
+}
+
 function readyStatus(d: Deployment): DeploymentView['status'] {
   if (underMaintenance(d)) {
     return {
@@ -113,6 +160,7 @@ function readyStatus(d: Deployment): DeploymentView['status'] {
   }
   switch (powerPhase(d)) {
     case 'stopped':
+      if (isHeld(d)) return { label: heldLabel(d), tone: 'waiting', progress: false }
       return { label: 'Stopped', tone: 'muted', hint: 'This app is stopped. Click start to bring it back online.', progress: false }
     case 'stopping':
       return { label: 'Stopping', tone: 'busy', progress: true }
@@ -168,6 +216,7 @@ export function deploymentView(d: Deployment): DeploymentView {
     docsUrl: docsUrl(product?.slug),
     status: status(d),
     problem: problem(d),
+    held: held(d),
     version,
     versionLabel: version ? `v${version.replace(/^v/i, '')}` : undefined,
     since: shortDate(d.created_at),

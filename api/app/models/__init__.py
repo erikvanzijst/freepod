@@ -205,5 +205,8 @@ from app.models.billing import (  # noqa: F401
     CreditORM,
     CreditRead,
     MonthTotals,
+    NearlyUsed,
+    PastDateApp,
+    Runs,
     SourceBehind,
 )

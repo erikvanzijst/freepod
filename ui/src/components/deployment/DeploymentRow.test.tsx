@@ -310,4 +310,31 @@ describe('DeploymentRow power actions', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Stop app' }))
     expect(await screen.findByText(/busy with another change/)).toBeInTheDocument()
   })
+
+  it('explains why nothing pays for an app, without opening for it', async () => {
+    const invalidated = vi.fn()
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    client.invalidateQueries = invalidated
+    const show = (dep: Deployment) => (
+      <QueryClientProvider client={client}>
+        <DeploymentRow deployment={dep} userId={1} deletePending={false} onEdit={vi.fn()} onDelete={vi.fn()} />
+      </QueryClientProvider>
+    )
+    const power = { desired: 'stopped', applied: 'stopped' } as const
+    const held = { ...deployment('ready'), power: { ...power, reason: 'payment' as const, kept_until: '2999-03-03' } }
+    const { rerender } = render(show(held))
+    expect(screen.getByText('Stopped, credit used up')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
+    expect(screen.getByText(/eligible for deletion on March 3, 2999/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /^Email support/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Settings' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Remove app' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull()
+
+    startDeploymentMock.mockRejectedValue(new ApiError('no', 409, 'not_startable'))
+    rerender(show({ ...deployment('ready'), power: { ...power, reason: 'manual' } }))
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }))
+    expect(await screen.findByText("Nothing pays for this app right now, so it can't be started.")).toBeInTheDocument()
+    expect(invalidated).toHaveBeenCalledWith({ queryKey: ['deployments'] })
+  })
 })

@@ -1,14 +1,16 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AccountBilling, BilledMonth, BillingOverview } from '../../api/types'
+import type { AccountBilling, BilledMonth, BillingOverview, PastDateApp } from '../../api/types'
 import { AdminBillingPanel } from './AdminBillingPanel'
 
 const getBillingOverviewMock = vi.fn()
 const grantCreditMock = vi.fn()
+const deleteDeploymentMock = vi.fn()
 
 vi.mock('../../api/endpoints', () => ({
   getBillingOverview: () => getBillingOverviewMock(),
+  deleteDeployment: (...args: unknown[]) => deleteDeploymentMock(...args),
   grantCredit: (...args: unknown[]) => grantCreditMock(...args),
 }))
 
@@ -41,6 +43,7 @@ const overview = (last_month: BilledMonth | null = january, list = accounts): Bi
   month_start: '2027-02-01T00:00:00',
   last_month,
   accounts: list,
+  past_date: [],
 })
 
 function renderPanel() {
@@ -153,5 +156,60 @@ describe('AdminBillingPanel', () => {
     fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'Sorry' } })
     fireEvent.click(screen.getByRole('button', { name: 'Grant €5.00' }))
     expect(await screen.findByText('No connection')).toBeInTheDocument()
+  })
+})
+
+describe('AdminBillingPanel, apps kept past their date', () => {
+  const late = (name: string, more: Partial<PastDateApp> = {}): PastDateApp => ({
+    deployment_id: name.toLowerCase(),
+    user_id: 2,
+    email: 'noor@example.com',
+    name,
+    hostname: `${name.toLowerCase()}.example.test`,
+    stopped_at: '2027-01-02T14:20:00',
+    kept_until: '2027-03-03',
+    stored_bytes: 3 * 1024 ** 3,
+    reminded_at: '2027-03-02T10:20:00',
+    ...more,
+  })
+  const section = () => screen.findByRole('region', { name: 'Kept past their date' })
+
+  it('has no list without such apps', async () => {
+    renderPanel()
+    await screen.findByText('alex@example.com')
+    expect(screen.queryByRole('region', { name: 'Kept past their date' })).toBeNull()
+  })
+
+  it('lists them, and who was not reminded', async () => {
+    getBillingOverviewMock.mockResolvedValue({ ...overview(), past_date: [late('Immich'), late('Wiki', { reminded_at: null })] })
+    renderPanel()
+    const [, immich, wiki] = await within(await section()).findAllByRole('row')
+    expect(immich).toHaveTextContent('Immichimmich.example.testnoor@example.comMarch 3, 20273 GBMarch 2, 2027Delete')
+    expect(wiki).toHaveTextContent('Not reminded')
+  })
+
+  it('deletes one after confirmation', async () => {
+    getBillingOverviewMock.mockResolvedValue({ ...overview(), past_date: [late('Immich')] })
+    deleteDeploymentMock.mockReset().mockResolvedValue(null)
+    renderPanel()
+    fireEvent.click(await within(await section()).findByRole('button', { name: 'Delete' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('It belongs to noor@example.com.')
+    const confirm = within(dialog).getByRole('button', { name: 'Delete' })
+    expect(confirm).toBeDisabled()
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'immich.example.test' } })
+    getBillingOverviewMock.mockResolvedValue(overview())
+    fireEvent.click(confirm)
+    await waitFor(() => expect(deleteDeploymentMock).toHaveBeenCalledWith(2, 'immich'))
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Kept past their date' })).toBeNull())
+  })
+
+  it('says why deleting failed', async () => {
+    getBillingOverviewMock.mockResolvedValue({ ...overview(), past_date: [late('Immich', { hostname: null })] })
+    deleteDeploymentMock.mockReset().mockRejectedValue(new Error('It is busy'))
+    renderPanel()
+    fireEvent.click(await within(await section()).findByRole('button', { name: 'Delete' }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }))
+    expect(await within(await section()).findByRole('alert')).toHaveTextContent('It is busy')
   })
 })

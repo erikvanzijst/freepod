@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
 from typing import Any, Literal, Optional
 from uuid import UUID, uuid4
@@ -32,6 +32,8 @@ from app.models.storage import StorageRead
 from app.services.reconcile_constants import (
     DEPLOYMENT_STATUS_DELETED,
     DEPLOYMENT_STATUS_PROVISIONING,
+    KEEP_DAYS,
+    POWER_REASON_PAYMENT,
     POWER_REASONS,
     POWER_STATE_RUNNING,
     POWER_STATE_STOPPED,
@@ -829,11 +831,18 @@ class DeploymentORM(DeploymentBase, table=True):
     def power(self) -> "DeploymentPowerRead":
         desired = self.desired_power
         applied = self.applied_power
-        return DeploymentPowerRead(
+        read = DeploymentPowerRead(
             desired=desired.state if desired is not None else POWER_STATE_RUNNING,
             applied=applied.state if applied is not None else POWER_STATE_RUNNING,
             reason=desired.reason if desired is not None and desired.state == POWER_STATE_STOPPED else None,
         )
+        if desired is not None and read.reason == POWER_REASON_PAYMENT:
+            held = desired.created_at.date()
+            if self.desired_template.product.free_allowance:
+                read.starts_again_at = date(held.year + held.month // 12, held.month % 12 + 1, 1)
+            else:
+                read.kept_until = held + timedelta(days=KEEP_DAYS)
+        return read
 
 
 _BUILD_ID_FIELD_DESCRIPTION = (
@@ -932,6 +941,12 @@ class DeploymentPowerRead(SQLModel):
     applied: Literal["running", "stopped"]
     # Why the desired power is `stopped`; null while it is `running`.
     reason: Optional[Literal["manual", "payment", "maintenance"]] = None
+    # While it is stopped for `payment`, one of these three, as days in UTC: when it starts
+    # again by itself, when its owner, who had stopped it, can start it again, or the last
+    # day on which it is kept.
+    starts_again_at: Optional[date] = None
+    can_start_at: Optional[date] = None
+    kept_until: Optional[date] = None
 
 
 class DeploymentRead(DeploymentBase):

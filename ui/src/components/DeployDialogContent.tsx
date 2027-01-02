@@ -47,6 +47,8 @@ interface DeployDialogContentProps {
   readOnly?: boolean
   /** Rendered under the header, e.g. what the app offers. */
   intro?: ReactNode
+  /** Leaves only the header, the intro and Cancel: there is nothing to fill in. */
+  introOnly?: boolean
   showTosAgreement?: boolean
   tosAccepted?: boolean
   /** The terms were accepted once and have changed since. */
@@ -87,6 +89,7 @@ export function DeployDialogContent({
   submitLabel = 'Launch',
   readOnly,
   intro,
+  introOnly = false,
   showTosAgreement,
   tosAccepted = false,
   tosChanged = false,
@@ -119,7 +122,7 @@ export function DeployDialogContent({
 
       {intro}
 
-      <Stack spacing={2}>
+      {!introOnly && <Stack spacing={2}>
         {formError && <Alert severity="error">{formError}</Alert>}
         {varsPending && onApplyPendingVars && (
           <PendingVarsNotice
@@ -158,8 +161,8 @@ export function DeployDialogContent({
           />
           </>
         )}
-      </Stack>
-      {showTosAgreement && !loading && (
+      </Stack>}
+      {showTosAgreement && !loading && !introOnly && (
         <Box sx={{ mt: 2.5 }}>
           {tosChanged && (
             <Typography variant="body2" sx={{ mb: 1 }}>
@@ -172,13 +175,13 @@ export function DeployDialogContent({
       )}
       {(onCancel || onLaunch) && (
         <Stack direction="row" spacing={1} justifyContent="flex-end" alignItems="center" sx={{ mt: 3 }}>
-          {launchHint && (
+          {launchHint && !introOnly && (
             <Typography variant="body2" color="text.secondary" sx={{ mr: 'auto' }}>
               {launchHint}
             </Typography>
           )}
-          {onCancel && <Button onClick={onCancel} variant="outlined">Cancel</Button>}
-          {onLaunch && (
+          {onCancel && <Button onClick={onCancel} variant="outlined">{introOnly ? 'Close' : 'Cancel'}</Button>}
+          {onLaunch && !introOnly && (
             <Button
               variant="contained"
               onClick={onLaunch}

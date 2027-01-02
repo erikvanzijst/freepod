@@ -13,13 +13,16 @@ from app.main import app
 
 DOMAIN = "freepod.eu"
 TENANT = "photos-alice.freepod.app"
+DASHBOARD = "https://freepod.eu/"
+WHY = "This app isn't running right now. If it's yours, you can see why on your "
+PLAIN = f"{TENANT} is stopped.\n{WHY}Freepod dashboard: {DASHBOARD}\n"
 PEER = ("10.42.0.7", 41000)  # Traefik's pod address
 
 
 @pytest.fixture
 def domain(monkeypatch):
     def set_domain(value: str = DOMAIN) -> None:
-        monkeypatch.setattr("app.parking.get_settings", lambda: CaelusSettings(domain=value, _env_file=None))
+        monkeypatch.setattr("app.parking.get_settings", lambda: CaelusSettings(domain=value, base_url=DASHBOARD.rstrip("/"), _env_file=None))
 
     set_domain()
     return set_domain
@@ -50,7 +53,7 @@ def test_forged_identity_headers_get_the_parking_response(domain, reached):
         headers={"X-Freepod-Email": "admin@example.com", "X-Freepod-User": "someone"},
     )
     assert resp.status_code == 503
-    assert resp.text == f"{TENANT} is stopped.\n"
+    assert resp.text == PLAIN
     assert reached == []
 
 
@@ -68,7 +71,7 @@ def test_a_browser_gets_the_branded_page(domain):
     assert resp.headers["content-type"] == "text/html; charset=utf-8"
     assert resp.headers["cache-control"] == "no-store"
     assert f"<h1>{TENANT} is stopped.</h1>" in resp.text
-    assert "Freepod" in resp.text
+    assert f'{WHY}<a href="{DASHBOARD}">Freepod dashboard</a>.' in resp.text
 
 
 @pytest.mark.parametrize(
@@ -80,7 +83,7 @@ def test_anything_else_gets_plain_text(domain, headers):
     resp = _client().get("/", headers=headers)
     assert resp.status_code == 503
     assert resp.headers["content-type"] == "text/plain; charset=utf-8"
-    assert resp.text == f"{TENANT} is stopped.\n"
+    assert resp.text == PLAIN
 
 
 def test_a_post_accepting_html_gets_plain_text(domain):
@@ -97,7 +100,7 @@ def test_markup_in_the_host_is_escaped(domain):
 
 def test_the_port_is_stripped_from_the_host(domain):
     resp = _client().get("/", headers={"Host": f"{TENANT}:443"})
-    assert resp.text == f"{TENANT} is stopped.\n"
+    assert resp.text == PLAIN
 
 
 @pytest.mark.parametrize("host", [DOMAIN, "FreePod.EU", f"{DOMAIN}:443"])
@@ -141,4 +144,4 @@ def test_no_domain_passes_everything(domain):
 def test_no_tenant_path_is_reserved(domain, path):
     resp = _client().get(path)
     assert resp.status_code == 503
-    assert resp.text == f"{TENANT} is stopped.\n"
+    assert resp.text == PLAIN

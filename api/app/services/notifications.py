@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import string
 from dataclasses import dataclass
+from datetime import date
 from uuid import UUID
 
 from sqlalchemy import delete
@@ -80,6 +81,16 @@ def euro(cents: int) -> str:
     """An amount as people read it: €1,234.50, or −€1.25 below zero."""
     whole, rest = divmod(abs(cents), 100)
     return f"{'−' if cents < 0 else ''}€{whole:,}.{rest:02d}"
+
+
+def long_date(day: date) -> str:
+    """March 3, 2027."""
+    return f"{day:%B} {day.day}, {day.year}"
+
+
+def short_date(day: date) -> str:
+    """February 1."""
+    return f"{day:%B} {day.day}"
 
 
 def queue(

@@ -604,7 +604,7 @@ def start(context: Context, no_wait: bool) -> None:
 def status(context: Context, as_json: bool) -> None:
     """Show what this project's deployment is and what it is doing.
 
-    Its name, address, product, whether it runs (and if stopped, why), the
+    Its name, address, product, whether it runs (and if stopped, why and until when), the
     release it serves, sign-in, changes not yet rolled out, and
     database and bucket usage.
     """
@@ -890,9 +890,8 @@ def _refuse_unreachable(deployment, project_file, env_name) -> dict:
     power = power_module.power(deployment)
     if power.get("desired") == power_module.STOPPED:
         reason = power.get("reason")
-        if reason == "payment":
-            remedy = power_module.PAYMENT_REMEDY
-            state = power_module.PAYMENT_STOP
+        if reason == power_module.PAYMENT:
+            state, remedy = power_module.explain_payment_stop(power, env_name)
         elif reason == "maintenance":
             remedy = f"It {power_module.MAINTENANCE_END}."
             state = power_module.MAINTENANCE_STOP

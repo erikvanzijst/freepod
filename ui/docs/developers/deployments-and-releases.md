@@ -80,7 +80,7 @@ freepod start
 
 `freepod stop` takes the project's deployment offline without deleting anything: nothing runs, its data, database, bucket and variables are kept, and its address answers with a "stopped" page and HTTP status `503`. It asks for no confirmation, because `freepod start` undoes it. Both commands wait until the change has been applied; `--no-wait` returns once Freepod has accepted it.
 
-A stopped deployment runs again only when you start it. `freepod deploy` to a stopped deployment releases the new version but leaves it stopped, so the new version first runs at the next `freepod start`.
+A deployment that you stopped runs again only when you start it. One that stopped because the free allowance is used up starts again by itself on the 1st of the next month, and `freepod start` can't start it before then; see [Usage and billing](usage-and-billing.md). `freepod deploy` to a stopped deployment releases the new version but leaves it stopped, so the new version first runs at the next `freepod start`.
 
 Only a deployment that is ready can be stopped or started. If its last release failed, a successful `freepod deploy` is needed first.
 

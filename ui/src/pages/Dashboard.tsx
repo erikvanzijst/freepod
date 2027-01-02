@@ -19,6 +19,7 @@ import { useAuth } from '../state/AuthContext'
 import { listingRefetchInterval } from '../utils/deploymentStatus'
 import { DeployDialog } from '../components/DeployDialog'
 import { ConfirmDeleteDialog } from '../components/ConfirmDeleteDialog'
+import { BillingNotice } from '../components/billing/BillingNotice'
 import { PageHeading } from '../components/PageHeading'
 import { ClaimHandle } from '../components/handle/ClaimHandle'
 import { ClaimHandleBanner } from '../components/handle/ClaimHandleBanner'
@@ -60,7 +61,10 @@ function Dashboard() {
       setDeletePendingIds((previous) => new Set(previous).add(deploymentId))
       return { deploymentId }
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['deployments'] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['billing'] })
+      return queryClient.invalidateQueries({ queryKey: ['deployments'] })
+    },
     onError: (_error, deploymentId) => {
       setDeletePendingIds((previous) => {
         const next = new Set(previous)
@@ -151,6 +155,8 @@ function Dashboard() {
           </Button>
         )}
       </Stack>
+
+      <BillingNotice userId={user?.id} deployments={deployments} />
 
       {claimPending && invitationDismissed && (
         <ClaimHandleBanner onChoose={() => setInvitationDismissed(false)} />

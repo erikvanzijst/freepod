@@ -12,7 +12,7 @@ from freepod import EXIT_ERROR, EXIT_OK, EXIT_USAGE, FreepodError, UsageError
 from freepod.cli import main
 from freepod.status import collect, render_table
 
-from conftest import json_response
+from conftest import PAYMENT_STOPS, json_response
 from test_deploy import deployment, project_at
 
 DEPLOYMENT_ID = deployment()["id"]
@@ -170,7 +170,6 @@ def test_the_platforms_name_wins_and_the_file_key_is_reported(make_api, tmp_path
         ({"desired": "stopped"}, "stopping", "stopping"),
         ({"applied": "stopped"}, "starting", "starting"),
         ({"desired": "stopped", "applied": "stopped", "reason": "manual"}, "stopped", "`freepod start` runs it"),
-        ({"desired": "stopped", "applied": "stopped", "reason": "payment"}, "stopped", "cannot be started from the CLI — contact support"),
         ({"desired": "stopped", "applied": "stopped", "reason": "maintenance"}, "stopped", "returns to how it was once that ends"),
         ({"desired": "stopped", "applied": "stopped", "reason": "audit"}, "stopped", "stopped (audit)"),
         ({"status": "provisioning", "applied_release": None}, "provisioning", "being set up"),
@@ -184,9 +183,21 @@ def test_state(make_api, tmp_path, kwargs, state, text):
     assert text in row(render_table(summary), "State")
 
 
+@pytest.mark.parametrize("dates, state, remedy", PAYMENT_STOPS)
+def test_a_deployment_that_nothing_pays_for(make_api, tmp_path, payment_today, dates, state, remedy):
+    held = record()
+    held["power"] = {"desired": "stopped", "applied": "stopped", "reason": "payment", **dates}
+    summary = summary_for(make_api, tmp_path, Platform(held))
+    assert row(render_table(summary), "State") == f"{state} — {remedy}"
+
+
 def test_raw_power_is_in_the_json(make_api, tmp_path):
-    summary = summary_for(make_api, tmp_path, Platform(record(desired="stopped", applied="stopped", reason="payment")))
-    assert summary["power"] == {"desired": "stopped", "applied": "stopped", "reason": "payment"}
+    power = {
+        "desired": "stopped", "applied": "stopped", "reason": "payment",
+        "starts_again_at": None, "can_start_at": None, "kept_until": "2027-03-03",
+    }
+    summary = summary_for(make_api, tmp_path, Platform(record(power=power)))
+    assert summary["power"] == power
 
 
 # --------------------------------------------------------------------------

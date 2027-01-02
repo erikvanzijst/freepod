@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Deployment } from '../../api/types'
 import { deploymentView, powerLabel } from './deploymentView'
 
@@ -202,5 +202,48 @@ describe('deploymentView identity', () => {
     )
     expect(view.appName).toBe('Family photos')
     expect(view.signIn).toBe('Managed in Immich')
+  })
+})
+
+describe('an app that nothing pays for', () => {
+  const held = (power: Partial<Deployment['power']>, more: Partial<Deployment> = {}) =>
+    deploymentView(deployment({ power: { desired: 'stopped', applied: 'stopped', reason: 'payment', ...power }, ...more }))
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-20T12:00:00Z') })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it.each([
+    ['2027-01-20', { starts_again_at: '2027-02-01' }, 'Stopped until February 1', "This month's free allowance is used up.",
+      'Your data is safe, and this app starts again by itself on February 1.', false],
+    ['2027-02-01', { starts_again_at: '2027-02-01' }, 'Starts again soon', 'You have a new free allowance.',
+      'Your data is safe, and this app starts again by itself soon.', false],
+    ['2027-01-20', { can_start_at: '2027-02-01' }, 'Stopped', 'You stopped this app.',
+      'You can start it again from February 1, when you get a new free allowance.', false],
+    ['2027-02-01', { can_start_at: '2027-02-01' }, 'Stopped', 'You stopped this app.',
+      'You have a new free allowance, and can start it again soon.', false],
+    ['2027-03-03', { kept_until: '2027-03-03' }, 'Stopped, credit used up', 'Your credit is used up, so this app has stopped for now.',
+      'Your data is safe. This app becomes eligible for deletion on March 3, 2027. Would you like to keep it? Let us know.', true],
+    ['2027-03-10', { kept_until: '2027-03-03' }, 'Stopped, credit used up', 'Your credit is used up, so this app is stopped.',
+      'We kept it until March 3, 2027, and it can now be deleted. Would you like to keep it? Let us know.', true],
+  ])('on %s, %o', (today, power, label, title, message, support) => {
+    vi.setSystemTime(new Date(`${today}T12:00:00Z`))
+    const view = held(power)
+    expect(view.status).toEqual({ label, tone: 'waiting', progress: false })
+    expect(view.held).toMatchObject({ title, message })
+    expect(Boolean(view.held!.support)).toBe(support)
+    expect(view).toMatchObject({ canStart: false, canStop: false, canEdit: true, canRemove: true, problem: undefined })
+  })
+
+  it('is stopping first, and a failed one needs attention', () => {
+    const stopping = held({ applied: 'running', kept_until: '2027-03-03' })
+    expect(stopping.status).toMatchObject({ label: 'Stopping', progress: true })
+    expect(stopping.held).toBeUndefined()
+    const failed = held({ kept_until: '2027-03-03' }, { status: 'error' })
+    expect(failed.status.label).toBe('Needs attention')
+    expect(failed.held).toBeUndefined()
   })
 })

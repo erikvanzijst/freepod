@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import sys
 import time
+from datetime import date, datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, Optional, Tuple
 
 from . import FreepodError, UsageError
 from .api import ApiClient, _json_detail
-from .config import ROLLOUT_WAIT_SECONDS, env_suffix
+from .config import ENVIRONMENTS, ROLLOUT_WAIT_SECONDS, env_suffix
 from .delete import POLL_SECONDS, address, read_deployment
 from .project import require_project
 
@@ -27,8 +28,7 @@ CODE_NOT_READY = "deployment_not_ready"
 CODE_NOT_STARTABLE = "not_startable"
 CODE_UNDER_MAINTENANCE = "under_maintenance"
 
-PAYMENT_STOP = "stopped for payment and cannot be started from the CLI"
-PAYMENT_REMEDY = "Contact support to run it again."
+PAYMENT = "payment"
 MAINTENANCE_STOP = "stopped for platform maintenance"
 MAINTENANCE_END = "it returns to how it was once that ends"
 
@@ -45,17 +45,76 @@ def power(deployment: Dict[str, Any]) -> Dict[str, Any]:
     return deployment.get("power") or {"desired": RUNNING, "applied": RUNNING}
 
 
-def stopped_notice(deployment: Dict[str, Any]) -> Optional[str]:
-    """What `deploy` says when it released to a stopped deployment."""
-    if power(deployment).get("desired") != STOPPED:
+def _today() -> date:
+    return datetime.now(timezone.utc).date()
+
+
+def _day(value: date) -> str:
+    return f"{value:%B} {value.day}"
+
+
+def _date(value: Any) -> Optional[date]:
+    try:
+        return date.fromisoformat(str(value)[:10])
+    except ValueError:
         return None
+
+
+def explain_payment_stop(current: Dict[str, Any], env_name: str) -> Tuple[str, str]:
+    """Why nothing pays for a deployment, and what comes next: the state it is
+    in, which fits after "the deployment is", and a sentence."""
+    starts_again = _date(current.get("starts_again_at"))
+    can_start = _date(current.get("can_start_at"))
+    kept_until = _date(current.get("kept_until"))
+    if starts_again and starts_again <= _today():
+        return (
+            "stopped: starts again soon",
+            "You have a new free allowance, and it starts again by itself.",
+        )
+    if starts_again:
+        return (
+            f"stopped until {_day(starts_again)}: this month's free allowance is used up",
+            "It starts again by itself.",
+        )
+    if can_start and can_start <= _today():
+        return (
+            "stopped: you have a new free allowance",
+            "You stopped it yourself, and can start it again soon.",
+        )
+    if can_start:
+        return (
+            "stopped: this month's free allowance is used up",
+            f"You stopped it yourself, and can start it again from {_day(can_start)}.",
+        )
+    see = f"See {ENVIRONMENTS[env_name].url('/settings/billing')}"
+    if kept_until:
+        until = f"{_day(kept_until)}, {kept_until.year}"
+        kept = (
+            f"Its data was kept until {until} and can now be deleted."
+            if kept_until < _today()
+            else f"Its data is kept until {until}."
+        )
+        return "stopped: your credit is used up", f"{kept} {see}"
+    return "stopped: nothing pays for it", see
+
+
+def stopped_notice(deployment: Dict[str, Any], env_name: str) -> Optional[str]:
+    """What `deploy` says when it released to a stopped deployment."""
+    current = power(deployment)
+    if current.get("desired") != STOPPED:
+        return None
+    if current.get("reason") == PAYMENT:
+        state, remedy = explain_payment_stop(current, env_name)
+        return f"The release is applied, but the deployment is {state}.\n  {remedy}"
     return (
         "The deployment is stopped and stays stopped: the release is applied, "
         "but nothing runs.\n  Run `freepod start` to run it."
     )
 
 
-def _refusal(response, target: str) -> FreepodError:
+def _refusal(
+    response, target: str, current: Dict[str, Any], env_name: str
+) -> FreepodError:
     verb = _VERB[target]
     try:
         payload = response.json()
@@ -66,7 +125,8 @@ def _refusal(response, target: str) -> FreepodError:
     if code == CODE_UNDER_MAINTENANCE:
         return FreepodError(f"the deployment is {MAINTENANCE_STOP} and cannot be started now.")
     if code == CODE_NOT_STARTABLE:
-        return FreepodError(f"the deployment is {PAYMENT_STOP}.\n  {PAYMENT_REMEDY}")
+        state, remedy = explain_payment_stop(current, env_name)
+        return FreepodError(f"the deployment is {state}.\n  {remedy}")
     if code == CODE_NOT_READY:
         if "is error" in detail:
             return FreepodError(
@@ -83,10 +143,12 @@ def _refusal(response, target: str) -> FreepodError:
     )
 
 
-def request(api: ApiClient, user_id: int, deployment_id: str, target: str) -> Dict[str, Any]:
+def request(
+    api: ApiClient, user_id: int, deployment_id: str, target: str, current: Dict[str, Any]
+) -> Dict[str, Any]:
     response = api.post(f"/api/users/{user_id}/deployments/{deployment_id}/{_VERB[target]}")
     if response.status_code == 409:
-        raise _refusal(response, target)
+        raise _refusal(response, target, current, api.env.name)
     if not response.is_success:
         raise FreepodError(
             f"could not {_VERB[target]} deployment {deployment_id}: HTTP "
@@ -168,7 +230,7 @@ def change(
     if current.get("desired") == target:
         echo(f"Deployment '{name}' is already {_DOING[target].lower()}.")
     else:
-        record = request(api, user_id, deployment_id, target)
+        record = request(api, user_id, deployment_id, target, current)
         echo(f"{_DOING[target]} deployment '{name}'...")
 
     if not wait:

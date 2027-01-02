@@ -83,9 +83,10 @@ def add_app(
         display_name=name,
         hostname=f"h{uuid4().hex[:6]}.example.test" if hostname == "" else hostname,
         namespace=f"ns-{uuid4().hex[:8]}",
-        status="ready",
-        **kwargs,
+        **{"status": "ready", **kwargs},
     )
+    session.commit()
+    deployment.applied_release_id = deployment.desired_release_id
     session.commit()
     return deployment
 

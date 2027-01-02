@@ -65,7 +65,8 @@ This repository is a monorepo with:
   measuring databases, disks and buckets against their limits, purging deleted
   deployments' databases after their grace period, reclaiming orphaned cluster
   objects), `caelus usage-worker` (usage
-  sampling), and `caelus billing-worker` (monthly bills). Spec:
+  sampling), and `caelus billing-worker` (monthly bills, and stopping and
+  starting apps by what pays for them). Spec:
   [worker-process-pool](openspec/specs/worker-process-pool/spec.md),
   [build-worker](openspec/specs/build-worker/spec.md),
   [database-housekeeping-worker](openspec/specs/database-housekeeping-worker/spec.md),
@@ -124,8 +125,12 @@ This repository is a monorepo with:
   for products with `product.free_allowance`, and then the account's credit.
   The rest isn't charged. One query prices the ledger's daily totals, and the
   bill, Account → Billing, the emails and Admin → Billing are all calculated from
-  it (`app/services/billing.py`). Settings: `free_allowance_cents`,
-  `starting_credit_cents` and `billing_start`. Spec:
+  it (`app/services/billing.py`). Every hour the same worker stops the apps
+  that neither pays for anymore, starts them once something does, and emails
+  their owner. Adding an app is refused when nothing would pay for it, or when
+  the account has `free_max_apps` already. Settings: `free_allowance_cents`,
+  `starting_credit_cents`, `billing_start` and `free_max_apps`. Spec:
+  [app-funding](openspec/specs/app-funding/spec.md),
   [monthly-bills](openspec/specs/monthly-bills/spec.md),
   [account-credit](openspec/specs/account-credit/spec.md),
   [billing-api](openspec/specs/billing-api/spec.md),
@@ -265,7 +270,9 @@ This repository is a monorepo with:
   platform's own with the 503 parking page and never reaches a route. Catalog
   charts may render no Helm hooks. A `maintenance` stop is set and lifted
   only by the platform: while it holds, start and update are refused
-  (`under_maintenance`), and lifting it restores the power before it. Spec:
+  (`under_maintenance`), and lifting it restores the power before it. A
+  `payment` stop is set and lifted by the billing worker, and only start is
+  refused (`not_startable`). Spec:
   [deployment-power-data-model](openspec/specs/deployment-power-data-model/spec.md),
   [deployment-power-api](openspec/specs/deployment-power-api/spec.md),
   [deployment-power-reconciliation](openspec/specs/deployment-power-reconciliation/spec.md),

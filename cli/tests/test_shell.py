@@ -18,7 +18,7 @@ from freepod import EXIT_ERROR, EXIT_OK, EXIT_USAGE
 from freepod import keys as keys_module
 from freepod.cli import main
 
-from conftest import json_response
+from conftest import PAYMENT_STOPS, json_response
 
 USER = {"id": 7, "email": "dev@example.com", "is_admin": False}
 DEPLOYMENT_ID = "7214d804-7f9b-46d2-b1f4-1b911b8a339e"
@@ -251,14 +251,20 @@ def test_shell_refuses_a_deployment_that_is_not_settled(
     [
         ({"desired": "stopped", "applied": "stopped", "reason": "manual"}, "freepod start"),
         ({"desired": "stopped", "applied": "running", "reason": "manual"}, "is stopped"),
-        ({"desired": "stopped", "applied": "stopped", "reason": "payment"}, "for payment"),
+        *(
+            (
+                {"desired": "stopped", "applied": "stopped", "reason": "payment", **dates},
+                f"is {state}, so it has no container to connect to.\n  {remedy}",
+            )
+            for dates, state, remedy in PAYMENT_STOPS
+        ),
         ({"desired": "stopped", "applied": "stopped", "reason": "maintenance"}, "maintenance"),
         ({"desired": "running", "applied": "stopped"}, "is starting"),
     ],
 )
 def test_shell_refuses_a_deployment_that_is_not_running(
     stub_api, cached_credential, no_ssh, capture_interactive, tmp_path, monkeypatch, capsys,
-    power, expected,
+    payment_today, power, expected,
 ):
     project_at(tmp_path)
     keys_module.generate_keypair(keys_module.generated_key_path())

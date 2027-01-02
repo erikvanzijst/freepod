@@ -106,7 +106,7 @@ def test_deployment_unique_constraint(db_session):
     ).one()
     JobService(db_session).mark_job_done(job_id=create_job.id)
     # Delete first deployment via service
-    deployments.delete_deployment(db_session, user_id=user.id, deployment_id=dep1.id)
+    deployments.delete_deployment(db_session, user_id=user.id, deployment_id=dep1.id, actor_user_id=user.id)
 
     # Run the reconciler to actually process the delete request and set the status to deleted:
     reconciler = DeploymentReconciler(session=db_session, provisioner=FakeProvisioner())

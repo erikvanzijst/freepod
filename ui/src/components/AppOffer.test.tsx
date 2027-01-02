@@ -13,13 +13,13 @@ vi.mock('../api/endpoints', () => ({
 
 const features = [{ title: 'Passkeys', body: 'Sign in.', icon: 'key' }, { title: 'Autofill', body: 'Fill in.', icon: 'edit' }]
 const listing = (more = {}) => ({ features, typical_cost_cents: 100, free_allowance: true, ...more })
-const billing = (credit: number) => ({ allowance_cents: 10000, credit_left_cents: credit, lines: [] })
+const billing = (credit: number, left = 10000) => ({ allowance_cents: 10000, allowance_left_cents: left, credit_left_cents: credit, lines: [] })
 
 function renderOffer() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
-      <AppOffer productId={3} userId={1} />
+      <AppOffer product={{ id: 3, name: 'PhotoPrism' }} userId={1} />
     </QueryClientProvider>,
   )
 }
@@ -31,12 +31,12 @@ beforeEach(() => {
 
 describe('AppOffer', () => {
   it.each([
-    [true, 958, 'Freepod is free for now: your allowance of €100.00 a month pays for it.'],
-    [false, 958, 'Your credit of €9.58 pays for it.'],
-    [false, 0, "Freepod is free for now, so you don't pay for it."],
-  ])('says what pays for it (covered: %s, credit: %i)', async (free_allowance, credit, sentence) => {
+    [true, 1, 'Freepod is free for now: your allowance of €100.00 a month pays for it.'],
+    [true, 0, 'Your credit of €9.58 pays for it.'],
+    [false, 1, 'Your credit of €9.58 pays for it.'],
+  ])('says what pays for it (covered: %s, allowance left: %i)', async (free_allowance, left, sentence) => {
     getProductListingMock.mockResolvedValue(listing({ free_allowance }))
-    getBillingMock.mockResolvedValue(billing(credit))
+    getBillingMock.mockResolvedValue(billing(958, left))
     renderOffer()
 
     expect(await screen.findByText(`That's a typical month. ${sentence}`)).toBeInTheDocument()

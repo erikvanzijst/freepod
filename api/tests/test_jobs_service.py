@@ -450,7 +450,7 @@ def _claim_once(engine, worker_id: str) -> int | None:
 
 
 def test_claim_next_job_never_double_claims_under_parallel_workers(
-    test_database, db_session
+    test_database, db_session, many_apps
 ):
     """Sixteen workers, eight jobs: every job claimed exactly once."""
     engine = test_database.engine

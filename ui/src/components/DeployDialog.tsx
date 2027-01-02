@@ -8,6 +8,7 @@ import type { Deployment, ProductSummary, ProductTemplate } from '../api/types'
 import { validateUserValues } from './UserValuesForm'
 import type { VarSubmission } from './UserValuesForm'
 import { AppOffer } from './AppOffer'
+import { useCantAdd } from './billing/useCantAdd'
 import { DeployDialogContent } from './DeployDialogContent'
 import { LEGAL_DOCS } from '../content/legal'
 import { DeploymentIdentityFields } from './deployment/DeploymentIdentityFields'
@@ -51,6 +52,7 @@ export function DeployDialog({ product, userId, onClose, deployment, onLaunched,
   const [nameError, setNameError] = useState<string | undefined>()
 
   const isEditMode = Boolean(deployment)
+  const cantAdd = useCantAdd(product, isEditMode ? undefined : userId)
 
   const templatesQuery = useQuery({
     queryKey: ['templates', product.id],
@@ -114,6 +116,7 @@ export function DeployDialog({ product, userId, onClose, deployment, onLaunched,
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['deployments'] })
+      queryClient.invalidateQueries({ queryKey: ['billing'] })
       if (onLaunched) {
         onLaunched()
       } else {
@@ -290,7 +293,8 @@ export function DeployDialog({ product, userId, onClose, deployment, onLaunched,
           namePrefill={isEditMode ? undefined : namePrefill}
           usernamePrefill={isEditMode ? undefined : usernamePrefill}
           submitLabel={isEditMode ? 'Update' : 'Launch'}
-          intro={isEditMode ? undefined : <AppOffer productId={product.id} userId={userId} />}
+          intro={isEditMode ? undefined : <AppOffer product={product} userId={userId} cantAdd={cantAdd} />}
+          introOnly={Boolean(cantAdd)}
           showTosAgreement={!tosAcceptanceQuery.isLoading && !hasAcceptedTos}
           tosChanged={tosChanged}
           tosAccepted={tosAccepted}
